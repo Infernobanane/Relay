@@ -10,6 +10,7 @@ import {
   testConnection,
 } from '../../libs/contracts/agents.ts';
 import { simulate } from '../../apps/api/src/providers/simulation.ts';
+import { isPending, startStep, stopRun } from '../../libs/contracts/runs.ts';
 
 const atlas = { name: 'Atlas', instructions: 'Plane.', lead: true };
 const profile = { ...atlas, id: randomUUID(), version: 1, active: true, connection: testConnection };
@@ -33,7 +34,19 @@ await test('Profile und Vorschauen erlauben weder Zugangsdaten noch frei gesetzt
   );
 });
 
-await test('Lokaler Testanbieter bleibt in allen vier Szenarien ohne Netzwerk', async (t) => {
+await test('Nur offene Aufrufe sperren einen neuen Versuch, der Start akzeptiert keine beliebigen Eingaben', () => {
+  for (const state of ['queued', 'claimed', 'dispatching', 'stopping'] as const)
+    assert.equal(isPending(state), true);
+  for (const state of ['succeeded', 'cancelled', 'failed', 'blocked', 'uncertain'] as const)
+    assert.equal(isPending(state), false);
+  const draft = { previewId: randomUUID(), attempt: 1, planVersion: 1 };
+  assert.equal(startStep.safeParse(draft).success, true);
+  assert.equal(startStep.safeParse({ ...draft, attempt: 0 }).success, false);
+  assert.equal(startStep.safeParse({ ...draft, model: 'other' }).success, false);
+  assert.equal(stopRun.safeParse({}).success, false);
+});
+
+await test('Lokaler Testanbieter bleibt auch beim Abbruch ohne Netzwerk', async (t) => {
   const unexpected = (): never => {
     throw new Error('Netzwerkzugriff');
   };
@@ -58,6 +71,10 @@ await test('Lokaler Testanbieter bleibt in allen vier Szenarien ohne Netzwerk', 
   assert.deepEqual(await simulate(input, 'delay'), result);
   assert.equal((await simulate(input, 'missing-usage')).usage, null);
   await assert.rejects(simulate(input, 'failure'), /Simulierter Anbieterfehler/);
+  const controller = new AbortController();
+  const pending = simulate(input, 'queued', controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
   assert.equal(fetch.mock.callCount(), 0);
   assert.equal(connect.mock.callCount(), 0);
 });

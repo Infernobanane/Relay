@@ -12,6 +12,7 @@ import { type z } from 'zod/v4';
 import { Workspace } from '../shared/workspace';
 import { failure } from '../shared/api';
 import { ChannelFeed } from '../chat/channel-feed';
+import { isPending, receipt, runPlan, type RunPlan } from '../../../../../libs/contracts/runs';
 
 @Component({
   selector: 'relay-agent-preview',
@@ -29,6 +30,10 @@ export class AgentPreviewDialog {
   protected readonly limit = maxSources;
   protected readonly preview = signal<AgentPreview | undefined>(undefined);
   protected readonly result = signal<z.infer<typeof simulationResult> | undefined>(undefined);
+  protected readonly plan = signal<RunPlan | undefined>(undefined);
+  protected readonly starting = signal(false);
+  private startKey = '';
+  private channelId = '';
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly sources = computed(() => {
@@ -67,6 +72,7 @@ export class AgentPreviewDialog {
     const profile = this.ws.coordinator();
     if (!profile) return;
     this.task.set(entry);
+    this.channelId = channelId;
     this.path = 'channels/' + channelId + '/entries/' + entry.id + '/preview';
     this.profileId.set(profile.id);
     this.selection.set([]);
@@ -76,6 +82,8 @@ export class AgentPreviewDialog {
 
   protected reset() {
     this.request++;
+    this.plan.set(undefined);
+    this.starting.set(false);
     this.task.set(undefined);
     this.preview.set(undefined);
     this.result.set(undefined);
@@ -91,6 +99,8 @@ export class AgentPreviewDialog {
 
   protected async load() {
     const ticket = ++this.request;
+    this.startKey = crypto.randomUUID();
+    this.plan.set(undefined);
     this.preview.set(undefined);
     this.result.set(undefined);
     this.error.set('');
@@ -110,6 +120,48 @@ export class AgentPreviewDialog {
       if (ticket === this.request) this.error.set(failure(error));
     } finally {
       if (ticket === this.request) this.busy.set(false);
+    }
+  }
+
+  protected async start() {
+    const preview = this.preview();
+    if (!preview || this.stale() || this.busy()) return;
+    const ticket = ++this.request;
+    this.busy.set(true);
+    this.starting.set(true);
+    this.error.set('');
+    try {
+      const previewId = preview.id;
+      let plan = this.plan();
+      if (!plan) {
+        plan = await this.ws.api.request('channels/' + this.channelId + '/runs', runPlan, { previewId });
+        if (ticket !== this.request || this.stale()) return;
+        this.plan.set(plan);
+        if (plan.latest) {
+          if (isPending(plan.latest.state)) {
+            this.dialog().nativeElement.close();
+            await this.feed.refreshRuns();
+          }
+          // A finished attempt requires a second, explicit confirmation.
+          return;
+        }
+      }
+      await this.ws.api.request(
+        'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+        receipt,
+        { previewId, planVersion: plan.planVersion, attempt: (plan.latest?.attempt ?? 0) + 1 },
+        'POST',
+        { 'Idempotency-Key': this.startKey },
+      );
+      if (ticket === this.request) this.dialog().nativeElement.close();
+      await this.feed.refreshRuns();
+    } catch (error) {
+      if (ticket === this.request) this.error.set(failure(error));
+    } finally {
+      if (ticket === this.request) {
+        this.busy.set(false);
+        this.starting.set(false);
+      }
     }
   }
 

@@ -132,6 +132,12 @@
                     </button>
                   </div>
                 }
+                @if (
+                  ws.writable() && entry.kind === 'task' && runs().get(entry.id + '/' + item.revision);
+                  as history
+                ) {
+                  <relay-run-history [records]="history" />
+                }
               </div>
             } @else if (item.body) {
               <p>{{ item.body }}</p>

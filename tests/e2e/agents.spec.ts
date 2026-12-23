@@ -198,6 +198,7 @@ test('Atlas als Projektleitung einrichten und als Entwickler lokale Vorschauen p
   await editor.getByRole('combobox').selectOption(atlas.id);
   await expect(editor.getByText('Atlas · Version 2')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
   await page.getByRole('button', { name: /Atlas.*bearbeiten/ }).click();
   await editor.getByLabel('Profil aktiv').uncheck();
   await editor.getByRole('button', { name: 'Änderungen speichern' }).click();

@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { type Entry, type Message, feed } from '../../../../../libs/contracts/relay';
 import { Workspace } from '../shared/workspace';
 import { failure } from '../shared/api';
+import { runRecord, type RunRecord } from '../../../../../libs/contracts/runs';
 
 @Injectable()
 export class ChannelFeed {
@@ -10,6 +11,8 @@ export class ChannelFeed {
   private readonly life = inject(DestroyRef);
   readonly messages = signal<Message[]>([]);
   readonly entries = signal<Entry[]>([]);
+  readonly runs = signal<RunRecord[]>([]);
+  private runRequest = 0;
   readonly online = signal(false);
   readonly loaded = signal(false);
   private loading = false;
@@ -27,6 +30,7 @@ export class ChannelFeed {
     const fallback = window.setInterval(() => {
       if (!this.online()) {
         void this.refresh();
+        void this.refreshRuns();
         void this.ws.attempt(() => this.ws.refreshAgents());
       }
     }, 8000);
@@ -43,22 +47,44 @@ export class ChannelFeed {
     this.socket = socket;
     socket.onopen = () => {
       this.online.set(true);
+      void this.refreshRuns();
       void this.ws.attempt(() => this.ws.refreshAgents());
     };
     socket.onmessage = (event) => {
       if (event.data === 'agents') void this.ws.attempt(() => this.ws.refreshAgents());
+      else if (event.data === 'runs') void this.refreshRuns();
       else void this.refresh();
     };
     socket.onclose = (event) => {
       if (this.life.destroyed) return;
       this.online.set(false);
       if (event.code === 4003) {
+        this.runRequest++;
+        this.runs.set([]);
         this.messages.set([]);
         this.entries.set([]);
         void this.ws.load();
       }
       this.reconnect = window.setTimeout(() => this.connect(), 2500);
     };
+  }
+
+  async refreshRuns() {
+    const ticket = ++this.runRequest;
+    if (!this.ws.writable()) {
+      this.runs.set([]);
+      return;
+    }
+    try {
+      const runs = await this.ws.api.request(this.path + '/runs', runRecord.array());
+      if (ticket === this.runRequest && !this.life.destroyed && this.ws.writable()) this.runs.set(runs);
+    } catch (error) {
+      if (ticket !== this.runRequest || this.life.destroyed) return;
+      if (error instanceof HttpErrorResponse && [401, 403, 404].includes(error.status)) {
+        this.runs.set([]);
+        await this.ws.load();
+      } else this.ws.error.set(failure(error));
+    }
   }
 
   async refresh() {

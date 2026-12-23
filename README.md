@@ -44,13 +44,17 @@ Das erste Agentenprofil ist optional. Bestehende Projekte starten ohne Agenten. 
 1. Wähle als Projektleitung das **+** neben **Agenten**. Übernimm den Vorschlag **Atlas** oder passe Name und Anweisungen an. Das erste aktive Profil übernimmt die Koordination. Die Krone zeigt an, wer diese Rolle hat.
 2. Erstelle einen **Auftrag** oder öffne einen vorhandenen. Wähle als Projektleitung oder Entwickler **Atlas fragen**. Bei mehreren aktiven Profilen kannst du in der Vorschau wechseln.
 3. Prüfe Modell, Profilanweisungen, aktuelle Auftragsrevision und Kosten. Unter **Quellen auswählen** kannst du bis zu fünf Textbeiträge oder bestätigte Wissenseinträge aus demselben Kanal ergänzen. Dateien bleiben außen vor.
-4. **Simulation testen** zeigt eine feste Testantwort mit der Eingabelänge. **Abbrechen** schließt die Vorschau. Beide Aktionen lassen den Chat unverändert und legen keinen Hintergrundauftrag an.
+4. Wähle **Simulation testen** für eine sofortige Testantwort im Dialog. **Abbrechen** schließt die Vorschau. Beide Aktionen lassen die Warteschlange unverändert.
+5. Mit **Lauf starten** legst du die Simulation in die Warteschlange. Am Auftrag erscheinen Status und Versuch. **Stopp** beendet einen wartenden Versuch oder fordert den Abbruch eines laufenden Versuchs an.
+6. Öffne am Auftrag **Testantwort und Details**, um das gespeicherte Ergebnis, das Modell, die Eingabelänge und die Aufruf-ID zu sehen. Wenn du dieselbe Auswahl noch einmal verwenden möchtest, bestätige **Erneut starten**. Jeder Versuch bleibt bei seiner ursprünglichen Revision.
 
 Eine Vorschau gilt fünf Minuten und nur in deiner Sitzung. Nach Änderungen an Auftrag, Profil oder ausgewähltem Wissen öffnest du sie erneut. Gäste haben keinen Zugriff auf die Agenten. Profilanweisungen sind für die berechtigten Teammitglieder sichtbar. Halte sie frei von Zugangsdaten.
 
+Entwickler sehen und stoppen ihre eigenen Läufe. Die Projektleitung kann alle Läufe in den für sie zugänglichen Kanälen einsehen und stoppen. Beim Start aus zwei Tabs mit derselben Auswahl führt Relay denselben Versuch nur einmal aus. Nach einem Neustart übernimmt Relay wartende Aufträge. Wenn ein Aufruf schon begonnen haben könnte und das Ergebnis fehlt, erscheint **Klärung nötig**. Dann erfolgt keine automatische Wiederholung.
+
 ## Geplanter KI-Ausbau
 
-**Stufe 1 ist in Arbeit.** [R01](docs/KI-ARBEITSPAKETE.md#r01) mit Profilen und lokaler Vorschau ist umgesetzt. Als Nächstes folgen die Warteschlange mit Start und Stopp (R02) und Antworten im Chat (R03). Der erste echte Modellaufruf ist für Stufe 2 vorgesehen.
+**Stufe 1 ist in Arbeit.** [Profile und lokale Vorschau](docs/KI-ARBEITSPAKETE.md#r01) sowie die [Warteschlange](docs/KI-ARBEITSPAKETE.md#r02) sind umgesetzt. Die Testantwort bleibt am Auftrag. Als Nächstes folgen eigene Agentenbeiträge im Chat (R03). Der erste echte Modellaufruf ist für Stufe 2 vorgesehen.
 
 | Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |
@@ -60,7 +64,7 @@ Eine Vorschau gilt fünf Minuten und nur in deiner Sitzung. Nach Änderungen an 
 | 4 · Externe Quellen         | GitHub-Dateien zu einem bestimmten Commit lesen und freigegebene Werkzeuge über das Model Context Protocol (MCP) nutzen. | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
 | 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen.  | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
-Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich R01 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
+Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich R01 und R02 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
 
 **Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Rollen und Anbieter sind frei konfigurierbar. Für den Einstieg können alle Profile denselben API-Zugang nutzen.
 
@@ -117,4 +121,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Die Tests prüfen parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.
+Die Tests prüfen parallele Starts, Stopp, Wiederanlauf vor und nach einem möglichen Aufruf, parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.

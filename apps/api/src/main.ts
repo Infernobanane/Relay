@@ -22,6 +22,8 @@ import { attachLive } from './chat/live.ts';
 import { scheduleCleanup } from './storage/cleanup.ts';
 import { AgentsController } from './orchestration/agents-controller.ts';
 import { PreviewController } from './orchestration/preview-controller.ts';
+import { RunsController } from './orchestration/runs-controller.ts';
+import { startWorkers } from './orchestration/worker.ts';
 
 @Catch()
 class ApiErrors implements ExceptionFilter {
@@ -67,6 +69,7 @@ class ApiErrors implements ExceptionFilter {
     EntriesController,
     AgentsController,
     PreviewController,
+    RunsController,
   ],
 })
 class RelayModule {}
@@ -124,3 +127,4 @@ const http: Server = app.getHttpServer();
 attachLive(http);
 scheduleCleanup();
 await app.listen(env.PORT, '0.0.0.0');
+startWorkers(env.RUN_WORKERS);

@@ -31,12 +31,17 @@ export function notifyAgents(projectId: string) {
     if (sub.projectId === projectId) void validate(client, sub, 'agents');
   }
 }
-async function validate(client: WebSocket, sub: Subscription, notify?: 'refresh' | 'agents') {
+export function notifyRuns(channelId: string) {
+  for (const [client, sub] of clients) {
+    if (sub.channelId === channelId) void validate(client, sub, 'runs');
+  }
+}
+async function validate(client: WebSocket, sub: Subscription, notify?: 'refresh' | 'agents' | 'runs') {
   try {
     const person = await requireUser(sub.req);
     if (person.sessionId !== sub.sessionId) throw new Error();
     const { role } = await channelAccess(person.id, sub.channelId);
-    if (notify === 'agents' && role === 'guest') return;
+    if ((notify === 'agents' || notify === 'runs') && role === 'guest') return;
     if (clients.has(client)) {
       if (notify) client.send(notify);
       else client.ping();

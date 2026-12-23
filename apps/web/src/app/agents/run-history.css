@@ -1,0 +1,46 @@
+section {
+  margin-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+  font-size: 0.875rem;
+}
+h3 {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.run {
+  padding-top: 0.75rem;
+}
+.run + .run {
+  border-top: 1px solid var(--line);
+  margin-top: 0.75rem;
+}
+.status {
+  margin-left: auto;
+  padding: 0.25rem 0.55rem;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.status.problem {
+  color: var(--danger);
+  background: var(--bg);
+}
+.status.stopped {
+  color: var(--muted);
+  background: var(--bg);
+}
+summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.825rem;
+  padding: 0.45rem 0;
+}
+p {
+  margin: 0.3rem 0 0.6rem;
+}
+code {
+  font-size: 0.76rem;
+}

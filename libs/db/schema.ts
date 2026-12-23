@@ -307,3 +307,167 @@ export const agentPreviews = pgTable(
     }),
   ],
 );
+
+// A run pins a task revision. Equal inputs from the same person converge on
+// one plan, even when two browser tabs created separate previews.
+export const runs = pgTable(
+  'runs',
+  {
+    id: id(),
+    ...location(),
+    entryId: uuid().notNull(),
+    revision: integer().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => user.id),
+    fingerprint: text().notNull(),
+    planVersion: integer().notNull().default(1),
+    createdAt: created(),
+  },
+  (t) => [
+    unique().on(t.userId, t.entryId, t.revision, t.fingerprint),
+    unique().on(t.projectId, t.channelId, t.id),
+    foreignKey({
+      name: 'run_channel_fk',
+      columns: [t.projectId, t.channelId],
+      foreignColumns: [channels.projectId, channels.id],
+    }),
+    foreignKey({
+      name: 'run_entry_fk',
+      columns: [t.channelId, t.entryId],
+      foreignColumns: [entries.channelId, entries.id],
+    }),
+    foreignKey({
+      name: 'run_revision_fk',
+      columns: [t.entryId, t.revision],
+      foreignColumns: [revisions.entryId, revisions.revision],
+    }),
+  ],
+);
+
+const runRef = () => ({ ...location(), runId: uuid().notNull() });
+export const runSteps = pgTable(
+  'run_steps',
+  {
+    id: id(),
+    ...runRef(),
+    position: integer().notNull(),
+    profileId: uuid().notNull(),
+    version: integer().notNull(),
+    sourceIds: uuid().array().notNull(),
+  },
+  (t) => [
+    unique().on(t.runId, t.position),
+    unique().on(t.runId, t.id),
+    foreignKey({
+      name: 'step_run_fk',
+      columns: [t.projectId, t.channelId, t.runId],
+      foreignColumns: [runs.projectId, runs.channelId, runs.id],
+    }),
+    foreignKey({
+      name: 'step_profile_fk',
+      columns: [t.projectId, t.profileId, t.version],
+      foreignColumns: [agentVersions.projectId, agentVersions.profileId, agentVersions.version],
+    }),
+  ],
+);
+export const stepDependencies = pgTable(
+  'step_dependencies',
+  {
+    runId: uuid().notNull(),
+    stepId: uuid().notNull(),
+    predecessorId: uuid().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.runId, t.stepId, t.predecessorId] }),
+    foreignKey({
+      name: 'dependency_step_fk',
+      columns: [t.runId, t.stepId],
+      foreignColumns: [runSteps.runId, runSteps.id],
+    }),
+    foreignKey({
+      name: 'dependency_predecessor_fk',
+      columns: [t.runId, t.predecessorId],
+      foreignColumns: [runSteps.runId, runSteps.id],
+    }),
+  ],
+);
+
+export const jobState = pgEnum('job_state', [
+  'queued',
+  'claimed',
+  'dispatching',
+  'stopping',
+  'succeeded',
+  'cancelled',
+  'blocked',
+  'failed',
+  'uncertain',
+]);
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: id(),
+    ...runRef(),
+    stepId: uuid().notNull(),
+    attempt: integer().notNull(),
+    sessionId: text().notNull(), // Retained after logout so the worker can detect revocation.
+    previewId: uuid().notNull(),
+    state: jobState().notNull().default('queued'),
+    leaseId: uuid(),
+    leaseUntil: instant(),
+    createdAt: created(),
+    dispatchedAt: instant(),
+    finishedAt: instant(),
+    result: text(),
+    inputCharacters: integer(),
+  },
+  (t) => [
+    unique().on(t.stepId, t.attempt),
+    index().on(t.state, t.leaseUntil, t.createdAt),
+    index().on(t.channelId, t.createdAt),
+    foreignKey({
+      name: 'job_run_fk',
+      columns: [t.projectId, t.channelId, t.runId],
+      foreignColumns: [runs.projectId, runs.channelId, runs.id],
+    }),
+    foreignKey({
+      name: 'job_step_fk',
+      columns: [t.runId, t.stepId],
+      foreignColumns: [runSteps.runId, runSteps.id],
+    }),
+  ],
+);
+
+// Several request keys may refer to a single job. Never reuse a key for a
+// different request, including the losing request of a concurrent start.
+export const jobRequests = pgTable(
+  'job_requests',
+  {
+    userId: text()
+      .notNull()
+      .references(() => user.id),
+    key: uuid().notNull(),
+    fingerprint: text().notNull(),
+    jobId: uuid()
+      .notNull()
+      .references(() => jobs.id),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);
+
+export const auditEvents = pgTable(
+  'audit_events',
+  {
+    id: id(),
+    createdAt: created(),
+    jobId: uuid()
+      .notNull()
+      .references(() => jobs.id),
+    actorId: text().references(() => user.id),
+    action: text().notNull(),
+    decision: jobState().notNull(),
+    reason: text().notNull(),
+  },
+  (t) => [index().on(t.jobId, t.createdAt)],
+);

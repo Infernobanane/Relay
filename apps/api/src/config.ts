@@ -15,6 +15,7 @@ const config = z.object({
   SETUP_HASH: z.string().regex(/^[a-f0-9]{64}$/),
   PORT: z.coerce.number().int().positive().max(65535).default(4317),
   MEDIA_DIR: z.string().default('media'),
+  RUN_WORKERS: z.coerce.number().int().min(0).max(2).default(2),
 });
 const result = config.safeParse(process.env);
 if (!result.success)

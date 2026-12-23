@@ -17,7 +17,7 @@ export class Instance {
   private process?: ChildProcess;
   private pool?: Pool;
   private database = '';
-  async start() {
+  async start(workers = 2) {
     this.media = mkdtempSync('test-results/media-');
     docker(
       'run',
@@ -32,14 +32,14 @@ export class Instance {
       'postgres:17-alpine',
     );
     this.connect();
-    await this.launch();
+    await this.launch(workers);
   }
   private connect() {
     const port = docker('port', this.name, '5432/tcp').split(':').at(-1);
     this.database = 'postgres://postgres:' + this.password + '@127.0.0.1:' + port + '/postgres';
     this.pool = new Pool({ connectionString: this.database });
   }
-  private async launch() {
+  private async launch(workers: number) {
     for (let n = 0; n < 100; n++) {
       if (await this.pool?.query('select 1').catch(() => undefined)) break;
       await wait(200);
@@ -49,6 +49,7 @@ export class Instance {
       env: {
         ...process.env,
         PORT: '4399',
+        RUN_WORKERS: String(workers),
         PUBLIC_URL: origin,
         MEDIA_DIR: this.media,
         DATABASE_URL: this.database,
@@ -77,11 +78,28 @@ export class Instance {
     }
     await this.pool?.end();
   }
-  async restart() {
+  async expireLease(id: string, claimed = false) {
+    if (!this.pool) throw new Error('Datenbank fehlt');
+    await this.pool.query(
+      claimed
+        ? 'update jobs set state=\'claimed\', "leaseId"=gen_random_uuid(), "leaseUntil"=now() where id=$1 and state=\'queued\''
+        : 'update jobs set "leaseUntil"=now() where id=$1',
+      [id],
+    );
+  }
+  async events(id: string) {
+    if (!this.pool) throw new Error('Datenbank fehlt');
+    const result = await this.pool.query<{ reason: string }>(
+      'select reason from audit_events where "jobId"=$1 order by "createdAt"',
+      [id],
+    );
+    return result.rows.map((row) => row.reason);
+  }
+  async restart(workers = 2) {
     await this.halt();
     docker('restart', this.name);
     this.connect();
-    await this.launch();
+    await this.launch(workers);
   }
   async dispose() {
     await this.halt();

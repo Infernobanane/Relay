@@ -82,6 +82,12 @@ docker compose up -d --wait
 
 Der Restore verwendet neue Sitzungsgeheimnisse und widerruft offene Einladungen im Testbestand. Der neue Einrichtungscode hat bei einer eingerichteten Datenbank keine Wirkung. Prüfe Anmeldungen, Nachrichtenanzahl, mindestens ein Bild und ein Video, die Rollen beider Konten und einen abgewiesenen Direktzugriff auf einen fremden Anhang. Halte Datum und Ergebnis fest. Schütze auch diese Testkopie wie die produktiven Daten.
 
+## Lokale Agentenläufe
+
+Die App startet standardmäßig zwei Worker für lokale Simulationen. Über `RUN_WORKERS` in der Datei `.env` kannst du die Anzahl auf 0, 1 oder 2 setzen. Übernimm eine Änderung mit `docker compose up -d --wait relay-app`. Mit 0 pausiert die Verarbeitung. Die App nimmt weiter Aufträge entgegen, die sich in der Warteschlange stoppen lassen. Vor geplanter Wartung gestartete Simulationen möglichst abschließen lassen.
+
+Nach einem Neustart übernimmt ein Worker offene Jobs, sobald die bisherige Zuordnung abgelaufen ist. Das dauert höchstens 30 Sekunden zuzüglich der Wartezeit in der Schlange. Ein bereits begonnener Aufruf ohne gespeichertes Ergebnis erscheint als **Klärung nötig**. Prüfe den Verlauf am Auftrag, bevor du bewusst einen neuen Versuch startest. Eine abgemeldete oder gesperrte Sitzung verhindert die Ausführung wartender Jobs. Das gilt auch für die beim Restore gelöschten Sitzungen.
+
 ## Laufender Betrieb
 
 - Prüfe bei Problemen zuerst `docker compose ps` und `docker compose logs --tail 80 relay-app`. Teile keine Zugangsdaten, Anmeldelinks oder vollständigen Konfigurationsausgaben.

@@ -33,6 +33,8 @@ import { Workspace, roles } from '../shared/workspace';
 import { Composer } from './composer';
 import { ChannelFeed } from './channel-feed';
 import { AgentPreviewDialog } from '../agents/preview';
+import { RunHistory } from '../agents/run-history';
+import type { RunRecord } from '../../../../../libs/contracts/runs';
 
 @Component({
   selector: 'relay-chat',
@@ -42,6 +44,7 @@ import { AgentPreviewDialog } from '../agents/preview';
   imports: [
     Composer,
     AgentPreviewDialog,
+    RunHistory,
     LucideBot,
     DatePipe,
     FormsModule,
@@ -74,6 +77,16 @@ export class Chat implements OnInit {
   protected readonly editing = signal<Entry | undefined>(undefined);
   protected readonly cards = computed(() => new Map(this.feed.entries().map((item) => [item.id, item])));
   protected readonly tasks = computed(() => this.feed.entries().filter((item) => item.kind === 'task'));
+  protected readonly runs = computed(() => {
+    const groups = new Map<string, RunRecord[]>();
+    for (const item of this.feed.runs()) {
+      const key = item.entryId + '/' + item.revision;
+      const group = groups.get(key);
+      if (group) group.push(item);
+      else groups.set(key, [item]);
+    }
+    return groups;
+  });
   protected readonly completed = computed(() => this.tasks().filter((item) => item.done).length);
   protected readonly items = computed(() => {
     const term = this.query().toLocaleLowerCase();
@@ -103,6 +116,7 @@ export class Chat implements OnInit {
     inject(DestroyRef).onDestroy(() => this.wide.removeEventListener('change', resize));
     afterRenderEffect(() => {
       this.items();
+      this.feed.runs();
       const list = this.timeline().nativeElement;
       if (this.destination) {
         document.getElementById(this.destination)?.scrollIntoView({ block: 'center' });

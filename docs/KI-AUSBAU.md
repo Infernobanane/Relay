@@ -1,6 +1,6 @@
 # Relay · Ausbauplan für KI und Integrationen
 
-**Stand der Umsetzung.** [Profile und lokale Vorschauen](../README.md#atlas-lokal-testen) aus R01 sind verfügbar. Die übrigen Funktionen beschreiben den geplanten Ausbau. Der vorhandene Teamchat bleibt ohne Modellschlüssel nutzbar. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
+**Stand der Umsetzung.** [Profile, lokale Vorschauen und die Warteschlange](../README.md#atlas-lokal-testen) aus R01 und R02 sind verfügbar. Die Simulation speichert ihr Ergebnis am Auftrag. Die übrigen Funktionen beschreiben den geplanten Ausbau. Der vorhandene Teamchat bleibt ohne Modellschlüssel nutzbar. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
 
 ## Was das Team zuerst nutzen kann
 
@@ -112,4 +112,4 @@ Eine Lesefreigabe für Code oder Werkzeugausgaben erlaubt die Weitergabe an eine
 | Vor dem ersten MCP-Aufruf   | Richtung, vertrauenswürdiger Dienst oder Client, freigegebene Werkzeuge und Daten | Lokaler Testdienst ohne produktive Berechtigungen                                                  |
 | Vor automatischen Abläufen  | Wer darf welchen Plan bis zu welchem Betrag starten und stoppen?                  | Jeder Schritt wird einzeln gestartet. GitHub-Schreibaktionen benötigen immer eine eigene Freigabe. |
 
-Für den Start der Entwicklung sind weder Live-Schlüssel noch eine GitHub-App erforderlich. Zugangsdaten gehören ausschließlich in die Serverkonfiguration. Als Nächstes folgt die [Warteschlange](KI-ARBEITSPAKETE.md#r02).
+Für den Start der Entwicklung sind weder Live-Schlüssel noch eine GitHub-App erforderlich. Zugangsdaten gehören ausschließlich in die Serverkonfiguration. Als Nächstes folgen [Agentenbeiträge im Chat](KI-ARBEITSPAKETE.md#r03).

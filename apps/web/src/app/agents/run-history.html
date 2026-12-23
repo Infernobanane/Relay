@@ -1,0 +1,65 @@
+<section aria-label="Agentenläufe">
+  <h3 class="inline-row"><svg lucideActivity />Agentenläufe · {{ records().length }}</h3>
+  @for (item of records(); track item.jobId) {
+    <div class="run">
+      <div class="between flex-wrap gap-2">
+        <strong>{{ item.profileName }} · Versuch {{ item.attempt }}</strong>
+        <span
+          class="status"
+          role="status"
+          [class.stopped]="item.state === 'cancelled'"
+          [class.problem]="
+            item.state === 'blocked' || item.state === 'failed' || item.state === 'uncertain'
+          "
+          >{{ labels[item.state] }}</span
+        >
+        @if (pending(item.state) && item.state !== 'stopping') {
+          <button type="button" class="secondary" [disabled]="!!stopping()" (click)="stop(item)">
+            <svg lucideCircleStop />Stopp
+          </button>
+        }
+      </div>
+      @switch (item.state) {
+        @case ('blocked') {
+          <p>Freigabe, Profil oder Inhalte sind nicht mehr aktuell. Bitte prüfe die Vorschau erneut.</p>
+        }
+        @case ('uncertain') {
+          <p>
+            Der Lauf wurde nach einem möglichen Aufruf unterbrochen. Relay startet ihn nicht automatisch
+            erneut.
+          </p>
+        }
+        @case ('failed') {
+          <p>Die lokale Simulation ist fehlgeschlagen.</p>
+        }
+      }
+      <details>
+        <summary>
+          {{ item.result ? 'Testantwort und Details' : 'Details' }} ·
+          {{ item.createdAt | date: 'dd.MM., HH:mm:ss' }}
+        </summary>
+        @if (item.result) {
+          <p>{{ item.result }}</p>
+        }
+        <div class="small">
+          <div>
+            {{ item.startedBy }} · Revision {{ item.revision }} · Profilversion {{ item.version }}
+          </div>
+          <div>
+            {{ item.model }} · {{ item.sourceIds.length }}
+            {{ item.sourceIds.length === 1 ? 'Quelle' : 'Quellen' }} · kostenlos
+          </div>
+          @if (item.inputCharacters !== null) {
+            <div>{{ item.inputCharacters }} Zeichen Eingabe</div>
+          }
+          @if (item.finishedAt) {
+            <div>Beendet am {{ item.finishedAt | date: 'dd.MM.yyyy, HH:mm:ss' }}</div>
+          }
+          <div>
+            Aufruf-ID <code>{{ item.jobId }}</code>
+          </div>
+        </div>
+      </details>
+    </div>
+  }
+</section>

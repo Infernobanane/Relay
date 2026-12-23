@@ -25,6 +25,7 @@ services:
     networks: [relay-data, proxy-net]
     environment:
       NODE_ENV: production
+      RUN_WORKERS: ${RUN_WORKERS:-2}
       DATABASE_URL: postgres://relay:${POSTGRES_PASSWORD:?}@relay-postgres:5432/relay
       PUBLIC_URL: ${PUBLIC_URL:?}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}

@@ -12,9 +12,10 @@ export class Api {
     schema: z.ZodType<T>,
     body?: unknown,
     method = body === undefined ? 'GET' : 'POST',
+    headers?: Record<string, string>,
   ) {
     const url = path.startsWith('auth/') ? '/api/' + path : '/api/v1/' + path;
-    const result = await firstValueFrom(this.http.request<unknown>(method, url, { body }));
+    const result = await firstValueFrom(this.http.request<unknown>(method, url, { body, headers }));
     return schema.parse(result);
   }
   action(path: string, body: unknown = {}, method = 'POST') {

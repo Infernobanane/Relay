@@ -1,12 +1,22 @@
-<dialog #dialog aria-labelledby="preview-title" (close)="reset()">
+<dialog
+  #dialog
+  aria-labelledby="preview-title"
+  (close)="reset()"
+  (cancel)="starting() ? $event.preventDefault() : undefined"
+>
   <div class="between">
     <h2 id="preview-title">Auftrag prüfen</h2>
-    <button class="icon" aria-label="Schließen" (click)="dialog.close()"><svg lucideX /></button>
+    <button class="icon" [disabled]="starting()" aria-label="Schließen" (click)="dialog.close()">
+      <svg lucideX />
+    </button>
   </div>
   <div class="stack">
     <div class="summary">
       <strong class="inline-row"><svg lucideBot />Simulation</strong>
-      <span>Nur lokaler Test. Die Antwort bleibt in dieser Vorschau.</span>
+      <span
+        >Der Schnelltest bleibt hier. Ein gestarteter Lauf wird am Auftrag gespeichert. Beides läuft
+        lokal und kostenlos.</span
+      >
     </div>
     @if (stale()) {
       <p role="alert">
@@ -16,7 +26,7 @@
       @if (ws.activeAgents().length > 1) {
         <label
           >Agent
-          <select #agent (change)="profileId.set(agent.value); load()">
+          <select #agent [disabled]="starting()" (change)="profileId.set(agent.value); load()">
             @for (profile of ws.activeAgents(); track profile.id) {
               <option [value]="profile.id" [selected]="profile.id === profileId()">
                 {{ profile.name }}
@@ -36,7 +46,9 @@
                   type="checkbox"
                   #box
                   [checked]="selection().includes(source.id)"
-                  [disabled]="!selection().includes(source.id) && selection().length >= limit"
+                  [disabled]="
+                    starting() || (!selection().includes(source.id) && selection().length >= limit)
+                  "
                   (change)="select(source.id, box.checked)"
                 />
                 <span class="min-w-0">
@@ -93,18 +105,38 @@
       } @else if (busy()) {
         <p role="status">Vorschau wird erstellt …</p>
       }
+      @if (plan()?.latest; as previous) {
+        <p role="status" class="summary">
+          @if (previous.state === 'uncertain') {
+            Das Ergebnis von Versuch {{ previous.attempt }} ist unklar. Prüfe den Verlauf vor einem neuen
+            Start.
+          } @else {
+            Diese Auswahl wurde bereits gestartet. Möchtest du Versuch
+            {{ previous.attempt + 1 }} starten?
+          }
+        </p>
+      }
       @if (error()) {
         <p role="alert" class="danger">{{ error() }}</p>
       }
     }
     <div class="actions inline-row flex-wrap">
-      <button class="secondary" (click)="dialog.close()">{{ result() ? 'Fertig' : 'Abbrechen' }}</button>
+      <button class="secondary" [disabled]="starting()" (click)="dialog.close()">
+        {{ result() ? 'Fertig' : 'Abbrechen' }}
+      </button>
       @if (!stale() && !result()) {
         @if (error()) {
-          <button class="primary" (click)="load()">Vorschau erneuern</button>
-        } @else {
-          <button class="primary" [disabled]="busy() || !preview()" (click)="simulate()">
+          <button class="secondary" (click)="load()">Vorschau erneuern</button>
+        } @else if (!plan()) {
+          <button class="secondary" [disabled]="busy() || !preview()" (click)="simulate()">
             Simulation testen
+          </button>
+        }
+        @if (!error() || plan()) {
+          <button class="primary" [disabled]="busy() || !preview()" (click)="start()">
+            {{
+              starting() ? 'Start wird geprüft …' : plan()?.latest ? 'Erneut starten' : 'Lauf starten'
+            }}
           </button>
         }
       }

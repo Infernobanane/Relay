@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 ist umgesetzt. R02 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 und R02 sind umgesetzt. R03 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -21,15 +21,15 @@ R06 kann mit simulierten Profilen parallel zur Anbindung des ersten Anbieters en
 
 ## Anschlüsse im aktuellen Code
 
-| Vorhandene Stelle                                                                                            | Geplante Änderung                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Drizzle-Schema](../libs/db/schema.ts)                                                                       | Ein bestehender Eintrag vom Typ `task` bleibt der Auftrag. Ein Lauf referenziert dessen konkrete Zeile in `entry_revisions`. `entries.assigneeId` bleibt für Menschen reserviert.                                                                  |
-| [Chat](../apps/api/src/chat/chat-controller.ts) und [Aufgaben](../apps/api/src/tasks/entries-controller.ts)  | Das Schreiben einer Nachricht samt Vergabe der Kanalposition in einen gemeinsamen Dienst auslagern. Beim Revisionswechsel im selben Datenbankvorgang alte Freigaben sperren.                                                                       |
-| [Kanalrechte](../apps/api/src/access/permissions.ts)                                                         | Die Prüfung um die aktive Identität, Profil- und Werkzeugfreigaben, Empfängerkreis und erlaubte Datenweitergabe ergänzen. Dieselbe Prüfung gilt für Warteschlange und direkte API.                                                                 |
-| [Live-Verbindung](../apps/api/src/chat/live.ts) und [Angular-Feed](../apps/web/src/app/chat/channel-feed.ts) | Nach dem Commit für den Kanal `refresh` schicken. Änderungen an Profilen lösen den Projekthinweis `agents` aus. Laufstatus und geänderte Markierungen zusätzlich zu neuen Nachrichten nachladen, auch wenn die Kanalposition gleich geblieben ist. |
-| [Verträge](../libs/contracts/relay.ts) und [App-Start](../apps/api/src/main.ts)                              | Zod-Verträge für Eingaben, Ergebnisse und Fehler ergänzen. Neue Module registrieren. Die bestehende Origin-Prüfung für Browseranfragen beibehalten.                                                                                                |
+| Vorhandene Stelle                                                                                            | Geplante Änderung                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Drizzle-Schema](../libs/db/schema.ts)                                                                       | Ein bestehender Eintrag vom Typ `task` bleibt der Auftrag. Ein Lauf referenziert dessen konkrete Zeile in `entry_revisions`. `entries.assigneeId` bleibt für Menschen reserviert.  |
+| [Chat](../apps/api/src/chat/chat-controller.ts) und [Aufgaben](../apps/api/src/tasks/entries-controller.ts)  | Das Schreiben einer Nachricht samt Vergabe der Kanalposition in einen gemeinsamen Dienst auslagern. Beim Revisionswechsel im selben Datenbankvorgang alte Freigaben sperren.       |
+| [Kanalrechte](../apps/api/src/access/permissions.ts)                                                         | Die Prüfung um die aktive Identität, Profil- und Werkzeugfreigaben, Empfängerkreis und erlaubte Datenweitergabe ergänzen. Dieselbe Prüfung gilt für Warteschlange und direkte API. |
+| [Live-Verbindung](../apps/api/src/chat/live.ts) und [Angular-Feed](../apps/web/src/app/chat/channel-feed.ts) | Die Hinweise `refresh`, `agents` und `runs` lösen getrennte, berechtigungsgeprüfte Abrufe aus. Statusänderungen brauchen keine neue Nachricht.                                     |
+| [Verträge](../libs/contracts/relay.ts) und [App-Start](../apps/api/src/main.ts)                              | Zod-Verträge für Eingaben, Ergebnisse und Fehler ergänzen. Neue Module registrieren. Die bestehende Origin-Prüfung für Browseranfragen beibehalten.                                |
 
-Für den Pilotbetrieb reichen die beiden bestehenden Container. Ein Worker im NestJS-Prozess holt Jobs aus PostgreSQL. Ein zweiter App-Prozess setzt später eine instanzübergreifende Verteilung der Live-Hinweise voraus.
+Für den Pilotbetrieb reichen die beiden bestehenden Container. Bis zu zwei Worker im NestJS-Prozess holen Jobs aus PostgreSQL. Ein zweiter App-Prozess setzt später eine instanzübergreifende Verteilung der Live-Hinweise voraus.
 
 ## R01
 
@@ -39,7 +39,7 @@ Für den Pilotbetrieb reichen die beiden bestehenden Container. Ein Worker im Ne
 
 Die Projektleitung legt Profile unter `POST /api/v1/projects/{projectId}/agents` an. Änderungen per `PATCH /api/v1/projects/{projectId}/agents/{id}` benötigen die aktuelle Version. Über `GET /api/v1/projects/{projectId}/agents` sieht die Projektleitung alle Profile, Entwickler sehen nur aktive Profile. Ein Live-Hinweis `agents` veranlasst die berechtigten Browser, die Liste neu zu laden.
 
-`POST /api/v1/channels/{channelId}/entries/{entryId}/preview` nimmt `profileId`, Profilversion `version`, Auftragsrevision `revision` und bis zu fünf Nachrichten-IDs in `sourceIds` entgegen. Der Server liest die Texte und speichert für die Vorschau nur Referenzen und Ablaufzeit. Nach fünf Minuten verfällt sie. Die stündliche Bereinigung entfernt abgelaufene Einträge. `POST` an denselben Pfad mit `/{previewId}/simulate` prüft Sitzung, Person, Kanalrechte, Versionen und Quellen erneut. Die Antwort bleibt im Dialog. Es gibt keine Warteschlange und keinen externen Versand.
+`POST /api/v1/channels/{channelId}/entries/{entryId}/preview` nimmt `profileId`, Profilversion `version`, Auftragsrevision `revision` und bis zu fünf Nachrichten-IDs in `sourceIds` entgegen. Der Server liest die Texte und speichert für die Vorschau nur Referenzen und Ablaufzeit. Nach fünf Minuten verfällt sie. Die stündliche Bereinigung entfernt abgelaufene Einträge. `POST` an denselben Pfad mit `/{previewId}/simulate` prüft Sitzung, Person, Kanalrechte, Versionen und Quellen erneut. Die Antwort des Schnelltests bleibt im Dialog. Der Schnelltest legt keinen Job an.
 
 - [x] In `libs/db` eine neue Migration für `provider_connections`, `project_connections`, `agent_profiles`, `agent_profile_versions` und die Zuordnung des Leitungsprofils erstellen. Bestehende Projekte starten mit deaktivierter KI. Alte Migrationen bleiben unverändert.
 - [x] In `libs/contracts` Profil, Modellfähigkeiten, Quellenauswahl und Vorschau validieren. Die öffentliche Verbindungsansicht enthält ausschließlich freigegebene Metadaten.
@@ -53,19 +53,25 @@ Die Projektleitung legt Profile unter `POST /api/v1/projects/{projectId}/agents`
 
 ### Ausführungen eindeutig starten und stoppen
 
-**Datenmodell.** `runs` referenziert eine Auftragsrevision, `run_steps` die konkrete Profilversion pro Schritt, `step_dependencies` die Vorgänger. `jobs` hält Aufruf-ID, Startschlüssel, Auslöser, Bearbeitungsstatus und Ablaufzeit der Worker-Zuordnung. `audit_events` enthält Akteur, Zeitpunkt, Aktion, Referenzen, Entscheidung und Grund. Projekt- und Kanalzuordnungen über zusammengesetzte Fremdschlüssel absichern. Eine Abhängigkeit darf nur Schritte desselben Laufs verbinden.
+**Umgesetzt für lokale Simulationen.** Pro Lauf gibt es aktuell einen Schritt. Der Server akzeptiert nur den lokalen Testanbieter mit Kosten von 0,00. Modellversand, Reservierungen und Abrechnung folgen in R04 und R05. Der Schnelltest aus R01 bleibt unabhängig von der Warteschlange verfügbar.
 
-**Start.** Für jeden bewussten Start erzeugt der Browser einen stabilen Anfrageschlüssel. Der Server speichert ihn mit dem Auftraggeber und dem Fingerabdruck der Eingabe. Dieselbe Anfrage erhält dieselbe Aufruf-ID. Bei verändertem Inhalt unter demselben Schlüssel folgt `409`. Eine zusätzliche Eindeutigkeitsregel pro Schritt und Versuch verhindert Doppelstarts aus zwei Tabs mit verschiedenen Schlüsseln. Ein neuer Versuch benötigt eine ausdrückliche Aktion.
+1. `POST /api/v1/channels/{channelId}/runs` prüft die `previewId` und liefert `runId`, `stepId`, `planVersion` und den letzten Versuch. Die Vorschau gehört zu einer Person und Sitzung. Für dieselbe Person, Auftragsrevision, Profilversion und geordnete Quellenauswahl entsteht ein gemeinsamer Plan. Die Vorbereitung führt ihn noch nicht aus.
+2. `POST /api/v1/runs/{runId}/steps/{stepId}/start` verlangt den Header `Idempotency-Key` als UUID und im Body `previewId`, `planVersion` und `attempt` ab 1. Der Server prüft die aktuelle Freigabe und antwortet mit `202`, `jobId`, `state` und `attempt`. Derselbe Schlüssel und Inhalt liefern dieselbe Aufruf-ID. Bei verändertem Inhalt unter demselben Schlüssel folgt `409`. Ein neuer Versuch benötigt die nächste Nummer und einen beendeten Vorgänger.
+3. `GET /api/v1/channels/{channelId}/runs` liefert die Versuche mit Status und Ergebnis. Die Projektleitung sieht alle im zugänglichen Kanal, Entwickler nur eigene, Gäste keine. Die Oberfläche ordnet jeden Versuch seiner ursprünglichen Revision zu.
+4. `POST /api/v1/runs/{runId}/stop` erwartet die konkrete `jobId`. Ein wiederholter Stopp trifft dadurch keinen späteren Versuch.
 
-**Worker.** Wartende Jobs in einer kurzen Transaktion mit `FOR UPDATE SKIP LOCKED` übernehmen. Vor dem Versand erneut Kontosperre, Sitzungs- oder Clientwiderruf, Mitgliedschaft, Kanal, Rolle, Quellen, Profil, Preise, Budget und Revision prüfen. Externe Anfragen außerhalb der Transaktion senden. Der Worker markiert einen möglichen Versand dauerhaft, bevor er den Anbieter kontaktiert. Automatische Wiederholungen im SDK abschalten.
+**Datenmodell.** Die [Migration](../libs/db/migrations/0002_run_queue.sql) verknüpft `runs` mit Auftragsrevisionen und `run_steps` mit Profilversionen. Beide Enden einer Abhängigkeit in `step_dependencies` gehören zum selben Lauf. Jeder Versuch erhält genau eine Zeile in `jobs`. Mehrere Browseranfragen können über `job_requests` auf dieselbe Zeile zeigen. `audit_events` speichert Aktion, Akteur, Zeitpunkt, Aufruf-ID, Status und Grund ohne Auftragstext oder Zugangsdaten.
 
-| Zustand beim Stopp oder Absturz | Weiteres Verhalten                                                                                                                                |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Noch kein Versand möglich       | Bei Stopp abschließen und Reservierung freigeben. Nach Absturz darf ein anderer Worker nach Ablauf der Zuordnung übernehmen.                      |
-| Versand möglich, Ausgang unklar | Abbruch anfordern, Folgejobs sperren, Status „Klärung nötig“ setzen und Reservierung halten. Status beim Anbieter abgleichen oder manuell prüfen. |
-| Ergebnis bereits gespeichert    | Ergebnis und Verbrauch über die Aufruf-ID wiederfinden. Keine erneute Veröffentlichung oder Buchung.                                              |
+**Ausführung.** Die [Worker](../apps/api/src/orchestration/worker.ts) übernehmen wartende Jobs mit `FOR UPDATE SKIP LOCKED`. Die Zuordnung gilt 30 Sekunden. Vor dem Aufruf prüfen sie Kontosperre, Sitzung, Projekt- und Kanalzugriff, Schreibrecht, Quellen, Profil, Anbieter und Revision erneut. Die Markierung `dispatching` wird vor dem Aufruf festgeschrieben. Die Simulation läuft außerhalb der Transaktion. Nur der zuständige Worker darf das Ergebnis speichern.
 
-**Abnahme.** Gleichzeitiger Start erzeugt genau einen Job. Zwei konkurrierende Worker versenden zusammen höchstens eine Anfrage für diesen Versuch. Ein Neustart zwischen Versand und Speicherung erzeugt keine automatische Zweitanfrage. Entzug vor dem Versand verhindert den Aufruf vollständig.
+| Ausgangslage                          | Verhalten                                                                                                                                                                                 |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wartend oder übernommen               | Stopp führt zu `cancelled`. Nach einem Absturz kann ein anderer Worker nach Ablauf der Zuordnung übernehmen.                                                                              |
+| Rechte entzogen oder Inhalte veraltet | Der Job endet vor dem Aufruf mit `blocked`. Eine neue Freigabe erfordert eine aktuelle Vorschau.                                                                                          |
+| Aufruf begonnen                       | Stopp setzt `stopping` und fordert den lokalen Abbruch an. Nach dem Abbruch folgt `cancelled`. Bleibt der Ausgang nach Ablauf der Zuordnung offen, folgt `uncertain` mit „Klärung nötig“. |
+| Ergebnis gespeichert                  | Testantwort und Eingabelänge bleiben unter der Aufruf-ID abrufbar. Ein Neustart wiederholt den Aufruf nicht.                                                                              |
+
+Die [Integrationstests](../tests/e2e/runs.spec.ts) prüfen parallele Starts, konkurrierende Worker, Sitzungswiderruf, Rollenwechsel, neue Revisionen, geändertes Wissen, gezielten Stopp und einen Prozessabbruch während der Simulation.
 
 ## R03
 
@@ -200,7 +206,7 @@ Die Freigabe gilt einmalig für die angezeigte Aktion, Quellrevision, exakten In
 
 ## Gemeinsamer API-Entwurf
 
-Die folgenden Routen sind geplante Ergänzungen unter `/api/v1`. Das Erstellen von Aufträgen bleibt beim bestehenden Nachrichten-Endpunkt. Ein Lauf bezieht sich auf einen solchen Auftrag.
+Die Übersicht enthält vorhandene und geplante Routen unter `/api/v1`. Die aktuellen Verträge für die Warteschlange stehen in [R02](#r02). Das Erstellen von Aufträgen bleibt beim bestehenden Nachrichten-Endpunkt. Ein Lauf bezieht sich auf einen solchen Auftrag.
 
 | Methode und Pfad                                       | Vertrag                                                                                                                    |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |

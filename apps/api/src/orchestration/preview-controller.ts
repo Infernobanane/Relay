@@ -1,77 +1,13 @@
 import { Body, Controller, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { and, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
-import {
-  agentContext,
-  agentPreview,
-  previewRequest,
-  type PreviewRequest,
-} from '../../../../libs/contracts/agents.ts';
-import { agentPreviews, entries, messages, revisions } from '../../../../libs/db/schema.ts';
-import { channelAccess, checkId, conflict, ensureWriter, one } from '../access/permissions.ts';
-import { db, type Transaction } from '../database.ts';
+
+import { agentPreview, previewRequest } from '../../../../libs/contracts/agents.ts';
+import { agentPreviews } from '../../../../libs/db/schema.ts';
+import { channelAccess, ensureWriter, one } from '../access/permissions.ts';
+import { db } from '../database.ts';
 import { requireUser } from '../identity/auth.ts';
 import { simulate } from '../providers/simulation.ts';
-import { profiles } from './profiles.ts';
-
-// Both operations rebuild the context from authorized, current records.
-// Message IDs identify immutable texts, including the exact knowledge revision.
-async function context(
-  tx: Transaction,
-  projectId: string,
-  channelId: string,
-  entryId: string,
-  selection: PreviewRequest,
-) {
-  const profile = one((await profiles(tx, projectId)).filter((p) => p.id === selection.profileId));
-  if (profile.version !== selection.version) conflict();
-  const task = one(
-    await tx
-      .select({ revision: entries.revision, body: messages.body })
-      .from(entries)
-      .innerJoin(
-        revisions,
-        and(eq(revisions.entryId, entries.id), eq(revisions.revision, entries.revision)),
-      )
-      .innerJoin(messages, eq(messages.id, revisions.messageId))
-      .where(
-        and(
-          eq(entries.channelId, channelId),
-          eq(entries.id, checkId(entryId)),
-          eq(entries.kind, 'task'),
-        ),
-      ),
-  );
-  if (task.revision !== selection.revision) conflict();
-
-  const rows = selection.sourceIds.length
-    ? await tx
-        .select({ id: messages.id, body: messages.body, revision: revisions.revision })
-        .from(messages)
-        .leftJoin(revisions, eq(revisions.messageId, messages.id))
-        .leftJoin(entries, eq(entries.id, revisions.entryId))
-        .where(
-          and(
-            eq(messages.channelId, channelId),
-            inArray(messages.id, selection.sourceIds),
-            ne(messages.body, ''),
-            or(
-              isNull(revisions.id),
-              and(
-                eq(entries.kind, 'knowledge'),
-                isNotNull(entries.approvedBy),
-                eq(entries.revision, revisions.revision),
-              ),
-            ),
-          ),
-        )
-    : [];
-  const sources = selection.sourceIds.map((id) => {
-    const item = one(rows.filter((row) => row.id === id));
-    return { ...item, kind: item.revision === null ? 'message' : 'knowledge' };
-  });
-  return agentContext.parse({ profile, entryId, revision: task.revision, task: task.body, sources });
-}
+import { agentInput, currentPreview } from './context.ts';
 
 @Controller('api/v1/channels/:channelId/entries/:entryId/preview')
 export class PreviewController {
@@ -88,7 +24,7 @@ export class PreviewController {
         const { projectId, role } = await channelAccess(userId, channelId, tx);
         ensureWriter(role);
         const selection = previewRequest.parse(body);
-        const input = await context(tx, projectId, channelId, entryId, selection);
+        const input = await agentInput(tx, projectId, channelId, entryId, selection);
         const expiresAt = new Date(Date.now() + 5 * 60_000);
         const { id } = one(
           await tx
@@ -122,28 +58,11 @@ export class PreviewController {
     @Param('entryId') entryId: string,
     @Param('id') id: string,
   ) {
-    const { id: userId, sessionId } = await requireUser(req);
-    const input = await db.transaction(
+    const person = await requireUser(req);
+    const { input } = await db.transaction(
       async (tx) => {
-        const { projectId, role } = await channelAccess(userId, channelId, tx);
-        ensureWriter(role);
-        const selection = one(
-          await tx
-            .select()
-            .from(agentPreviews)
-            .where(
-              and(
-                eq(agentPreviews.id, checkId(id)),
-                eq(agentPreviews.projectId, projectId),
-                eq(agentPreviews.channelId, channelId),
-                eq(agentPreviews.entryId, checkId(entryId)),
-                eq(agentPreviews.userId, userId),
-                eq(agentPreviews.sessionId, sessionId),
-                gt(agentPreviews.expiresAt, new Date()),
-              ),
-            ),
-        );
-        return context(tx, projectId, channelId, entryId, selection);
+        ensureWriter((await channelAccess(person.id, channelId, tx)).role);
+        return currentPreview(tx, person, channelId, id, entryId);
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
