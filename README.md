@@ -2,6 +2,8 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+
 ## Lokal mit Docker starten
 
 Du brauchst Git, Node.js 24 ab 24.15 und Docker mit Compose v2 und BuildKit. Auf dem Host bleiben die Ports 4317 und 5437 für diesen Test frei.
@@ -34,9 +36,35 @@ docker compose -f compose.yaml -f infra/local.yaml up -d --wait
 - Über **Auftrag** oder `/auftrag` lassen sich Aufgaben für Teammitglieder erstellen, zuweisen und abschließen. Änderungen erzeugen neue Revisionen. Im Bereich **Wissen** bestätigt die Projektleitung eine konkrete Fassung. Frühere Fassungen bleiben im Chat sichtbar.
 - Die Oberfläche bietet Graphit und Frost sowie eine getrennte Einstellung für reduzierte Transparenz. Unter **Sitzungen & Ansicht** lassen sich eigene Sitzungen beenden.
 - Die aktuelle Suche filtert den geladenen Kanal im Browser. Der Verlauf wird seitenweise vollständig geladen. Eine einzelne App-Instanz verteilt Live-Hinweise. Bei vielen Nachrichten sind serverseitige Suche und ein begrenzter sichtbarer Verlauf der nächste Schritt.
-- Noch offen sind eine separate Instanz-Adminrolle, Rücksetzlinks für Mitglieder, das nachträgliche Ändern privater Kanalgruppen, Agentenprofile und Modellaufrufe, Jobsteuerung und Budgets, GitHub und MCP, Pilotimport und Lasttests. Die Oberfläche zeigt ausschließlich verfügbare Funktionen.
 
-Der [Ausbauplan für KI-Agenten, Modellanbindungen, Kosten, MCP und GitHub](docs/KI-AUSBAU.md) beschreibt die nächste Version. Die [technischen Arbeitspakete](docs/KI-ARBEITSPAKETE.md) enthalten die Abhängigkeiten und Abnahmetests.
+## Geplanter KI-Ausbau
+
+Alle fünf Stufen sind offen. Das erste Ziel ist eine einzelne, manuell bestätigte Modellanfrage aus einem bestehenden Auftrag. Die Antwort soll im selben Kanal erscheinen und zeigen, auf welche Auftragsrevision und Quellen sie sich bezieht.
+
+| Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |
+| 1 · Testbetrieb             | Agentenprofile anlegen, Aufträge mit einem simulierten Anbieter starten, in der Warteschlange verfolgen und stoppen.     | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
+| 2 · Erstes Modell           | Budgets und Preise hinterlegen, einen echten Textaufruf bestätigen und den Verbrauch abrechnen.                          | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
+| 3 · Zusammenarbeit          | Weitere Modellanbieter anbinden, einen Plan vorschlagen lassen und Schritte gezielt an andere Agenten übergeben.         | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
+| 4 · Externe Quellen         | GitHub-Dateien zu einem bestimmten Commit lesen und freigegebene Werkzeuge über das Model Context Protocol (MCP) nutzen. | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
+| 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen.  | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
+
+Für die ersten beiden Stufen bis zum ersten echten Modellaufruf rechnen wir mit **13–22 Personentagen**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
+
+**Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Rollen und Anbieter sind frei konfigurierbar. Für den Einstieg können alle Profile denselben API-Zugang nutzen.
+
+**Kosten und Freigaben.** Chatnachrichten und Erwähnungen wie `@Atlas` lösen keinen Modellaufruf aus. Vor dem Start zeigt Relay die Auftragsrevision, das Modell, die ausgewählten Inhalte und die maximalen Kosten. Der Server prüft die Limits für Instanz, Projekt und Auftrag, reserviert den Höchstbetrag und rechnet anschließend den gemeldeten Verbrauch ab. API-Schlüssel bleiben auf dem Server. GitHub startet mit Lesezugriff. Jede spätere Schreibaktion braucht eine eigene Freigabe.
+
+Der [Ausbauplan](docs/KI-AUSBAU.md) führt einen Beispielauftrag vom ersten Entwurf bis zur Prüfung durch. Die [zwölf Arbeitspakete](docs/KI-ARBEITSPAKETE.md) beschreiben Abhängigkeiten, Schnittstellen und Abnahmetests.
+
+## Weitere Aufgaben
+
+- [ ] **[Glasmodus für Graphit und Frost](docs/GLASMODUS.md)** nach der Vorlage `Relay-Graphit.html` umsetzen. Navigation und Projektdetails erhalten einen Milchglaseffekt. Chat und Eingabefeld bleiben deckend. Die vorhandene Einstellung **Transparenz reduzieren** schaltet den Effekt aus.
+- [ ] Eine eigene Rolle für die Administration der Instanz einführen.
+- [ ] Mitgliedern das Zurücksetzen ihres Passworts per Link ermöglichen.
+- [ ] Der Projektleitung ermöglichen, Mitglieder privater Kanäle nachträglich hinzuzufügen und zu entfernen.
+- [ ] Bestehende Daten probeweise importieren.
+- [ ] Lasttests für Chat, Uploads und parallele Modellaufrufe durchführen.
 
 ## Entwicklung
 
