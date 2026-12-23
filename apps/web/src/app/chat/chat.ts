@@ -1,0 +1,147 @@
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+  afterRenderEffect,
+  type ElementRef,
+  type OnInit,
+  DestroyRef,
+} from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import {
+  LucideHash,
+  LucideLock,
+  LucideCrown,
+  LucidePanelRight,
+  LucideSearch,
+  LucideMessageSquare,
+  LucideBookOpen,
+  LucideListTodo,
+  LucideImages,
+  LucideX,
+  LucideUserPlus,
+  LucidePencil,
+} from '@lucide/angular';
+import type { Channel, Entry, Message } from '../../../../../libs/contracts/relay';
+import { Workspace, roles } from '../shared/workspace';
+import { Composer } from './composer';
+import { ChannelFeed } from './channel-feed';
+
+@Component({
+  selector: 'relay-chat',
+  templateUrl: './chat.html',
+  styleUrl: './chat.css',
+  providers: [ChannelFeed],
+  imports: [
+    Composer,
+    DatePipe,
+    FormsModule,
+    RouterLink,
+    LucideHash,
+    LucideLock,
+    LucideCrown,
+    LucidePanelRight,
+    LucideSearch,
+    LucideMessageSquare,
+    LucideBookOpen,
+    LucideListTodo,
+    LucideImages,
+    LucideX,
+    LucideUserPlus,
+    LucidePencil,
+  ],
+})
+export class Chat implements OnInit {
+  readonly channel = input.required<Channel>();
+  protected readonly ws = inject(Workspace);
+  protected readonly feed = inject(ChannelFeed);
+  protected readonly roles = roles;
+  protected readonly tab = signal<'chat' | 'task' | 'knowledge' | 'media'>('chat');
+  private readonly wide = window.matchMedia('(min-width:1190px)');
+  protected readonly details = signal(this.wide.matches);
+  protected readonly searching = signal(false);
+  protected readonly query = signal('');
+  protected readonly media = signal('');
+  protected readonly editing = signal<Entry | undefined>(undefined);
+  protected readonly cards = computed(() => new Map(this.feed.entries().map((item) => [item.id, item])));
+  protected readonly tasks = computed(() => this.feed.entries().filter((item) => item.kind === 'task'));
+  protected readonly completed = computed(() => this.tasks().filter((item) => item.done).length);
+  protected readonly items = computed(() => {
+    const term = this.query().toLocaleLowerCase();
+    return this.feed.messages().filter((item) => {
+      if (
+        term &&
+        ![item.author, item.body, ...item.files.map((file) => file.name)].some((part) =>
+          part.toLocaleLowerCase().includes(term),
+        )
+      )
+        return false;
+      if (this.tab() === 'chat') return true;
+      if (this.tab() === 'media') return item.files.some((file) => file.mime.startsWith(this.media()));
+      return (
+        item.kind === this.tab() &&
+        item.entryId &&
+        this.cards().get(item.entryId)?.revision === item.revision
+      );
+    });
+  });
+  protected readonly timeline = viewChild.required<ElementRef<HTMLElement>>('timeline');
+  private destination?: string;
+  private follow = true;
+  constructor() {
+    const resize = () => this.details.set(this.wide.matches);
+    this.wide.addEventListener('change', resize);
+    inject(DestroyRef).onDestroy(() => this.wide.removeEventListener('change', resize));
+    afterRenderEffect(() => {
+      this.items();
+      const list = this.timeline().nativeElement;
+      if (this.destination) {
+        document.getElementById(this.destination)?.scrollIntoView({ block: 'center' });
+        this.destination = undefined;
+      } else if (this.tab() === 'chat' && this.follow && !this.query())
+        list.scrollTop = list.scrollHeight;
+    });
+  }
+  ngOnInit() {
+    this.feed.start(this.channel().id);
+  }
+  protected onScroll() {
+    const element = this.timeline().nativeElement;
+    this.follow = element.scrollHeight - element.clientHeight - element.scrollTop < 70;
+  }
+  protected toggleSearch() {
+    this.query.set('');
+    this.searching.update((v) => !v);
+  }
+  protected jump(item: Message) {
+    this.destination = 'm-' + item.id;
+    this.query.set('');
+    this.tab.set('chat');
+  }
+  protected changeTab(tab: 'task' | 'chat' | 'knowledge' | 'media') {
+    this.tab.set(tab);
+    this.follow = true;
+    this.timeline().nativeElement.scrollTop = 0;
+  }
+  protected sent() {
+    this.editing.set(undefined);
+    this.follow = true;
+    this.query.set('');
+    this.tab.set('chat');
+  }
+  protected change(item: Entry, body: object) {
+    void this.ws.attempt(async () => {
+      await this.ws.api.action(
+        'channels/' + this.channel().id + '/entries/' + item.id,
+        { revision: item.revision, ...body },
+        'PATCH',
+      );
+      await this.feed.refresh();
+    });
+  }
+}

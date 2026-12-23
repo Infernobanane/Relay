@@ -1,0 +1,14 @@
+{
+  "defaultBase": "main",
+  "targetDefaults": {
+    "build": {
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/package-lock.json",
+        "{workspaceRoot}/libs/contracts/**/*"
+      ]
+    }
+  }
+}

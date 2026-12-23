@@ -1,0 +1,82 @@
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { type Entry, type Message, feed } from '../../../../../libs/contracts/relay';
+import { Workspace } from '../shared/workspace';
+import { failure } from '../shared/api';
+
+@Injectable()
+export class ChannelFeed {
+  private readonly ws = inject(Workspace);
+  private readonly life = inject(DestroyRef);
+  readonly messages = signal<Message[]>([]);
+  readonly entries = signal<Entry[]>([]);
+  readonly online = signal(false);
+  readonly loaded = signal(false);
+  private loading = false;
+  private pending = false;
+  private socket?: WebSocket;
+  private reconnect?: number;
+  private path = '';
+  private id = '';
+
+  start(id: string) {
+    this.id = id;
+    this.path = 'channels/' + id;
+    this.connect();
+    void this.refresh();
+    const fallback = window.setInterval(() => {
+      if (!this.online()) void this.refresh();
+    }, 8000);
+    this.life.onDestroy(() => {
+      window.clearTimeout(this.reconnect);
+      window.clearInterval(fallback);
+      this.socket?.close();
+    });
+  }
+  private connect() {
+    const url = new URL('/api/v1/live/' + this.id, location.origin);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(url);
+    this.socket = socket;
+    socket.onopen = () => this.online.set(true);
+    socket.onmessage = () => void this.refresh();
+    socket.onclose = (event) => {
+      if (this.life.destroyed) return;
+      this.online.set(false);
+      if (event.code === 4003) {
+        this.messages.set([]);
+        this.entries.set([]);
+        void this.ws.load();
+      }
+      this.reconnect = window.setTimeout(() => this.connect(), 2500);
+    };
+  }
+
+  async refresh() {
+    if (this.loading) {
+      this.pending = true;
+      return;
+    }
+    this.loading = true;
+    try {
+      do {
+        this.pending = false;
+        const cursor = this.messages().at(-1)?.position ?? 0;
+        const page = await this.ws.api.request(this.path + '/messages?after=' + cursor, feed);
+        if (this.life.destroyed) return;
+        if (page.messages.length) this.messages.update((items) => [...items, ...page.messages]);
+        this.entries.set(page.entries);
+        if (page.more) this.pending = true;
+      } while (this.pending);
+      this.loaded.set(true);
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && [401, 403, 404].includes(error.status)) {
+        this.messages.set([]);
+        this.entries.set([]);
+        await this.ws.load();
+      } else this.ws.error.set(failure(error));
+    } finally {
+      this.loading = false;
+    }
+  }
+}

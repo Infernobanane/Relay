@@ -1,0 +1,116 @@
+.access {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.brand {
+  font-size: 1.75rem;
+  position: relative;
+  z-index: 1;
+}
+.art {
+  padding: 1.5rem;
+  position: relative;
+  overflow: hidden;
+}
+.caption,
+relay-landscape {
+  display: none;
+}
+.form-area {
+  display: grid;
+  align-items: center;
+  padding: 1.25rem 1.5rem 4rem;
+}
+.form-body {
+  width: min(100%, 25.5rem);
+  margin-inline: auto;
+}
+h1 {
+  font-size: clamp(1.7rem, 3vw, 2.1rem);
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+p {
+  margin: 0.75rem 0 2rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+form {
+  display: grid;
+  gap: 1.1rem;
+}
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 0.45rem;
+}
+.field > svg {
+  position: absolute;
+  left: 1rem;
+}
+.field button {
+  position: absolute;
+  right: 0.4rem;
+}
+.field input {
+  height: 3rem;
+  padding-inline: 2.8rem;
+}
+.submit {
+  margin-top: 0.55rem;
+  height: 3.1rem;
+  font-size: 0.95rem;
+}
+.note,
+.caption {
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.81rem;
+}
+.note {
+  display: flex;
+  justify-content: center;
+  margin: 1.7rem 0 0;
+}
+.note svg {
+  width: 15px;
+}
+p.danger {
+  margin: 0;
+}
+@media (min-width: 880px) {
+  .access {
+    grid-template-columns: 50% 50%;
+    grid-template-rows: auto;
+  }
+  .art {
+    padding: clamp(2rem, 4vw, 4.5rem);
+    background: var(--art);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .caption {
+    display: flex;
+    position: relative;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .caption svg {
+    color: var(--accent);
+  }
+  relay-landscape {
+    display: block;
+    position: absolute;
+    inset: 0;
+  }
+  .form-area {
+    padding: 5rem clamp(2.4rem, 5vw, 7rem);
+  }
+}

@@ -1,0 +1,97 @@
+import * as z from 'zod/v4';
+export const id = z.uuid();
+export const role = z.enum(['lead', 'developer', 'guest']);
+export type Role = z.infer<typeof role>;
+const label = z.string().trim().min(1).max(64);
+const email = z.email().max(254).toLowerCase();
+const password = z.string().min(12).max(128);
+const token = z.string().min(24).max(128);
+export const named = z.strictObject({ name: label });
+export const setup = named.extend({ instance: label, email, password, token });
+export const invite = z.strictObject({ email, role });
+export const ticket = z.strictObject({ token });
+export const accept = ticket.extend({ name: label.optional(), password: password.optional() });
+export const changeRole = z.strictObject({ role });
+export const newChannel = named.extend({
+  private: z.boolean(),
+  members: z.array(z.string().max(64)).max(100),
+});
+export const profile = named.extend({ id: z.string(), email, owner: z.boolean() });
+export const project = named.extend({ id, role });
+export type Project = z.infer<typeof project>;
+export const channel = named.extend({ id, private: z.boolean() });
+export type Channel = z.infer<typeof channel>;
+export const state = z.object({
+  ready: z.boolean(),
+  user: profile.nullable(),
+  instance: z.string().optional(),
+  projects: z.array(project),
+});
+export const preview = invite.extend({
+  project: z.string(),
+  existing: z.boolean(),
+  expiresAt: z.iso.datetime(),
+});
+export const member = named.extend({ id: z.string(), role, blocked: z.boolean(), owner: z.boolean() });
+export const team = z.object({
+  members: z.array(member),
+  invitations: z.array(invite.extend({ id, expiresAt: z.iso.datetime() })),
+});
+export const sessions = z.array(
+  z.object({
+    id: z.string(),
+    current: z.boolean(),
+    device: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+  }),
+);
+export const attachment = named.extend({ id, name: z.string(), mime: z.string(), size: z.number() });
+export type Attachment = z.infer<typeof attachment>;
+export const revision = z.number().int().positive();
+export const kind = z.enum(['task', 'knowledge']);
+export const draft = z
+  .strictObject({
+    clientMessageId: id,
+    body: z.string().trim().max(10000),
+    files: z.array(id).max(6).default([]),
+    kind: kind.optional(),
+    entryId: id.optional(),
+    revision: revision.optional(),
+  })
+  .refine(
+    (value) =>
+      (!!value.body || value.files.length > 0) &&
+      (!value.kind || !!value.body) &&
+      !!value.entryId === !!value.revision &&
+      (!value.entryId || !!value.kind) &&
+      new Set(value.files).size === value.files.length,
+  );
+export const message = z.object({
+  id,
+  body: z.string(),
+  author: z.string(),
+  createdAt: z.iso.datetime(),
+  position: revision,
+  files: z.array(attachment),
+  kind: kind.nullable(),
+  entryId: id.nullable(),
+  revision: revision.nullable(),
+});
+export type Message = z.infer<typeof message>;
+export const updateEntry = z.strictObject({
+  revision,
+  assigneeId: z.string().min(1).max(64).nullable().optional(),
+  done: z.boolean().optional(),
+  confirm: z.literal(true).optional(),
+});
+export const entry = z.object({
+  id,
+  kind,
+  revision,
+  done: z.boolean(),
+  assigneeId: z.string().nullable(),
+  approvedBy: z.string().nullable(),
+});
+export type Entry = z.infer<typeof entry>;
+export const feed = z.object({ messages: z.array(message), entries: z.array(entry), more: z.boolean() });
+export const ok = z.object({ ok: z.literal(true) });

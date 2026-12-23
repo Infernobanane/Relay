@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "web": {
+      "projectType": "application",
+      "root": "apps/web",
+      "sourceRoot": "apps/web/src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/web",
+            "browser": "apps/web/src/main.ts",
+            "index": "apps/web/src/index.html",
+            "tsConfig": "apps/web/tsconfig.json",
+            "styles": ["apps/web/src/styles.css"],
+            "assets": [{ "glob": "**/*", "input": "apps/web/public" }],
+            "outputHashing": "all",
+            "optimization": { "styles": { "inlineCritical": false }, "scripts": true, "fonts": false },
+            "budgets": [{ "type": "initial", "maximumWarning": "750kB", "maximumError": "1MB" }]
+          }
+        }
+      }
+    }
+  }
+}

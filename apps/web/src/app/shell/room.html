@@ -1,0 +1,158 @@
+@if (ws.person(); as me) {
+  <ng-template #navigation>
+    <div class="between home">
+      <a class="brand" routerLink="/" (click)="drawer.close()"
+        ><img src="mark.svg" width="31" height="31" alt="" />Relay</a
+      >
+      <button class="icon mobile" aria-label="Navigation schließen" (click)="drawer.close()">
+        <svg lucideX />
+      </button>
+    </div>
+    <div class="projects inline-row">
+      <select
+        aria-label="Projekt wählen"
+        #picker
+        [value]="ws.active()?.id ?? ''"
+        (change)="switchProject(picker.value)"
+      >
+        @for (item of ws.state()?.projects; track item.id) {
+          <option [value]="item.id">{{ item.name }}</option>
+        }
+      </select>
+      @if (me.owner) {
+        <button
+          class="icon"
+          aria-label="Projekt erstellen"
+          title="Projekt erstellen"
+          (click)="open('project')"
+        >
+          <svg lucidePlus />
+        </button>
+      }
+    </div>
+    <div class="between heading">
+      Kanäle
+      @if (ws.lead()) {
+        <button class="icon" aria-label="Kanal erstellen" (click)="open('channel')">
+          <svg lucidePlus />
+        </button>
+      }
+    </div>
+    <nav class="channels" aria-label="Kanäle">
+      @for (item of ws.channels(); track item.id) {
+        <button
+          class="row"
+          [class.active]="!settings && item.id === ws.selected()?.id"
+          (click)="pick(item)"
+        >
+          @if (item.private) {
+            <svg lucideLock />
+          } @else {
+            <svg lucideHash />
+          }
+          {{ item.name }}
+        </button>
+      }
+    </nav>
+    <div class="heading inline-row"><svg lucideSettings />Einstellungen</div>
+    @if (ws.active()) {
+      <a class="row" routerLink="/settings/members" (click)="drawer.close()"
+        ><svg lucideUsers />Mitglieder</a
+      >
+    }
+    <a class="row" routerLink="/settings/sessions" (click)="drawer.close()"
+      ><svg lucideMonitor />Sitzungen & Ansicht</a
+    >
+    <div class="profile between">
+      <span class="avatar">{{ me.name.charAt(0).toUpperCase() }}</span>
+      <div class="flex-1">
+        <strong>{{ me.name }}</strong>
+        <div class="small">{{ ws.active() ? roles[ws.active()!.role] : ws.state()?.instance }}</div>
+      </div>
+      <button class="icon" aria-label="Abmelden" title="Abmelden" (click)="logout()">
+        <svg lucideLogOut />
+      </button>
+    </div>
+  </ng-template>
+  <div class="layout">
+    <aside class="nav wide"><ng-container *ngTemplateOutlet="navigation" /></aside>
+    <main>
+      <div class="mobile bar inline-row">
+        <button class="icon" aria-label="Navigation öffnen" (click)="drawer.showModal()">
+          <svg lucideMenu />
+        </button>
+        <strong>{{ ws.active()?.name ?? ws.state()?.instance }}</strong>
+      </div>
+      @if (settings) {
+        <div class="scroll">
+          <div class="settings">
+            <a class="inline-row mb-6" routerLink="/"><svg lucideArrowLeft />Zurück zum Projekt</a>
+            <relay-settings />
+          </div>
+        </div>
+      } @else if (!ws.state()?.projects?.length) {
+        <section class="center flex-1">
+          <div class="symbol"><svg lucideFolderClosed /></div>
+          @if (me.owner) {
+            <h1>Dein erstes Projekt</h1>
+            <p class="muted">Erstelle einen privaten Raum und lade dein Team ein.</p>
+            <button class="primary" (click)="open('project')"><svg lucidePlus />Projekt anlegen</button>
+          } @else {
+            <h1>Keine freigegebenen Projekte</h1>
+            <p class="muted">Bitte die Projektleitung um eine Einladung.</p>
+          }
+        </section>
+      } @else {
+        @for (item of ws.selected() ? [ws.selected()!] : []; track item.id) {
+          <relay-chat [channel]="item" />
+        }
+      }
+    </main>
+  </div>
+  <dialog class="drawer" #drawer aria-label="Navigation">
+    <div class="nav"><ng-container *ngTemplateOutlet="navigation" /></div>
+  </dialog>
+  <dialog #modal aria-labelledby="modal-heading">
+    <div class="between">
+      <h2 id="modal-heading">{{ mode() === 'project' ? 'Projekt erstellen' : 'Kanal erstellen' }}</h2>
+      <button class="icon" aria-label="Schließen" (click)="modal.close()"><svg lucideX /></button>
+    </div>
+    <form class="stack" (ngSubmit)="save()" ngNativeValidate>
+      <label
+        >{{ mode() === 'project' ? 'Projektname' : 'Kanalname'
+        }}<input
+          required
+          autofocus
+          maxlength="64"
+          [(ngModel)]="name"
+          name="name"
+          [placeholder]="mode() === 'project' ? 'z. B. Roblox' : 'z. B. Entwicklung'"
+      /></label>
+      @if (mode() === 'channel') {
+        <label class="inline-row"
+          ><input type="checkbox" name="private" [(ngModel)]="restricted" />Privater Kanal</label
+        >
+        @if (restricted) {
+          <p class="small">Nur du und die ausgewählten Personen haben Zugriff.</p>
+          @for (member of ws.team().members; track member.id) {
+            @if (member.id !== me.id && !member.blocked) {
+              <label class="inline-row"
+                ><input
+                  type="checkbox"
+                  #box
+                  (change)="box.checked ? selected.add(member.id) : selected.delete(member.id)"
+                />{{ member.name }}</label
+              >
+            }
+          }
+        }
+      }
+      @if (error()) {
+        <p role="alert" class="danger">{{ error() }}</p>
+      }
+      <button class="primary" [disabled]="busy()">
+        {{ mode() === 'project' ? 'Projekt erstellen' : 'Kanal erstellen' }}
+      </button>
+    </form>
+  </dialog>
+}

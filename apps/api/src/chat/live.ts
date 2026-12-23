@@ -1,0 +1,66 @@
+import type { IncomingMessage, Server } from 'node:http';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { env } from '../config.ts';
+import { channelAccess } from '../access/permissions.ts';
+import { requireUser } from '../identity/auth.ts';
+
+interface Subscription {
+  channelId: string;
+  userId: string;
+  sessionId: string;
+  req: IncomingMessage;
+}
+const clients = new Map<WebSocket, Subscription>();
+export function disconnect(id: string, sessionId?: string) {
+  for (const [client, sub] of clients) {
+    if (sub.userId === id && (!sessionId || sub.sessionId === sessionId)) {
+      clients.delete(client);
+      client.close(4003);
+    }
+  }
+}
+// Send only invalidations. Every actual read is checked again by the REST API.
+export function notify(channelId: string) {
+  for (const [client, sub] of clients) {
+    if (sub.channelId === channelId) void validate(client, sub, true);
+  }
+}
+async function validate(client: WebSocket, sub: Subscription, notify = false) {
+  try {
+    const person = await requireUser(sub.req);
+    if (person.sessionId !== sub.sessionId) throw new Error();
+    await channelAccess(person.id, sub.channelId);
+    if (clients.has(client)) {
+      if (notify) client.send('refresh');
+      else client.ping();
+    }
+  } catch {
+    clients.delete(client);
+    client.close(4003);
+  }
+}
+export function attachLive(server: Server) {
+  const live = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  server.on('upgrade', (req, socket, head) => {
+    const channelId = /^\/api\/v1\/live\/([a-f0-9-]+)$/.exec(req.url ?? '')?.[1];
+    if (!channelId || req.headers.origin !== env.PUBLIC_URL) {
+      socket.destroy();
+      return;
+    }
+    socket.on('error', () => socket.destroy());
+    void requireUser(req)
+      .then(async (person) => {
+        await channelAccess(person.id, channelId);
+        live.handleUpgrade(req, socket, head, (client) => {
+          clients.set(client, { req, userId: person.id, sessionId: person.sessionId, channelId });
+          client.on('close', () => clients.delete(client));
+          client.on('error', () => client.terminate());
+          client.send('refresh');
+        });
+      })
+      .catch(() => socket.destroy());
+  });
+  setInterval(() => {
+    for (const [client, sub] of clients) void validate(client, sub);
+  }, 30000).unref();
+}

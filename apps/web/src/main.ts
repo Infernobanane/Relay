@@ -1,0 +1,45 @@
+import { bootstrapApplication } from '@angular/platform-browser';
+import { provideRouter, RouterOutlet, type Routes } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { Component } from '@angular/core';
+import { Access } from './app/auth/access';
+import { Appearance } from './app/shared/appearance';
+import { Workspace } from './app/shared/workspace';
+import { inject } from '@angular/core';
+
+const room = () => import('./app/shell/room').then((m) => m.Room);
+const routes: Routes = [
+  ...['setup', 'login', 'invite'].map((path) => ({ path, component: Access })),
+  ...['', 'settings/members', 'settings/sessions'].map((path) => ({ path, loadComponent: room })),
+  { path: '**', redirectTo: '' },
+];
+@Component({
+  selector: 'relay-root',
+  imports: [RouterOutlet, Appearance],
+  template: `
+    @if (workspace.state()) {
+      <router-outlet />
+    } @else if (workspace.error()) {
+      <main class="center screen">
+        <p role="alert">{{ workspace.error() }}</p>
+        <button class="primary" (click)="workspace.load()">Erneut versuchen</button>
+      </main>
+    } @else {
+      <p class="center screen" role="status">Relay wird geladen …</p>
+    }
+    @if (workspace.error() && workspace.state()) {
+      <div role="alert" class="toast">
+        {{ workspace.error()
+        }}<button (click)="workspace.error.set('')" aria-label="Meldung schließen">×</button>
+      </div>
+    }
+    <relay-appearance />
+  `,
+})
+class App {
+  protected readonly workspace = inject(Workspace);
+  constructor() {
+    void this.workspace.load();
+  }
+}
+void bootstrapApplication(App, { providers: [provideRouter(routes), provideHttpClient()] });

@@ -1,0 +1,90 @@
+# Betrieb von Relay
+
+Diese Anleitung gilt für eine einzelne App-Instanz hinter einem bestehenden Nginx Proxy Manager. Verwende für den ersten Test eine leere Datenbank und synthetische Daten. Prüfe vor dem Einsatz mit echten Projektdaten die HTTPS-Konfiguration, den Zugriff mit zwei Konten, eine Wiederherstellung sowie die Last auf deinem Server.
+
+## Erstinstallation auf dem VPS
+
+Vorausgesetzt sind Docker mit Compose v2 und BuildKit, Git, Node.js 24 zur Konfiguration, eine eigene Domain und ein bereits vom Proxy verwendetes externes Docker-Netz namens `proxy-net`. Wenn dein Netz anders heißt, ergänze unter `networks.proxy-net` in der Compose-Datei `name` mit dessen tatsächlichem Namen. Die App vertraut bei HTTPS genau einem vorgeschalteten Proxy. Nur vertrauenswürdige Dienste dürfen Zugriff auf dieses Netz haben.
+
+```sh
+git clone https://github.com/Infernobanane/Relay.git
+cd Relay
+docker network inspect proxy-net --format '{{.Name}}'
+npm run config:init -- https://relay.example.org
+docker compose config --quiet
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Ersetze die Beispieldomain vor dem Aufruf durch deine öffentliche Adresse ohne abschließenden Schrägstrich. Bewahre den Einrichtungscode nur bis zum erfolgreichen Setup auf. Das Skript schreibt Datenbankpasswort, Sitzungsgeheimnis und Code-Hash in eine neue `.env` mit eingeschränkten Dateirechten. Die Datei enthält vertrauliche Daten. Bewahre sie außerhalb von Git sicher auf. In Compose verwendet die App den Dienstnamen von PostgreSQL. Die Adresse mit Port 5437 dient nur der lokalen Node-Entwicklung.
+
+Im Nginx Proxy Manager einen Proxy Host für die Domain anlegen.
+
+| Einstellung        | Wert                              |
+| ------------------ | --------------------------------- |
+| Scheme             | http                              |
+| Forward Hostname   | relay-app                         |
+| Forward Port       | 4317                              |
+| Websockets Support | aktiv                             |
+| SSL                | gültiges Zertifikat und Force SSL |
+| Advanced           | `client_max_body_size 66m;`       |
+
+Der Proxy muss Host, Origin und Cookies korrekt weitergeben und die Client-IP für den letzten Hop setzen. API-Antworten dürfen nicht zwischengespeichert werden. Die produktive Compose-Datei veröffentlicht keine Hostports. PostgreSQL ist nur über das interne Netz erreichbar. Verwende die lokale Override-Datei ausschließlich auf deinem Entwicklungsrechner.
+
+Prüfe `https://relay.example.org/api/health` auf HTTP 200 und öffne `/setup`. Nach erfolgreicher Einrichtung ist der Code verbraucht. Im Browser gibt es keine öffentliche Registrierung. Weder SMTP noch Modellschlüssel sind erforderlich. Einladungslinks sind vertraulich und sollten ausschließlich an die vorgesehene Person gehen.
+
+## Owner-Zugang lokal wiederherstellen
+
+Auf dem Server im Projektverzeichnis in einem interaktiven Terminal ausführen. Ersetze die E-Mail-Adresse durch die des eingerichteten Owners.
+
+```sh
+docker compose exec relay-app npm run manage -- reset-owner owner@example.org
+```
+
+Der Befehl erzeugt ein neues zufälliges Passwort, gibt es einmalig auf dem Terminal aus und löscht die Sitzungen des Owners. Speichere das Passwort im Passwortmanager. Ohne interaktives Terminal verweigert das Werkzeug die Ausgabe. Die Anmeldung und alle folgenden Datenabrufe prüfen die Sitzung erneut. Bestehende Live-Verbindungen werden spätestens mit der nächsten Sitzungsprüfung geschlossen.
+
+## Sicherung
+
+Sichere täglich und vor jedem Update Datenbank und Medien gemeinsam. Wähle ein geschütztes Verzeichnis außerhalb des Checkouts. Das folgende Beispiel setzt eine laufende App voraus und unterbricht die Nutzung kurz. Bei Fehlern startet die Shell die App über den EXIT-Trap wieder. Kontrolliere das Ergebnis, verschlüssele das Verzeichnis und übertrage es auf einen getrennten Speicher. Sichere die Konfiguration separat in deinem Geheimnisspeicher.
+
+```sh
+(
+  set -eu
+  umask 077
+  backup="$HOME/relay-backups/$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p "$backup/media"
+  docker compose stop relay-app
+  trap 'docker compose start relay-app' EXIT
+  docker compose exec -T relay-postgres pg_dump -U relay -d relay -Fc > "$backup/relay.dump"
+  docker compose cp relay-app:/app/media/. "$backup/media/"
+  git rev-parse HEAD > "$backup/commit"
+  (cd "$backup" && find media -type f -exec sha256sum {} + > media.sha256 && sha256sum relay.dump > db.sha256)
+)
+```
+
+## Probeweise Wiederherstellung
+
+Verwende einen **separaten, leeren Checkout** auf einer isolierten Testmaschine mit dem in `commit` vermerkten Stand. Die beiden lokalen Ports müssen frei sein. Die folgenden Befehle setzen eine neue, leere Datenbank und neue Volumes voraus. Ein eigener Compose-Projektname verhindert das versehentliche Teilen von Volumes mit der Hauptinstanz.
+
+```sh
+export COMPOSE_PROJECT_NAME=relay-restore-test
+export COMPOSE_FILE=compose.yaml:infra/local.yaml
+backup="$HOME/relay-backups/ZEITSTEMPEL"
+(cd "$backup" && sha256sum -c db.sha256 && { test ! -s media.sha256 || sha256sum -c media.sha256; })
+npm run config:init
+docker compose build relay-app
+docker compose up -d --wait relay-postgres
+docker compose exec -T relay-postgres pg_restore -U relay -d relay --no-owner --exit-on-error < "$backup/relay.dump"
+docker compose exec -T relay-postgres psql -U relay -d relay -c 'DELETE FROM session; UPDATE invitations SET "revokedAt" = now() WHERE "acceptedAt" IS NULL;'
+docker compose run --rm --no-deps -T --user root -v "$backup/media:/restore:ro" relay-app sh -ec 'cp -a /restore/. /app/media/ && chown -R node:node /app/media'
+docker compose up -d --wait
+```
+
+Der Restore verwendet neue Sitzungsgeheimnisse und widerruft offene Einladungen im Testbestand. Der neue Einrichtungscode hat bei einer eingerichteten Datenbank keine Wirkung. Prüfe Anmeldungen, Nachrichtenanzahl, mindestens ein Bild und ein Video, die Rollen beider Konten und einen abgewiesenen Direktzugriff auf einen fremden Anhang. Halte Datum und Ergebnis fest. Schütze auch diese Testkopie wie die produktiven Daten.
+
+## Laufender Betrieb
+
+- Prüfe bei Problemen zuerst `docker compose ps` und `docker compose logs --tail 80 relay-app`. Teile keine Zugangsdaten, Anmeldelinks oder vollständigen Konfigurationsausgaben.
+- Beobachte den freien Speicher für Medien, Datenbank, Logs und Backups. Angefangene Uploads ohne Nachricht werden aus der Upload-Tabelle nach 24 Stunden stündlich bereinigt. Es gibt noch keine projektbezogene Speicherquote.
+- Der Client lädt fehlende Nachrichten über Kanalpositionen nach. Das Live-Signal enthält keine Inhalte. Die WebSocket-Verbindungen liegen im Speicher einer einzigen App-Instanz.
+- Vor einem Update den alten Commit vermerken und einen Restore prüfen. Nach dem Wechsel auf den geprüften neuen Stand erneut `docker compose up -d --build --wait` ausführen. Für einen Rückweg den früheren Stand mit der passenden Datensicherung auf einer getrennten Instanz starten.

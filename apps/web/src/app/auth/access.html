@@ -1,0 +1,137 @@
+<main class="access">
+  <div class="art">
+    <div class="brand"><img src="mark.svg" width="38" height="38" alt="" />Relay</div>
+    <relay-landscape aria-hidden="true" />
+    <div class="caption"><svg lucideShieldCheck />Selbst gehostet auf deinem Server</div>
+  </div>
+  <div class="form-area">
+    <div class="form-body">
+      @if (invite && invalid()) {
+        <h1>Einladung ungültig</h1>
+        <p>
+          Der Link ist abgelaufen, wurde widerrufen oder bereits eingelöst. Bitte die Projektleitung um
+          einen neuen Link.
+        </p>
+        <a href="/login">Zur Anmeldung</a>
+      } @else if (invite && !details()) {
+        <p role="status">Einladung wird geprüft …</p>
+      } @else {
+        <h1>{{ setup ? 'Instanz einrichten' : invite ? 'Projekt beitreten' : 'Willkommen zurück' }}</h1>
+        @if (details(); as info) {
+          <p>
+            <strong>{{ info.project }}</strong> · {{ roles[info.role] }}<br />Gültig bis
+            {{ info.expiresAt | date: 'dd.MM.yyyy, HH:mm' }} Uhr
+          </p>
+        } @else {
+          <p>
+            {{
+              setup
+                ? 'Lege die Instanz und dein erstes Owner-Konto an.'
+                : 'Melde dich in deinem Relay-Arbeitsbereich an.'
+            }}
+          </p>
+        }
+        @if (invite && workspace.person() && workspace.person()?.email !== email) {
+          <p>Du bist mit einem anderen Konto angemeldet. Die Einladung gilt für {{ email }}.</p>
+          <button class="primary" (click)="workspace.logout()">Konto wechseln</button>
+        } @else {
+          <form (ngSubmit)="submit()" ngNativeValidate>
+            @if (setup) {
+              <label
+                >Einrichtungscode<span class="field"
+                  ><svg lucideKeyRound /><input
+                    required
+                    autocomplete="off"
+                    name="token"
+                    [(ngModel)]="token"
+                    placeholder="Code aus dem Terminal"
+                    type="password" /></span
+              ></label>
+              <label
+                >Instanzname<span class="field"
+                  ><svg lucideBuilding2 /><input
+                    required
+                    maxlength="64"
+                    name="instance"
+                    [(ngModel)]="instance"
+                    placeholder="z. B. Studio Nord"
+                    autocomplete="organization" /></span
+              ></label>
+            }
+            @if (setup || (invite && !details()?.existing)) {
+              <label
+                >Dein Name<span class="field"
+                  ><svg lucideUserRound /><input
+                    required
+                    maxlength="64"
+                    autocomplete="name"
+                    name="name"
+                    [(ngModel)]="name"
+                    placeholder="Vor- und Nachname" /></span
+              ></label>
+            }
+            <label
+              >E-Mail-Adresse<span class="field"
+                ><svg lucideMail /><input
+                  required
+                  autocomplete="username"
+                  type="email"
+                  name="email"
+                  [(ngModel)]="email"
+                  [readOnly]="invite"
+                  placeholder="name@beispiel.de" /></span
+            ></label>
+            @if (!invite || !workspace.person()) {
+              <label
+                >Passwort<span class="field"
+                  ><svg lucideLockKeyhole /><input
+                    required
+                    maxlength="128"
+                    [minlength]="setup || (invite && !details()?.existing) ? 12 : 1"
+                    [autocomplete]="
+                      setup || (invite && !details()?.existing) ? 'new-password' : 'current-password'
+                    "
+                    [type]="show() ? 'text' : 'password'"
+                    name="password"
+                    [(ngModel)]="password"
+                    [placeholder]="
+                      setup || (invite && !details()?.existing)
+                        ? 'Mindestens 12 Zeichen'
+                        : 'Dein Passwort'
+                    " />
+                  <button
+                    class="icon"
+                    type="button"
+                    [attr.aria-label]="show() ? 'Passwort ausblenden' : 'Passwort anzeigen'"
+                    (click)="show.set(!show())"
+                  >
+                    @if (show()) {
+                      <svg lucideEyeOff />
+                    } @else {
+                      <svg lucideEye />
+                    }</button></span
+              ></label>
+            }
+            @if (error()) {
+              <p role="alert" class="danger">{{ error() }}</p>
+            }
+            <button brnButton class="primary submit" [disabled]="busy()">
+              {{
+                busy()
+                  ? 'Einen Moment …'
+                  : setup
+                    ? 'Instanz erstellen'
+                    : invite
+                      ? 'Einladung annehmen'
+                      : 'Anmelden'
+              }}<svg lucideArrowRight />
+            </button>
+          </form>
+        }
+        @if (!setup && !invite) {
+          <p class="note"><svg lucideLockKeyhole />Zugang nur mit Einladung der Projektleitung</p>
+        }
+      }
+    </div>
+  </div>
+</main>

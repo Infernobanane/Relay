@@ -1,0 +1,10 @@
+**
+!package*.json
+!tsconfig.json
+!nx.json
+!angular.json
+!.postcssrc.json
+!apps
+!apps/**
+!libs
+!libs/**

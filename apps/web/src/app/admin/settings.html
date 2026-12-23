@@ -1,0 +1,131 @@
+@if (membersPage) {
+  <header>
+    <h1>Mitglieder</h1>
+    <p class="muted mt-2">{{ ws.active()?.name }}</p>
+  </header>
+  @if (ws.lead()) {
+    <form class="stack" (ngSubmit)="invite()" ngNativeValidate>
+      <h2>Mitglied einladen</h2>
+      <div class="invite">
+        <label
+          >E-Mail-Adresse<input
+            type="email"
+            placeholder="name@beispiel.de"
+            required
+            [(ngModel)]="email"
+            name="email"
+        /></label>
+        <label
+          >Projektrolle<select [(ngModel)]="role" name="role">
+            @for (key of options; track key) {
+              <option [value]="key">{{ roles[key] }}</option>
+            }
+          </select></label
+        >
+        <button class="primary" [disabled]="busy()"><svg lucideUserPlus />Link erstellen</button>
+      </div>
+      @if (url()) {
+        <div class="link">
+          <label>Einladungslink<input readonly [value]="url()" (click)="link.select()" #link /></label>
+          <div class="between flex-wrap">
+            <small>24 Stunden gültig. Persönlich weitergeben.</small
+            ><button type="button" class="secondary" (click)="copy()">
+              <svg lucideCopy />{{ copied() ? 'Kopiert' : 'Link kopieren' }}
+            </button>
+          </div>
+        </div>
+      }
+    </form>
+  }
+  <section>
+    <h2>Projektteam</h2>
+    @for (member of ws.team().members; track member.id) {
+      <div class="person">
+        <div class="avatar">{{ member.name.charAt(0).toUpperCase() }}</div>
+        <div class="identity">
+          <strong>{{ member.name }}</strong>
+          @if (member.role === 'lead') {
+            <svg lucideCrown />
+          }
+          <div class="small">{{ roles[member.role] }}{{ member.blocked ? ' · Gesperrt' : '' }}</div>
+        </div>
+        @if (ws.lead() && member.id !== ws.person()?.id && !member.owner) {
+          <select
+            [attr.aria-label]="'Rolle von ' + member.name"
+            #selection
+            [value]="member.role"
+            (change)="change(base() + '/members/' + member.id, { role: selection.value })"
+          >
+            @for (key of options; track key) {
+              <option [value]="key">{{ roles[key] }}</option>
+            }
+          </select>
+          @if (ws.person()?.owner) {
+            <button
+              class="secondary"
+              (click)="
+                change(
+                  'users/' + member.id,
+                  { blocked: !member.blocked },
+                  member.blocked
+                    ? 'Konto wieder freigeben?'
+                    : 'Konto in allen Projekten sperren und alle Sitzungen beenden?'
+                )
+              "
+            >
+              {{ member.blocked ? 'Entsperren' : 'Sperren' }}
+            </button>
+          }
+          <button
+            class="danger"
+            (click)="
+              change(
+                base() + '/members/' + member.id,
+                undefined,
+                member.name + ' aus diesem Projekt entfernen?'
+              )
+            "
+          >
+            Entfernen
+          </button>
+        }
+      </div>
+    }
+  </section>
+  @if (ws.team().invitations.length) {
+    <section>
+      <h2>Offene Einladungen</h2>
+      @for (item of ws.team().invitations; track item.id) {
+        <div class="person">
+          <div class="identity">
+            {{ item.email }}
+            <div class="small">
+              {{ roles[item.role] }} · gültig bis {{ item.expiresAt | date: 'dd.MM.yyyy, HH:mm' }}
+            </div>
+          </div>
+          <button class="danger" (click)="change(base() + '/invitations/' + item.id)">Widerrufen</button>
+        </div>
+      }
+    </section>
+  }
+} @else {
+  <h1>Sitzungen & Ansicht</h1>
+  <section>
+    <h2 class="mb-3">Darstellung</h2>
+    <relay-appearance [panel]="true" />
+  </section>
+  <section>
+    <h2>Aktive Sitzungen</h2>
+    @for (item of sessions(); track item.id) {
+      <div class="person">
+        <div class="identity">
+          <strong>{{ item.current ? 'Dieses Gerät' : 'Andere Sitzung' }}</strong>
+          <div class="small">
+            Seit {{ item.createdAt | date: 'dd.MM.yyyy, HH:mm' }}<br />{{ item.device }}
+          </div>
+        </div>
+        <button class="secondary" (click)="revoke(item.id, item.current)">Sitzung beenden</button>
+      </div>
+    }
+  </section>
+}

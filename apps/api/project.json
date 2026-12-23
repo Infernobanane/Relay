@@ -1,0 +1,16 @@
+{
+  "name": "api",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "command": "tsc -p apps/api",
+      "inputs": [
+        "default",
+        "{workspaceRoot}/tsconfig.json",
+        "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/package-lock.json"
+      ],
+      "outputs": ["{workspaceRoot}/dist/server"]
+    }
+  }
+}

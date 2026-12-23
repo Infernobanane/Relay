@@ -1,0 +1,259 @@
+<header class="between">
+  <h1 class="inline-row truncate">
+    @if (channel().private) {
+      <svg lucideLock />
+    } @else {
+      <svg lucideHash />
+    }
+    <span class="truncate">{{ channel().name }}</span>
+  </h1>
+  <div class="inline-row">
+    <button
+      class="icon"
+      aria-label="Kanal durchsuchen"
+      [attr.aria-pressed]="searching()"
+      (click)="toggleSearch()"
+    >
+      <svg lucideSearch />
+    </button>
+    <button
+      class="icon"
+      aria-label="Projektdetails"
+      [attr.aria-expanded]="details()"
+      (click)="details.set(!details())"
+    >
+      <svg lucidePanelRight />
+    </button>
+  </div>
+</header>
+<div class="content" (keydown.escape)="details.set(false)">
+  <div class="column">
+    <nav aria-label="Kanalansicht">
+      <button [class.current]="tab() === 'chat'" (click)="changeTab('chat')">
+        <svg lucideMessageSquare />Chat
+      </button>
+      <button [class.current]="tab() === 'task'" (click)="changeTab('task')">
+        <svg lucideListTodo />Aufgaben
+      </button>
+      <button [class.current]="tab() === 'knowledge'" (click)="changeTab('knowledge')">
+        <svg lucideBookOpen />Wissen
+      </button>
+      <button [class.current]="tab() === 'media'" (click)="changeTab('media')">
+        <svg lucideImages />Medien
+      </button>
+    </nav>
+    @if (searching()) {
+      <div class="p-3">
+        <input
+          type="search"
+          aria-label="Suche"
+          placeholder="Diesen Kanal durchsuchen"
+          [(ngModel)]="query"
+        />
+      </div>
+    }
+    @if (tab() === 'media') {
+      <div class="p-3">
+        <select [(ngModel)]="media" aria-label="Medientyp">
+          <option value="">Alle Medien</option>
+          <option value="image/">Bilder</option>
+          <option value="video/">Videos</option>
+        </select>
+      </div>
+    }
+    <section class="timeline" tabindex="0" aria-label="Beiträge" #timeline (scroll)="onScroll()">
+      @for (item of items(); track item.id) {
+        <article [id]="'m-' + item.id">
+          <div class="avatar">{{ item.author.charAt(0).toUpperCase() }}</div>
+          <div class="min-w-0 flex-1">
+            <div class="inline-row flex-wrap">
+              <strong>{{ item.author }}</strong><time class="small">{{
+                item.createdAt | date: 'dd.MM.yyyy, HH:mm'
+              }}</time>
+            </div>
+            @if (item.entryId && cards().get(item.entryId); as entry) {
+              <div class="work">
+                <div class="between flex-wrap">
+                  <strong
+                    >{{ entry.kind === 'task' ? 'Auftrag' : 'Wissen' }} · Revision
+                    {{ item.revision }}</strong
+                  >
+                  @if (entry.revision !== item.revision) {
+                    <small>Veraltet</small>
+                  } @else if (entry.kind === 'knowledge') {
+                    <small>{{
+                      entry.approvedBy ? 'Bestätigt von ' + entry.approvedBy : 'Vorgeschlagen'
+                    }}</small>
+                  } @else {
+                    <small>{{ entry.done ? 'Erledigt' : 'Offen' }}</small>
+                  }
+                </div>
+                <p>{{ item.body }}</p>
+                @if (
+                  entry.revision === item.revision &&
+                  ws.writable() &&
+                  (entry.kind === 'task' || !entry.done || ws.lead())
+                ) {
+                  <div class="tools inline-row flex-wrap">
+                    @if (entry.kind === 'task') {
+                      <select
+                        aria-label="Aufgabe zuweisen"
+                        #assign
+                        [value]="entry.assigneeId ?? ''"
+                        (change)="change(entry, { assigneeId: assign.value || null })"
+                      >
+                        <option value="">Nicht zugewiesen</option>
+                        @for (member of ws.team().members; track member.id) {
+                          @if (!member.blocked && member.role !== 'guest') {
+                            <option [value]="member.id">{{ member.name }}</option>
+                          }
+                        }
+                      </select>
+                      <button class="secondary" (click)="change(entry, { done: !entry.done })">
+                        {{ entry.done ? 'Wieder öffnen' : 'Erledigen' }}
+                      </button>
+                    } @else if (!entry.done && ws.lead()) {
+                      <button class="secondary" (click)="change(entry, { confirm: true })">
+                        Bestätigen
+                      </button>
+                    }
+                    <button
+                      class="icon"
+                      aria-label="Neue Revision"
+                      title="Neue Revision"
+                      (click)="editing.set(entry)"
+                    >
+                      <svg lucidePencil />
+                    </button>
+                  </div>
+                }
+              </div>
+            } @else if (item.body) {
+              <p>{{ item.body }}</p>
+            }
+            @for (file of item.files; track file.id) {
+              @if (tab() !== 'media' || file.mime.startsWith(media())) {
+                @if (file.mime.startsWith('image/')) {
+                  <a [href]="'/api/v1/attachments/' + file.id" target="_blank" rel="noopener"
+                    ><img loading="lazy" [src]="'/api/v1/attachments/' + file.id" [alt]="file.name"
+                  /></a>
+                } @else {
+                  <video
+                    controls
+                    preload="metadata"
+                    [src]="'/api/v1/attachments/' + file.id"
+                    [attr.aria-label]="file.name"
+                  ></video>
+                }
+                <small>{{ file.name }}</small>
+              }
+            }
+            @if (tab() !== 'chat') {
+              <button class="source" (click)="jump(item)">Zum Beitrag</button>
+            }
+          </div>
+        </article>
+      } @empty {
+        <div class="center min-h-full">
+          @if (!feed.loaded()) {
+            <p role="status">Beiträge werden geladen …</p>
+          } @else if (query()) {
+            <h2>Keine Treffer</h2>
+          } @else {
+            <div class="emblem">
+              @switch (tab()) {
+                @case ('chat') {
+                  <svg lucideMessageSquare />
+                }
+                @case ('task') {
+                  <svg lucideListTodo />
+                }
+                @case ('knowledge') {
+                  <svg lucideBookOpen />
+                }
+                @case ('media') {
+                  <svg lucideImages />
+                }
+              }
+            </div>
+            @switch (tab()) {
+              @case ('chat') {
+                <h2>Willkommen in #{{ channel().name }}</h2>
+                <p class="muted">
+                  {{
+                    ws.writable()
+                      ? 'Schreib die erste Nachricht oder teile eine Datei.'
+                      : 'Noch keine Nachrichten.'
+                  }}
+                </p>
+              }
+              @case ('task') {
+                <h2>Noch keine Aufgaben</h2>
+                @if (ws.writable()) {
+                  <p class="muted">Wähle „Auftrag“ im Eingabefeld.</p>
+                }
+              }
+              @case ('knowledge') {
+                <h2>Noch keine Entscheidungen</h2>
+                @if (ws.writable()) {
+                  <p class="muted">Wähle „Wissen“, um eine Entscheidung vorzuschlagen.</p>
+                }
+              }
+              @case ('media') {
+                <h2>Keine Medien in dieser Ansicht</h2>
+              }
+            }
+          }
+        </div>
+      }
+    </section>
+    @if (ws.writable()) {
+      <relay-composer [channel]="channel()" [edit]="editing()" (finish)="sent()" />
+    } @else {
+      <div class="small center">Als Gast kannst du Beiträge lesen.</div>
+    }
+  </div>
+  @if (details()) {
+    <aside>
+      <div class="between">
+        <h2>Projektdetails</h2>
+        <button class="icon" aria-label="Details schließen" (click)="details.set(false)">
+          <svg lucideX />
+        </button>
+      </div>
+      <div class="inline-row small">
+        <span class="dot" [class.online]="feed.online()"></span
+        >{{ feed.online() ? 'Live verbunden' : 'Verbindung wird aufgebaut …' }}
+      </div>
+      <hr />
+      <h3>Aufgaben im Kanal</h3>
+      @if (tasks().length) {
+        <progress [max]="tasks().length" [value]="completed()"></progress>
+        <p class="small">{{ completed() }} von {{ tasks().length }} erledigt</p>
+      } @else {
+        <p class="small mt-2">Noch keine Aufgaben</p>
+      }
+      <hr />
+      <div class="between">
+        <h3>Projektteam</h3>
+        @if (ws.lead()) {
+          <a routerLink="/settings/members" class="icon" aria-label="Mitglied einladen"
+            ><svg lucideUserPlus
+          /></a>
+        }
+      </div>
+      @for (member of ws.team().members; track member.id) {
+        <div class="inline-row mt-4">
+          <div class="avatar">{{ member.name.charAt(0).toUpperCase() }}</div>
+          <div>
+            {{ member.name }}
+            <div class="small">{{ roles[member.role] }}</div>
+          </div>
+          @if (member.role === 'lead') {
+            <svg class="crown" lucideCrown />
+          }
+        </div>
+      }
+    </aside>
+  }
+</div>

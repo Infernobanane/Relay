@@ -1,0 +1,106 @@
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
+import type * as z from 'zod/v4';
+import {
+  state,
+  team,
+  channel,
+  project,
+  type Role,
+  type Project,
+  type Channel,
+} from '../../../../../libs/contracts/relay';
+import { Api, failure } from './api';
+
+export const roles: Record<Role, string> = {
+  lead: 'Projektleitung',
+  developer: 'Entwickler',
+  guest: 'Gast',
+};
+@Injectable({ providedIn: 'root' })
+export class Workspace {
+  readonly api = inject(Api);
+  private readonly router = inject(Router);
+  readonly state = signal<z.infer<typeof state> | null>(null);
+  readonly person = computed(() => this.state()?.user);
+  readonly active = signal<Project | undefined>(undefined);
+  readonly channels = signal<Channel[]>([]);
+  readonly selected = signal<Channel | undefined>(undefined);
+  readonly team = signal<z.infer<typeof team>>({ members: [], invitations: [] });
+  readonly error = signal('');
+  readonly lead = computed(() => this.active()?.role === 'lead');
+  readonly writable = computed(() => this.active()?.role !== 'guest');
+  private version = 0;
+
+  async attempt(work: () => Promise<unknown>) {
+    this.error.set('');
+    try {
+      await work();
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 401 && this.person()) await this.load();
+      this.error.set(failure(error));
+    }
+  }
+
+  async load(preferred = localStorage.getItem('project')) {
+    const ticket = ++this.version;
+    try {
+      this.error.set('');
+      const data = await this.api.request('state', state);
+      if (ticket !== this.version) return;
+      const path = location.pathname;
+      const invitation = path === '/invite' && data.ready;
+      if (!data.user || data.user.id !== this.person()?.id) this.clear();
+      this.state.set(data);
+      if (!invitation) {
+        const target = !data.ready
+          ? '/setup'
+          : !data.user
+            ? '/login'
+            : ['/login', '/setup'].includes(path)
+              ? '/'
+              : path;
+        if (target !== path) await this.router.navigateByUrl(target, { replaceUrl: true });
+      }
+      const current = data.projects.find((item) => item.id === preferred) ?? data.projects[0];
+      if (current) await this.open(current);
+      else this.clear();
+    } catch (error) {
+      this.error.set(failure(error));
+    }
+  }
+  private clear() {
+    this.selected.set(undefined);
+    this.channels.set([]);
+    this.team.set({ members: [], invitations: [] });
+    this.active.set(undefined);
+  }
+  async open(next: Project) {
+    const ticket = ++this.version;
+    if (this.active()?.id !== next.id) this.clear();
+    const [channels, people] = await Promise.all([
+      this.api.request('projects/' + next.id + '/channels', channel.array()),
+      this.api.request('projects/' + next.id + '/team', team),
+    ]);
+    if (ticket !== this.version) return;
+    localStorage.setItem('project', next.id);
+    if (this.active()?.id !== next.id || this.active()?.role !== next.role) this.active.set(next);
+    this.team.set(people);
+    this.channels.set(channels);
+    this.pick(channels.find((c) => c.id === localStorage.getItem('channel:' + next.id)) ?? channels[0]);
+  }
+  pick(item?: Channel) {
+    this.selected.set(item);
+    if (item) localStorage.setItem('channel:' + this.active()?.id, item.id);
+  }
+  async create(name: string) {
+    const created = await this.api.request('projects', project, { name });
+    await this.load(created.id);
+  }
+  async logout() {
+    await this.api.action('auth/sign-out');
+    this.clear();
+    await this.load();
+  }
+}

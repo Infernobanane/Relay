@@ -1,0 +1,6 @@
+package-lock.json
+libs/db/migrations
+dist
+.nx
+.angular
+test-results

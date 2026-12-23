@@ -1,0 +1,96 @@
+.layout {
+  display: grid;
+  height: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  background: var(--nav);
+  height: 100dvh;
+  padding: 1.2rem 0.95rem 0;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.nav.wide {
+  display: none;
+}
+.home {
+  margin: 0.25rem 0.55rem 1.65rem;
+}
+.brand {
+  color: var(--fg);
+  text-decoration: none;
+  font-size: 1.55rem;
+}
+.heading {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 0.9rem 0 0.4rem 0.8rem;
+  font-weight: 600;
+  min-height: 2rem;
+}
+.projects {
+  gap: 0.15rem;
+}
+.projects select {
+  font-size: 0.95rem;
+  font-weight: 600;
+  border-color: var(--line);
+}
+.channels {
+  flex: 1;
+}
+.profile {
+  padding: 1.2rem 0.2rem;
+  margin-top: 1.2rem;
+  border-top: 1px solid var(--line);
+}
+main {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 0;
+}
+.bar {
+  padding: 0.35rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+}
+.drawer {
+  padding: 0;
+  width: min(90%, 19rem);
+  max-height: 100dvh;
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+}
+.symbol {
+  padding: 1.4rem;
+  background: var(--tint);
+  color: var(--accent);
+  border-radius: 1.25rem;
+}
+.symbol svg {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.scroll {
+  overflow: auto;
+}
+.settings {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 5vw, 4rem) 1.4rem;
+}
+@media (min-width: 850px) {
+  .layout {
+    grid-template-columns: 16.5rem minmax(0, 1fr);
+  }
+  .nav.wide {
+    display: flex;
+  }
+  .mobile {
+    display: none;
+  }
+}

@@ -1,0 +1,52 @@
+services:
+  relay-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_DB: relay
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [relay-data]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'relay', '-d', 'relay']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  relay-app:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      relay-postgres:
+        condition: service_healthy
+    networks: [relay-data, proxy-net]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://relay:${POSTGRES_PASSWORD:?}@relay-postgres:5432/relay
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      SETUP_HASH: ${SETUP_HASH:?}
+    volumes:
+      - media:/app/media
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4317/api/health').then(r=>process.exit(r.ok?0:1))",
+        ]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+networks:
+  proxy-net:
+    external: true
+  relay-data:
+    internal: true
+volumes:
+  postgres:
+  media:

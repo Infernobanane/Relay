@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.angular/
+.nx/
+media/
+playwright-report/
+test-results/
+coverage/
+*.log
+*.tsbuildinfo
