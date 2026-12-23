@@ -53,7 +53,7 @@
           <select
             [attr.aria-label]="'Rolle von ' + member.name"
             #selection
-            [value]="member.role"
+            [ngModel]="member.role"
             (change)="change(base() + '/members/' + member.id, { role: selection.value })"
           >
             @for (key of options; track key) {

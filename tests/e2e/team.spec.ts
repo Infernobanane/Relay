@@ -185,6 +185,14 @@ test('Privates Team, Chat, Medien, Revisionen und Rechte nach einem Neustart', a
       })
     ).status(),
   ).toBe(409);
+  const assigned = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/entries/' + entry.id) && response.request().method() === 'PATCH',
+  );
+  await page.getByLabel('Aufgabe zuweisen').selectOption({ label: invitee.name });
+  expect((await assigned).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByLabel('Aufgabe zuweisen')).toHaveValue(accepted.user?.id ?? 'missing');
   const png = await page.screenshot({ clip: { x: 0, y: 0, width: 20, height: 20 } });
   const privateFile = await sendFile(alice, hidden.channel, 'geheim.png', png);
   const denied = await bob.get(api + 'attachments/' + privateFile.id, {

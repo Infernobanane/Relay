@@ -12,7 +12,7 @@
       <select
         aria-label="Projekt wählen"
         #picker
-        [value]="ws.active()?.id ?? ''"
+        [ngModel]="ws.active()?.id ?? ''"
         (change)="switchProject(picker.value)"
       >
         @for (item of ws.state()?.projects; track item.id) {

@@ -139,6 +139,16 @@ progress {
   }
 }
 @media (max-width: 570px) {
+  .tools select {
+    max-width: 100%;
+    width: min(7.5rem, 100%);
+  }
+  .tools {
+    gap: 0.35rem;
+  }
+  .tools .secondary {
+    padding-inline: 0.5rem;
+  }
   nav {
     gap: 0;
     justify-content: space-between;

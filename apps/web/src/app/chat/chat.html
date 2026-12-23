@@ -99,7 +99,7 @@
                       <select
                         aria-label="Aufgabe zuweisen"
                         #assign
-                        [value]="entry.assigneeId ?? ''"
+                        [ngModel]="entry.assigneeId ?? ''"
                         (change)="change(entry, { assigneeId: assign.value || null })"
                       >
                         <option value="">Nicht zugewiesen</option>
