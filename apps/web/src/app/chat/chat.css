@@ -59,6 +59,19 @@ article {
   gap: 0.85rem;
   padding: 0.95rem 0;
 }
+article:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 0.25rem;
+  border-radius: 0.5rem;
+}
+.agent-badge {
+  color: var(--accent);
+  background: var(--tint);
+  padding: 0.16rem 0.5rem;
+  font-size: 0.76rem;
+  border-radius: 0.38rem;
+  font-weight: 600;
+}
 article p {
   white-space: pre-wrap;
   line-height: 1.6;

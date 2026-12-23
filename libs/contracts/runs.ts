@@ -18,7 +18,11 @@ export function isPending(state: JobState) {
 }
 
 export const prepareRun = z.strictObject({ previewId: id });
-export const startStep = prepareRun.extend({ planVersion: revision, attempt: revision });
+export const startStep = prepareRun.extend({
+  planVersion: revision,
+  attempt: revision,
+  publishToChannel: z.boolean().default(false),
+});
 export const stopRun = z.strictObject({ jobId: id });
 export const receipt = z.strictObject({ jobId: id, state: jobState, attempt: revision });
 export const runPlan = z.strictObject({
@@ -29,6 +33,8 @@ export const runPlan = z.strictObject({
 });
 export type RunPlan = z.infer<typeof runPlan>;
 export const runRecord = receipt.extend({
+  messageId: id.nullable(),
+  withheld: z.boolean(),
   runId: id,
   stepId: id,
   entryId: id,

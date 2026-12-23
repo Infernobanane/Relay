@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { and, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
 import { type AgentContext, testConnection } from '../../../../libs/contracts/agents.ts';
-import { channels, jobs, runs, runSteps, session, user } from '../../../../libs/db/schema.ts';
+import { jobs, runs, runSteps, session, user } from '../../../../libs/db/schema.ts';
 import { channelAccess, ensureWriter, one } from '../access/permissions.ts';
-import { notifyRuns } from '../chat/live.ts';
+import { notify, notifyRuns } from '../chat/live.ts';
+import { appendMessage, lockChannel } from '../chat/append-message.ts';
 import { db, type Transaction } from '../database.ts';
 import { simulate } from '../providers/simulation.ts';
 import { agentInput } from './context.ts';
@@ -55,7 +56,7 @@ async function claim() {
   });
 }
 
-async function authorizedInput(tx: Transaction, job: Job): Promise<AgentContext> {
+async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publish') {
   const { run, step } = one(
     await tx
       .select({ run: runs, step: runSteps })
@@ -81,30 +82,30 @@ async function authorizedInput(tx: Transaction, job: Job): Promise<AgentContext>
       )
       .for('share'),
   );
-  // Chat writes take the corresponding update lock before advancing a task
-  // or knowledge revision. Keep both reads current until the dispatch commit.
-  one(
-    await tx
-      .select({ id: channels.id })
-      .from(channels)
-      .where(eq(channels.id, job.channelId))
-      .for('share'),
-  );
+  // All sources must still be readable by the entire destination channel.
+  const channel = await lockChannel(tx, job.channelId);
   const access = await channelAccess(run.userId, job.channelId, tx);
   ensureWriter(access.role);
-  const input = await agentInput(tx, job.projectId, job.channelId, run.entryId, {
-    revision: run.revision,
-    profileId: step.profileId,
-    version: step.version,
-    sourceIds: step.sourceIds,
-  });
+  const input = await agentInput(
+    tx,
+    job.projectId,
+    job.channelId,
+    run.entryId,
+    {
+      revision: run.revision,
+      profileId: step.profileId,
+      version: step.version,
+      sourceIds: step.sourceIds,
+    },
+    phase,
+  );
   // Only the zero-cost simulator may run until R04 provides a real budget gate.
   if (
     input.profile.connection.key !== testConnection.key ||
     input.profile.connection.model !== testConnection.model
   )
     throw new HttpException('Unsupported connection', 403);
-  return input;
+  return { input, channel };
 }
 
 async function markDispatch(jobId: string, leaseId: string) {
@@ -124,7 +125,7 @@ async function markDispatch(jobId: string, leaseId: string) {
     if (!job) return;
     let input: AgentContext;
     try {
-      input = await authorizedInput(tx, job);
+      input = (await authorizedInput(tx, job, 'start')).input;
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
       await finish(
@@ -156,7 +157,7 @@ async function complete(
   leaseId: string,
   output: Awaited<ReturnType<typeof simulate>> | undefined,
 ) {
-  await db.transaction(async (tx) => {
+  const published = await db.transaction(async (tx) => {
     const [job] = await tx
       .select()
       .from(jobs)
@@ -165,15 +166,36 @@ async function complete(
     if (!job) return;
     if (job.state === 'stopping') {
       await finish(tx, job, 'cancelled', 'local_simulation_stopped');
-    } else if (job.state === 'dispatching') {
-      if (!output) await finish(tx, job, 'failed', 'simulation_failed');
-      else
-        await finish(tx, job, 'succeeded', 'simulation_completed', undefined, {
-          result: output.text,
-          inputCharacters: output.usage?.inputCharacters ?? null,
-        });
+      return;
     }
+    if (job.state !== 'dispatching') return;
+    if (!output) {
+      await finish(tx, job, 'failed', 'simulation_failed');
+      return;
+    }
+
+    const inputCharacters = output.usage?.inputCharacters ?? null;
+    let authorized;
+    try {
+      authorized = await authorizedInput(tx, job, 'publish');
+    } catch (error) {
+      if (!(error instanceof HttpException)) throw error;
+      // Discard the text even from the private history after a revocation.
+      await finish(tx, job, 'blocked', 'publication_revoked', undefined, { inputCharacters });
+      return;
+    }
+    const saved = await finish(tx, job, 'succeeded', 'simulation_completed', undefined, {
+      result: output.text,
+      inputCharacters,
+    });
+    if (!job.publishToChannel) return;
+    // Saving the result and publishing it are one commit. No composer commands
+    // or user-supplied author fields are processed for provider output.
+    await appendMessage(tx, authorized.channel, { origin: 'agent', jobId }, output.text);
+    await audit(tx, saved, 'publish', 'channel_message');
+    return job.channelId;
   });
+  if (published) notify(published);
 }
 
 async function work() {

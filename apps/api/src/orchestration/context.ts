@@ -39,16 +39,21 @@ export async function agentInput(
   channelId: string,
   entryId: string,
   selection: PreviewRequest,
+  phase: 'start' | 'publish' = 'start',
 ) {
   const profile = one((await profiles(tx, projectId)).filter((p) => p.id === selection.profileId));
   if (profile.version !== selection.version) conflict();
   const task = one(
     await tx
-      .select({ revision: entries.revision, body: messages.body })
+      .select({ revision: revisions.revision, body: messages.body })
       .from(entries)
       .innerJoin(
         revisions,
-        and(eq(revisions.entryId, entries.id), eq(revisions.revision, entries.revision)),
+        and(
+          eq(revisions.entryId, entries.id),
+          // A late reply may refer only to the exact text authorized at dispatch.
+          eq(revisions.revision, phase === 'publish' ? selection.revision : entries.revision),
+        ),
       )
       .innerJoin(messages, eq(messages.id, revisions.messageId))
       .where(
@@ -70,6 +75,7 @@ export async function agentInput(
         .where(
           and(
             eq(messages.channelId, channelId),
+            eq(messages.origin, 'human'),
             inArray(messages.id, selection.sourceIds),
             ne(messages.body, ''),
             or(

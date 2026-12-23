@@ -19,7 +19,7 @@ export async function finish(
   state: Exclude<JobState, 'queued' | 'claimed' | 'dispatching' | 'stopping'>,
   reason: string,
   actorId?: string,
-  output?: { result: string; inputCharacters: number | null },
+  output?: { result?: string; inputCharacters: number | null },
 ) {
   const saved = one(
     await tx

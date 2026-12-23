@@ -66,17 +66,41 @@ export const draft = z
       (!value.entryId || !!value.kind) &&
       new Set(value.files).size === value.files.length,
   );
-export const message = z.object({
+const commonMessage = z.object({
   id,
   body: z.string(),
   author: z.string(),
   createdAt: z.iso.datetime(),
   position: revision,
   files: z.array(attachment),
-  kind: kind.nullable(),
-  entryId: id.nullable(),
-  revision: revision.nullable(),
 });
+export const agentReply = z.strictObject({
+  jobId: id,
+  profileId: id,
+  version: revision,
+  model: z.string(),
+  entryId: id,
+  revision,
+  taskMessageId: id,
+  sourceIds: z.array(id),
+  inputCharacters: z.int().nonnegative().nullable(),
+});
+export const message = z.discriminatedUnion('origin', [
+  commonMessage.extend({
+    origin: z.literal('human'),
+    kind: kind.nullable(),
+    entryId: id.nullable(),
+    revision: revision.nullable(),
+    agent: z.null(),
+  }),
+  commonMessage.extend({
+    origin: z.literal('agent'),
+    kind: z.null(),
+    entryId: z.null(),
+    revision: z.null(),
+    agent: agentReply,
+  }),
+]);
 export type Message = z.infer<typeof message>;
 export const updateEntry = z.strictObject({
   revision,

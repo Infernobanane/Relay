@@ -1,0 +1,36 @@
+@let info = reply();
+<button type="button" class="reference" (click)="goToMessage.emit(info.taskMessageId)">
+  <svg lucideCornerUpLeft />
+  <span>Auftrag · Revision {{ info.revision }}</span>
+  <span class="truncate muted">{{ messages().get(info.taskMessageId)?.body }}</span>
+</button>
+@if (currentRevision() !== info.revision) {
+  <strong class="danger">Veraltet · Aktuell ist Revision {{ currentRevision() }}</strong>
+}
+<p>{{ body() }}</p>
+<details class="small">
+  <summary>
+    {{ info.model }} · {{ info.sourceIds.length }}
+    {{ info.sourceIds.length === 1 ? 'Quelle' : 'Quellen' }} · Details
+  </summary>
+  <div>Profilversion {{ info.version }} · kostenlos</div>
+  <div>
+    {{
+      info.inputCharacters === null
+        ? 'Eingabelänge unbekannt'
+        : info.inputCharacters + ' Zeichen Eingabe'
+    }}
+  </div>
+  <div>
+    Aufruf-ID <code>{{ info.jobId }}</code>
+  </div>
+  @for (id of info.sourceIds; track id) {
+    @if (messages().get(id); as source) {
+      <button type="button" class="reference" (click)="goToMessage.emit(id)">
+        <svg lucideLink />
+        <span>Quelle {{ $index + 1 }}</span>
+        <span class="truncate muted">{{ source.body }}</span>
+      </button>
+    }
+  }
+</details>

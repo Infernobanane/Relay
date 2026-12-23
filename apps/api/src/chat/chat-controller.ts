@@ -1,10 +1,14 @@
 import { Body, Controller, Get, Param, Post, Query, Req, BadRequestException } from '@nestjs/common';
 import type { Request } from 'express';
 import { and, eq, inArray, gt, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
   messages,
-  channels,
+  jobs,
+  runs,
+  runSteps,
+  agentVersions,
   attachments,
   user,
   entries,
@@ -15,6 +19,9 @@ import { db } from '../database.ts';
 import { channelAccess, ensureWriter, ensureLead, one, conflict } from '../access/permissions.ts';
 import { requireUser } from '../identity/auth.ts';
 import { notify } from './live.ts';
+import { appendMessage, lockChannel } from './append-message.ts';
+
+const originalTask = alias(revisions, 'original_task');
 
 @Controller('api/v1/channels/:channelId/messages')
 export class ChatController {
@@ -32,13 +39,39 @@ export class ChatController {
         position: messages.position,
         body: messages.body,
         createdAt: messages.createdAt,
-        author: user.name,
+        origin: messages.origin,
+        author: sql<string>`coalesce(${user.name}, ${agentVersions.name})`,
+        agent: {
+          jobId: jobs.id,
+          profileId: runSteps.profileId,
+          version: runSteps.version,
+          model: agentVersions.model,
+          entryId: runs.entryId,
+          revision: runs.revision,
+          taskMessageId: originalTask.messageId,
+          sourceIds: runSteps.sourceIds,
+          inputCharacters: jobs.inputCharacters,
+        },
         kind: entries.kind,
         entryId: revisions.entryId,
         revision: revisions.revision,
       })
       .from(messages)
-      .innerJoin(user, eq(user.id, messages.userId))
+      .leftJoin(user, eq(user.id, messages.userId))
+      .leftJoin(jobs, eq(jobs.id, messages.jobId))
+      .leftJoin(runs, eq(runs.id, jobs.runId))
+      .leftJoin(runSteps, eq(runSteps.id, jobs.stepId))
+      .leftJoin(
+        agentVersions,
+        and(
+          eq(agentVersions.profileId, runSteps.profileId),
+          eq(agentVersions.version, runSteps.version),
+        ),
+      )
+      .leftJoin(
+        originalTask,
+        and(eq(originalTask.entryId, runs.entryId), eq(originalTask.revision, runs.revision)),
+      )
       .leftJoin(revisions, eq(revisions.messageId, messages.id))
       .leftJoin(entries, eq(entries.id, revisions.entryId))
       .where(and(eq(messages.channelId, channelId), gt(messages.position, after)))
@@ -78,6 +111,7 @@ export class ChatController {
     return {
       messages: rows.map((row) => ({
         ...row,
+        agent: row.origin === 'agent' ? row.agent : null,
         files: files
           .filter((file) => file.messageId === row.id)
           .map(({ id, name, mime, size }) => ({ id, name, mime, size })),
@@ -93,10 +127,8 @@ export class ChatController {
     const { id: userId } = await requireUser(req);
     ensureWriter((await channelAccess(userId, channelId)).role);
     const result = await db.transaction(async (tx) => {
-      // Lock the channel so cursors follow commit order, even with concurrent senders.
-      const { projectId, position } = one(
-        await tx.select().from(channels).where(eq(channels.id, channelId)).for('update'),
-      );
+      const channel = await lockChannel(tx, channelId);
+      const { projectId } = channel;
       ensureWriter((await channelAccess(userId, channelId, tx)).role);
       const [prior] = await tx
         .select()
@@ -109,22 +141,11 @@ export class ChatController {
           ),
         );
       if (prior) return prior;
-      await tx
-        .update(channels)
-        .set({ position: position + 1 })
-        .where(eq(channels.id, channelId));
-      const message = one(
-        await tx
-          .insert(messages)
-          .values({
-            projectId,
-            channelId,
-            userId,
-            clientMessageId: data.clientMessageId,
-            body: data.body,
-            position: position + 1,
-          })
-          .returning(),
+      const message = await appendMessage(
+        tx,
+        channel,
+        { origin: 'human', userId, clientMessageId: data.clientMessageId },
+        data.body,
       );
       if (data.files.length) {
         const files = await tx

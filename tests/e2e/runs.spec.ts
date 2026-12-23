@@ -21,7 +21,7 @@ async function login(client: APIRequestContext, email: string, password: string)
     (await client.post(origin + '/api/auth/sign-in/email', { data: { email, password }, headers })).ok(),
   ).toBe(true);
 }
-async function setup(page: Page, workers: number) {
+async function setup(page: Page, workers: number, agentName = 'Atlas') {
   instance = new Instance();
   await instance.start(workers);
   const lead = page.request;
@@ -47,7 +47,7 @@ async function setup(page: Page, workers: number) {
   const agent = agentProfile.parse(
     await (
       await post(lead, base + '/agents', {
-        name: 'Atlas',
+        name: agentName,
         instructions: 'Prüfe die Anforderungen.',
         lead: true,
       })
@@ -98,7 +98,7 @@ const start = (client: APIRequestContext, plan: RunPlan, previewId: string, key:
   post(
     client,
     'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
-    { previewId, planVersion: plan.planVersion, attempt },
+    { previewId, planVersion: plan.planVersion, attempt, publishToChannel: true },
     key,
   );
 const stop = (client: APIRequestContext, plan: RunPlan, jobId: string) =>
@@ -227,12 +227,14 @@ test('Zwei Tabs, Rollenwechsel und Wiederanlauf mit zwei konkurrierenden Workern
     'recovered',
     'local_simulation',
     'simulation_completed',
+    'channel_message',
   ]);
   expect(await instance.events(parallel)).toEqual([
     'confirmed',
     'queued',
     'local_simulation',
     'simulation_completed',
+    'channel_message',
   ]);
   expect(completed.find((item) => item.jobId === retry)?.inputCharacters).toBeGreaterThan(0);
   expect((await stop(lead, plan, jobId)).ok()).toBe(true);
@@ -265,33 +267,159 @@ test('Zwei Tabs, Rollenwechsel und Wiederanlauf mit zwei konkurrierenden Workern
   expect((await history()).find((item) => item.jobId === retry)).toEqual(
     completed.find((item) => item.jobId === retry),
   );
+  const messages = feed.parse(await (await lead.get(api + chat + '/messages')).json()).messages;
+  expect(messages.flatMap((m) => (m.agent ? [m.agent.jobId] : [])).sort()).toEqual(
+    [parallel, retry].sort(),
+  );
+  expect(messages.map((m) => m.position)).toEqual(messages.map((_, i) => i + 1));
 });
 
 test('Lauf am Auftrag stoppen, bewusst wiederholen und Ergebnis nach Neuladen öffnen', async ({
   page,
+  browser,
 }, info) => {
-  const { history, lead, chat } = await setup(page, 2);
-  await page.setViewportSize({ width: 1440, height: 940 });
+  const { history, lead, chat, base, task, message, agent } = await setup(page, 2);
+  const guest = await browser.newPage({ baseURL: origin, viewport: { width: 1440, height: 940 } });
+  const email = 'guest@example.org';
+  const password = randomUUID();
+  const invitation = z
+    .object({ url: z.url() })
+    .parse(await (await post(lead, base + '/invitations', { email, role: 'guest' })).json());
+  expect(
+    (
+      await post(guest.request, 'invitations/accept', {
+        name: 'Alex',
+        password,
+        token: new URL(invitation.url).hash.slice(1),
+      })
+    ).ok(),
+  ).toBe(true);
+  await login(guest.request, email, password);
+  const source = await message('Gleiche Gegenstände stapeln.');
+  await guest.goto('/');
+  await expect(guest.getByText('Live verbunden')).toBeVisible();
+  await expect(guest.getByText('Als Gast kannst du Beiträge lesen.')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1140 });
   await page.goto('/');
   const ask = page.getByRole('button', { name: 'Atlas fragen' });
   const dialog = page.getByRole('dialog');
   const card = page.getByRole('region', { name: 'Agentenläufe' });
-  await ask.click();
+  const select = async () => {
+    await ask.click();
+    await expect(dialog.getByText(/auch mit Gästen/)).toBeVisible();
+    await dialog.locator('summary').click();
+    await dialog.getByRole('checkbox', { name: /Gleiche Gegenstände/ }).check();
+    await dialog.locator('summary').click();
+  };
+  await select();
   await dialog.getByRole('button', { name: 'Lauf starten' }).click();
   await expect(card.getByText('Läuft', { exact: true })).toBeVisible();
   await card.getByRole('button', { name: 'Stopp' }).click();
   await expect(card.getByText('Gestoppt', { exact: true })).toBeVisible();
-  await ask.click();
+  await select();
   await dialog.getByRole('button', { name: 'Lauf starten' }).click();
   await expect(dialog.getByText(/Versuch 2 starten/)).toBeVisible();
   expect(await history()).toHaveLength(1);
   await dialog.getByRole('button', { name: 'Erneut starten' }).click();
   await expect(card.getByText('Abgeschlossen', { exact: true })).toBeVisible({ timeout: 12000 });
+  const reply = (view: Page) => view.getByRole('article').filter({ hasText: 'Agent · Simulation' });
+  for (const view of [page, guest]) {
+    await expect(reply(view)).toHaveCount(1);
+    await expect(reply(view).getByText(/Testantwort von Atlas/)).toBeVisible();
+  }
+  await expect(guest.getByRole('region', { name: 'Agentenläufe' })).toHaveCount(0);
+  expect((await guest.request.get(api + chat + '/runs')).status()).toBe(403);
+  const loaded = feed.parse(await (await guest.request.get(api + chat + '/messages')).json()).messages;
+  expect(loaded.map((m) => m.origin)).toEqual(['human', 'human', 'agent']);
+  const [success, stopped] = await history();
+  expect(stopped?.messageId).toBeNull();
+  expect(success?.messageId).toBe(loaded[2]?.id);
+  expect(loaded[2]?.agent).toEqual({
+    jobId: success?.jobId,
+    profileId: agent.id,
+    model: 'relay-test-v1',
+    entryId: task.id,
+    taskMessageId: loaded[0]?.id,
+    version: 1,
+    revision: 1,
+    sourceIds: [source],
+    inputCharacters: success?.inputCharacters,
+  });
+  expect(loaded[2]?.author).toBe('Atlas');
+  const tail = feed.parse(await (await guest.request.get(api + chat + '/messages?after=2')).json());
+  expect(tail.messages).toEqual(loaded.slice(2));
+  await instance.restart();
+  for (const view of [page, guest]) {
+    await expect(view.getByText('Live verbunden')).toBeVisible({ timeout: 15000 });
+    await expect(reply(view)).toHaveCount(1);
+  }
+  expect(await history()).toEqual([success, stopped]);
+  // Only the lead can see this channel, even though its agent is shared by the project.
+  const internal = channel.parse(
+    await (
+      await post(lead, base + '/channels', {
+        name: 'Intern',
+        private: true,
+        members: [],
+      })
+    ).json(),
+  );
+  const hidden = 'channels/' + internal.id;
+  expect(
+    (
+      await post(lead, hidden + '/messages', {
+        clientMessageId: randomUUID(),
+        body: 'Interner Auftrag',
+        kind: 'task',
+      })
+    ).ok(),
+  ).toBe(true);
+  const [privateTask] = feed.parse(await (await lead.get(api + hidden + '/messages')).json()).entries;
+  if (!privateTask) throw new Error('Interner Auftrag fehlt');
+  const privatePreview = agentPreview.parse(
+    await (
+      await post(lead, hidden + '/entries/' + privateTask.id + '/preview', {
+        profileId: agent.id,
+        version: 1,
+        revision: 1,
+        sourceIds: [],
+      })
+    ).json(),
+  );
+  const internalPlan = runPlan.parse(
+    await (await post(lead, hidden + '/runs', { previewId: privatePreview.id })).json(),
+  );
+  const privateId = await accepted(await start(lead, internalPlan, privatePreview.id, randomUUID()));
+  await expect
+    .poll(
+      async () =>
+        feed.parse(await (await lead.get(api + hidden + '/messages')).json()).messages[1]?.agent?.jobId,
+      { timeout: 10000 },
+    )
+    .toBe(privateId);
+  expect((await guest.request.get(api + hidden + '/messages')).status()).toBe(404);
+  expect(feed.parse(await (await guest.request.get(api + chat + '/messages')).json()).messages).toEqual(
+    loaded,
+  );
+  await expect(reply(guest)).toHaveCount(1);
+  await guest.close();
   await page.reload();
-  await card.getByText(/Testantwort und Details/).click();
-  await expect(card.getByText(/Testantwort von Atlas/)).toBeVisible();
+  await expect(reply(page)).toHaveCount(1);
+  await card.getByRole('button', { name: 'Zur Antwort im Chat' }).click();
+  await expect(reply(page)).toBeFocused();
+  await reply(page)
+    .getByRole('button', { name: /Auftrag · Revision 1/ })
+    .click();
+  await expect(page.getByRole('article').filter({ has: card })).toBeFocused();
+  await reply(page).locator('summary').click();
+  await expect(reply(page).getByText(success?.jobId ?? 'fehlt')).toBeVisible();
+  await reply(page)
+    .getByRole('button', { name: /Quelle 1/ })
+    .click();
+  await expect(page.locator('#m-' + source)).toBeFocused();
+  await reply(page).locator('summary').focus();
   expect((await history()).map((item) => item.state)).toEqual(['succeeded', 'cancelled']);
-  expect(feed.parse(await (await lead.get(api + chat + '/messages')).json()).messages).toHaveLength(1);
+  await reply(page).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('lauf.png') });
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -302,6 +430,142 @@ test('Lauf am Auftrag stoppen, bewusst wiederholen und Ergebnis nach Neuladen ö
     expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
-  await card.scrollIntoViewIfNeeded();
+  await reply(page).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('lauf-mobil.png') });
+  await message('Jetzt mit 40 Plätzen.', { kind: 'task', entryId: task.id, revision: 1 });
+  await expect(reply(page).getByText('Veraltet · Aktuell ist Revision 2')).toBeVisible();
+  await expect(reply(page)).toHaveCount(1);
+  await page.setViewportSize({ width: 1440, height: 1140 });
+  await page.getByRole('link', { name: 'Sitzungen & Ansicht' }).click();
+  await page.getByRole('button', { name: 'Frost aktivieren' }).click();
+  await page.getByRole('link', { name: 'Zurück zum Projekt' }).click();
+  await expect(reply(page).getByText('Veraltet · Aktuell ist Revision 2')).toBeVisible();
+  await reply(page).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('lauf-frost.png') });
+  const light = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(light.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+});
+
+test('Späte Antwort bleibt bei der alten Revision und kann keine Aktion auslösen', async ({ page }) => {
+  const name = '@Nova /auftrag <b>Test</b>';
+  const { lead, chat, task, agent, message, preview, prepare, history, base } = await setup(
+    page,
+    2,
+    name,
+  );
+  const read = async () => feed.parse(await (await lead.get(api + chat + '/messages')).json());
+  const previewId = await preview();
+  const plan = await prepare(previewId);
+  const key = randomUUID();
+  const jobId = await accepted(await start(lead, plan, previewId, key));
+  await expect.poll(async () => (await history())[0]?.state).toBe('dispatching');
+  await message('Jetzt mit 40 Plätzen.', { kind: 'task', entryId: task.id, revision: 1 });
+  await expect.poll(async () => (await history())[0]?.state).toBe('succeeded');
+  expect(await accepted(await start(lead, plan, previewId, key))).toBe(jobId);
+  const after = await read();
+  expect(after.entries).toHaveLength(1);
+  expect(after.entries[0]).toMatchObject({ revision: 2, done: false, assigneeId: null });
+  expect(after.messages).toHaveLength(3);
+  const reply = after.messages[2];
+  if (!reply?.agent) throw new Error('Antwort fehlt');
+  expect(reply).toMatchObject({
+    author: name,
+    kind: null,
+    entryId: null,
+    revision: null,
+    agent: { jobId, entryId: task.id, revision: 1, taskMessageId: after.messages[0]?.id },
+  });
+  expect(reply.body).toContain(name);
+  expect(await history()).toHaveLength(1);
+  expect(
+    (
+      await post(lead, chat + '/messages', {
+        clientMessageId: randomUUID(),
+        body: 'Fremder Beitrag',
+        origin: 'agent',
+        jobId,
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (
+      await post(lead, chat + '/entries/' + task.id + '/preview', {
+        profileId: agent.id,
+        revision: 2,
+        version: 1,
+        sourceIds: [reply.id],
+      })
+    ).status(),
+  ).toBe(404);
+  expect(
+    (
+      await lead.patch(api + base + '/agents/' + agent.id, {
+        headers,
+        data: {
+          name: 'Anderes Profil',
+          instructions: 'Neuer Text',
+          active: true,
+          lead: true,
+          version: 1,
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.goto('/');
+  const article = page.getByRole('article').filter({ hasText: 'Agent · Simulation' });
+  await expect(article.getByText('Veraltet · Aktuell ist Revision 2')).toBeVisible();
+  await expect(article.getByText(name, { exact: true })).toBeVisible();
+  await expect(article.locator('p')).toHaveText(reply.body);
+  await expect(article.locator('b')).toHaveCount(0);
+  expect(await read()).toEqual(after);
+});
+
+test('Alte Startanfragen bleiben privat, Widerruf während des Aufrufs verwirft die Antwort', async ({
+  page,
+  request,
+}) => {
+  const { lead, owner, chat, preview, prepare, history, message } = await setup(page, 2);
+  const previewId = await preview();
+  const plan = await prepare(previewId);
+  const key = randomUUID();
+  const legacy = await accepted(
+    await post(
+      lead,
+      'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+      { previewId, attempt: 1, planVersion: plan.planVersion },
+      key,
+    ),
+  );
+  for (const token of [key, randomUUID()]) {
+    expect((await start(lead, plan, previewId, token)).status()).toBe(409);
+  }
+  await login(request, owner.email, owner.password);
+  const note = await message('Zusatzquelle');
+  const selection = await preview(request, [note]);
+  const next = await prepare(selection, request);
+  const jobId = await accepted(await start(request, next, selection, randomUUID()));
+  const find = async (id: string) => (await history()).find((job) => job.jobId === id);
+  await expect.poll(async () => (await find(jobId))?.state).toBe('dispatching');
+  expect((await request.post(origin + '/api/auth/sign-out', { headers, data: {} })).ok()).toBe(true);
+  await expect.poll(async () => (await find(jobId))?.state).toBe('blocked');
+  expect(await find(jobId)).toMatchObject({
+    messageId: null,
+    result: null,
+    withheld: true,
+    sourceIds: [],
+  });
+  expect((await find(jobId))?.inputCharacters).toBeGreaterThan(0);
+  expect(await instance.events(jobId)).toEqual([
+    'confirmed',
+    'queued',
+    'local_simulation',
+    'publication_revoked',
+  ]);
+  await expect.poll(async () => (await find(legacy))?.state).toBe('succeeded');
+  expect((await find(legacy))?.messageId).toBeNull();
+  expect((await find(legacy))?.result).toContain('Testantwort');
+  const visible = feed.parse(await (await lead.get(api + chat + '/messages')).json());
+  expect(visible.messages.map((m) => m.origin)).toEqual(['human', 'human']);
 });

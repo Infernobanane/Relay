@@ -11,7 +11,7 @@
           [class.problem]="
             item.state === 'blocked' || item.state === 'failed' || item.state === 'uncertain'
           "
-          >{{ labels[item.state] }}</span
+          >{{ item.withheld ? 'Zurückgehalten' : labels[item.state] }}</span
         >
         @if (pending(item.state) && item.state !== 'stopping') {
           <button type="button" class="secondary" [disabled]="!!stopping()" (click)="stop(item)">
@@ -21,7 +21,13 @@
       </div>
       @switch (item.state) {
         @case ('blocked') {
-          <p>Freigabe, Profil oder Inhalte sind nicht mehr aktuell. Bitte prüfe die Vorschau erneut.</p>
+          @if (item.withheld) {
+            <p>Die Freigabe war bei Abschluss nicht mehr gültig. Relay hat die Antwort verworfen.</p>
+          } @else {
+            <p>
+              Freigabe, Profil oder Inhalte sind nicht mehr aktuell. Bitte prüfe die Vorschau erneut.
+            </p>
+          }
         }
         @case ('uncertain') {
           <p>
@@ -33,12 +39,15 @@
           <p>Die lokale Simulation ist fehlgeschlagen.</p>
         }
       }
+      @if (item.messageId; as destination) {
+        <button class="reply-link" (click)="showReply.emit(destination)">Zur Antwort im Chat</button>
+      }
       <details>
         <summary>
-          {{ item.result ? 'Testantwort und Details' : 'Details' }} ·
+          {{ item.result && !item.messageId ? 'Testantwort und Details' : 'Details' }} ·
           {{ item.createdAt | date: 'dd.MM., HH:mm:ss' }}
         </summary>
-        @if (item.result) {
+        @if (item.result && !item.messageId) {
           <p>{{ item.result }}</p>
         }
         <div class="small">
@@ -46,8 +55,11 @@
             {{ item.startedBy }} · Revision {{ item.revision }} · Profilversion {{ item.version }}
           </div>
           <div>
-            {{ item.model }} · {{ item.sourceIds.length }}
-            {{ item.sourceIds.length === 1 ? 'Quelle' : 'Quellen' }} · kostenlos
+            {{ item.model }} ·
+            @if (item.state !== 'blocked') {
+              {{ item.sourceIds.length }} {{ item.sourceIds.length === 1 ? 'Quelle' : 'Quellen' }} ·
+            }
+            kostenlos
           </div>
           @if (item.inputCharacters !== null) {
             <div>{{ item.inputCharacters }} Zeichen Eingabe</div>

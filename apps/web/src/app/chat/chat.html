@@ -63,15 +63,30 @@
     }
     <section class="timeline" tabindex="0" aria-label="Beiträge" #timeline (scroll)="onScroll()">
       @for (item of items(); track item.id) {
-        <article [id]="'m-' + item.id">
-          <div class="avatar">{{ item.author.charAt(0).toUpperCase() }}</div>
+        <article [id]="'m-' + item.id" tabindex="-1">
+          <div class="avatar" aria-hidden="true">
+            @if (item.agent) {
+              <svg lucideBot />
+            } @else {
+              {{ item.author.charAt(0).toUpperCase() }}
+            }
+          </div>
           <div class="min-w-0 flex-1">
             <div class="inline-row flex-wrap">
-              <strong>{{ item.author }}</strong><time class="small">{{
-                item.createdAt | date: 'dd.MM.yyyy, HH:mm'
-              }}</time>
+              <strong>{{ item.author }}</strong>
+              @if (item.agent) {
+                <span class="agent-badge">Agent · Simulation</span>
+              }
+              <time class="small">{{ item.createdAt | date: 'dd.MM.yyyy, HH:mm' }}</time>
             </div>
-            @if (item.entryId && cards().get(item.entryId); as entry) {
+            @if (item.agent; as reply) {
+              <relay-agent-reply
+                [reply]="reply"
+                [body]="item.body"
+                [currentRevision]="cards().get(reply.entryId)?.revision"
+                (goToMessage)="jump($event)"
+              />
+            } @else if (item.entryId && cards().get(item.entryId); as entry) {
               <div class="work">
                 <div class="between flex-wrap">
                   <strong
@@ -136,7 +151,7 @@
                   ws.writable() && entry.kind === 'task' && runs().get(entry.id + '/' + item.revision);
                   as history
                 ) {
-                  <relay-run-history [records]="history" />
+                  <relay-run-history [records]="history" (showReply)="jump($event)" />
                 }
               </div>
             } @else if (item.body) {
@@ -160,7 +175,7 @@
               }
             }
             @if (tab() !== 'chat') {
-              <button class="source" (click)="jump(item)">Zum Beitrag</button>
+              <button class="source" (click)="jump(item.id)">Zum Beitrag</button>
             }
           </div>
         </article>

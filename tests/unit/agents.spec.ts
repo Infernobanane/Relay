@@ -40,7 +40,9 @@ await test('Nur offene Aufrufe sperren einen neuen Versuch, der Start akzeptiert
   for (const state of ['succeeded', 'cancelled', 'failed', 'blocked', 'uncertain'] as const)
     assert.equal(isPending(state), false);
   const draft = { previewId: randomUUID(), attempt: 1, planVersion: 1 };
-  assert.equal(startStep.safeParse(draft).success, true);
+  assert.equal(startStep.parse(draft).publishToChannel, false);
+  assert.equal(startStep.parse({ ...draft, publishToChannel: true }).publishToChannel, true);
+  assert.equal(startStep.safeParse({ ...draft, publishToChannel: 'true' }).success, false);
   assert.equal(startStep.safeParse({ ...draft, attempt: 0 }).success, false);
   assert.equal(startStep.safeParse({ ...draft, model: 'other' }).success, false);
   assert.equal(stopRun.safeParse({}).success, false);

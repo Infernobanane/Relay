@@ -3,7 +3,15 @@ import type { Request } from 'express';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { id } from '../../../../libs/contracts/relay.ts';
 import { isPending, prepareRun, startStep, stopRun } from '../../../../libs/contracts/runs.ts';
-import { agentVersions, jobs, jobRequests, runs, runSteps, user } from '../../../../libs/db/schema.ts';
+import {
+  agentVersions,
+  jobs,
+  jobRequests,
+  messages,
+  runs,
+  runSteps,
+  user,
+} from '../../../../libs/db/schema.ts';
 import {
   channelAccess,
   checkId,
@@ -99,7 +107,15 @@ export class RunsController {
     const key = id.toLowerCase().parse(header);
     const data = startStep.parse(body);
     const requestHash = digest(
-      JSON.stringify([checkId(runId), checkId(stepId), data.previewId, data.planVersion, data.attempt]),
+      JSON.stringify([
+        checkId(runId),
+        checkId(stepId),
+        data.previewId,
+        data.planVersion,
+        data.attempt,
+        // Keep the original fingerprint for requests from pre-R03 clients.
+        ...(data.publishToChannel ? ['publish'] : []),
+      ]),
     );
     const job = await db.transaction(async (tx) => {
       // Serialize reuse of a key across runs, then attempts on a specific plan.
@@ -138,6 +154,7 @@ export class RunsController {
       const last = await latest(tx, stepId);
       let accepted;
       if (last && data.attempt === last.attempt) {
+        if (last.publishToChannel !== data.publishToChannel) conflict();
         accepted = last;
       } else {
         if (data.attempt !== (last?.attempt ?? 0) + 1 || (last && isPending(last.state))) conflict();
@@ -152,6 +169,7 @@ export class RunsController {
               attempt: data.attempt,
               sessionId: person.sessionId,
               previewId: data.previewId,
+              publishToChannel: data.publishToChannel,
             })
             .returning(),
         );
@@ -208,6 +226,8 @@ export class RunsController {
     return db
       .select({
         jobId: jobs.id,
+        messageId: messages.id,
+        withheld: sql<boolean>`${jobs.state} = 'blocked' and ${jobs.dispatchedAt} is not null`,
         runId: runs.id,
         stepId: runSteps.id,
         entryId: runs.entryId,
@@ -216,15 +236,21 @@ export class RunsController {
         model: agentVersions.model,
         version: runSteps.version,
         startedBy: user.name,
-        sourceIds: runSteps.sourceIds,
+        sourceIds: sql<
+          string[]
+        >`case when ${jobs.state} = 'blocked' then '{}'::uuid[] else ${runSteps.sourceIds} end`,
         attempt: jobs.attempt,
         state: jobs.state,
         createdAt: jobs.createdAt,
         finishedAt: jobs.finishedAt,
         result: jobs.result,
-        inputCharacters: jobs.inputCharacters,
+        inputCharacters:
+          role === 'lead'
+            ? jobs.inputCharacters
+            : sql<number | null>`case when ${jobs.state} <> 'blocked' then ${jobs.inputCharacters} end`,
       })
       .from(jobs)
+      .leftJoin(messages, eq(messages.jobId, jobs.id))
       .innerJoin(runs, eq(jobs.runId, runs.id))
       .innerJoin(user, eq(runs.userId, user.id))
       .innerJoin(runSteps, eq(jobs.stepId, runSteps.id))

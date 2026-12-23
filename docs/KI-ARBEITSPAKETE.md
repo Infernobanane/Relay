@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 und R02 sind umgesetzt. R03 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R03 sind umgesetzt. R04 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -24,7 +24,7 @@ R06 kann mit simulierten Profilen parallel zur Anbindung des ersten Anbieters en
 | Vorhandene Stelle                                                                                            | Geplante Änderung                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Drizzle-Schema](../libs/db/schema.ts)                                                                       | Ein bestehender Eintrag vom Typ `task` bleibt der Auftrag. Ein Lauf referenziert dessen konkrete Zeile in `entry_revisions`. `entries.assigneeId` bleibt für Menschen reserviert.  |
-| [Chat](../apps/api/src/chat/chat-controller.ts) und [Aufgaben](../apps/api/src/tasks/entries-controller.ts)  | Das Schreiben einer Nachricht samt Vergabe der Kanalposition in einen gemeinsamen Dienst auslagern. Beim Revisionswechsel im selben Datenbankvorgang alte Freigaben sperren.       |
+| [Chat](../apps/api/src/chat/chat-controller.ts) und [Aufgaben](../apps/api/src/tasks/entries-controller.ts)  | Menschen und Agenten nutzen dieselbe [Vergabe der Kanalposition](../apps/api/src/chat/append-message.ts). Beim Revisionswechsel im selben Datenbankvorgang alte Freigaben sperren. |
 | [Kanalrechte](../apps/api/src/access/permissions.ts)                                                         | Die Prüfung um die aktive Identität, Profil- und Werkzeugfreigaben, Empfängerkreis und erlaubte Datenweitergabe ergänzen. Dieselbe Prüfung gilt für Warteschlange und direkte API. |
 | [Live-Verbindung](../apps/api/src/chat/live.ts) und [Angular-Feed](../apps/web/src/app/chat/channel-feed.ts) | Die Hinweise `refresh`, `agents` und `runs` lösen getrennte, berechtigungsgeprüfte Abrufe aus. Statusänderungen brauchen keine neue Nachricht.                                     |
 | [Verträge](../libs/contracts/relay.ts) und [App-Start](../apps/api/src/main.ts)                              | Zod-Verträge für Eingaben, Ergebnisse und Fehler ergänzen. Neue Module registrieren. Die bestehende Origin-Prüfung für Browseranfragen beibehalten.                                |
@@ -56,7 +56,7 @@ Die Projektleitung legt Profile unter `POST /api/v1/projects/{projectId}/agents`
 **Umgesetzt für lokale Simulationen.** Pro Lauf gibt es aktuell einen Schritt. Der Server akzeptiert nur den lokalen Testanbieter mit Kosten von 0,00. Modellversand, Reservierungen und Abrechnung folgen in R04 und R05. Der Schnelltest aus R01 bleibt unabhängig von der Warteschlange verfügbar.
 
 1. `POST /api/v1/channels/{channelId}/runs` prüft die `previewId` und liefert `runId`, `stepId`, `planVersion` und den letzten Versuch. Die Vorschau gehört zu einer Person und Sitzung. Für dieselbe Person, Auftragsrevision, Profilversion und geordnete Quellenauswahl entsteht ein gemeinsamer Plan. Die Vorbereitung führt ihn noch nicht aus.
-2. `POST /api/v1/runs/{runId}/steps/{stepId}/start` verlangt den Header `Idempotency-Key` als UUID und im Body `previewId`, `planVersion` und `attempt` ab 1. Der Server prüft die aktuelle Freigabe und antwortet mit `202`, `jobId`, `state` und `attempt`. Derselbe Schlüssel und Inhalt liefern dieselbe Aufruf-ID. Bei verändertem Inhalt unter demselben Schlüssel folgt `409`. Ein neuer Versuch benötigt die nächste Nummer und einen beendeten Vorgänger.
+2. `POST /api/v1/runs/{runId}/steps/{stepId}/start` verlangt den Header `Idempotency-Key` als UUID und im Body `previewId`, `planVersion` und `attempt` ab 1. Die Freigabe für den Kanal erfolgt über `publishToChannel` wie in [R03](#r03) beschrieben. Der Server prüft die aktuelle Freigabe und antwortet mit `202`, `jobId`, `state` und `attempt`. Derselbe Schlüssel und Inhalt liefern dieselbe Aufruf-ID. Bei verändertem Inhalt unter demselben Schlüssel folgt `409`. Ein neuer Versuch benötigt die nächste Nummer und einen beendeten Vorgänger.
 3. `GET /api/v1/channels/{channelId}/runs` liefert die Versuche mit Status und Ergebnis. Die Projektleitung sieht alle im zugänglichen Kanal, Entwickler nur eigene, Gäste keine. Die Oberfläche ordnet jeden Versuch seiner ursprünglichen Revision zu.
 4. `POST /api/v1/runs/{runId}/stop` erwartet die konkrete `jobId`. Ein wiederholter Stopp trifft dadurch keinen späteren Versuch.
 
@@ -77,11 +77,15 @@ Die [Integrationstests](../tests/e2e/runs.spec.ts) prüfen parallele Starts, kon
 
 ### Antworten als eigene Beiträge anzeigen
 
-Die bestehende Tabelle `messages` verlangt eine menschliche `userId`. In einer kompatiblen Migration die Herkunft `human` oder `agent` ergänzen und vorhandene Beiträge als menschlich übernehmen. Für Agentenbeiträge eine eindeutige Referenz auf das Laufergebnis vorsehen. Eine Datenbankprüfung verlangt genau die zur Herkunft passende Referenz. Den bisherigen inneren Join auf `user` und das Autorenfeld des Feeds entsprechend ändern. Der Client kann die Herkunft nicht setzen.
+**Umgesetzt für lokale Simulationen.** Die Vorschau nennt den Zielkanal und erklärt, dass Gäste mit Kanalzugriff das Ergebnis lesen können. Beim bestätigten Start sendet der Browser `publishToChannel: true`. Ohne dieses Feld bleibt das Ergebnis am Auftrag. Die Freigabe ist an den Versuch und seinen Anfrageschlüssel gebunden. Ein zweiter Start desselben Versuchs mit anderer Sichtbarkeit ergibt `409`.
 
-Ein Ergebnis hält Modell, Profilversion, Revision, Quellenreferenzen, Zeitpunkt und Aufruf-ID fest. Vor der Veröffentlichung prüft der Server Empfängerkreis und Rechte erneut. Bei entzogenem Zugriff bleiben nur notwendige Abrechnungs- und Prüfmetadaten sichtbar für die berechtigte Verwaltung. Ein berechtigtes, verspätetes Ergebnis wird ausschließlich als veraltet bei seiner ursprünglichen Revision angezeigt. Es darf keine Abhängigkeit der neuen Revision erfüllen.
+**Speicherung.** Die [Migration](../libs/db/migrations/0003_agent_messages.sql) setzt die Herkunft bestehender Nachrichten auf `human` und lässt vorhandene Jobs ohne Veröffentlichungsfreigabe. Ein Datenbank-Check verlangt für Menschen die Benutzer- und Client-Nachrichten-ID, für Agenten ausschließlich eine Aufruf-ID. Diese ID ist eindeutig und über einen Fremdschlüssel an denselben Kanal gebunden. Die [Schreibroutine](../apps/api/src/chat/append-message.ts) sperrt den Kanal für die Positionsvergabe. Ergebnis, Status, Beitrag und Prüfprotokoll werden gemeinsam gespeichert. Erst danach sendet Relay die Live-Hinweise. Der normale Nachrichten-Endpunkt akzeptiert keine Angaben zur Herkunft.
 
-**Abnahme.** Zwei Browser sehen denselben Beitrag genau einmal. Nach Wiederverbindung sind Verlauf und Status vollständig. Eine KI-Antwort mit `@Nova` oder `/auftrag` bleibt normaler Text. Historische menschliche Beiträge, ihre Anhänge und der Chat ohne KI funktionieren weiterhin.
+**Rechte und Revisionen.** Vor der Veröffentlichung prüft der Worker erneut Konto, Sitzung, Schreibrecht, Kanal, Profilversion und Quellen. Nur menschliche Beiträge und aktuell bestätigtes Wissen aus diesem Kanal sind als zusätzliche Quellen zugelassen. Bei Widerruf endet der Job mit `blocked` und `withheld: true`. Der Text wird verworfen. Der Verlauf blendet die Quellen aus und zeigt die Eingabelänge nur der Projektleitung. Eine neuere Auftragsrevision allein sperrt die Veröffentlichung einer bereits begonnenen Antwort nicht. Die Antwort bleibt mit der ursprünglichen Nachrichten-ID verknüpft und trägt die Kennzeichnung **Veraltet**. Sie ändert weder den Auftrag noch eine Freigabe.
+
+**Anzeige.** `GET /api/v1/channels/{channelId}/messages` liefert die Herkunft und bei Agenten den Namen der gespeicherten Profilversion. Das Feld `agent` enthält Aufruf-ID, Profil-ID und Version, Modell, Auftrag, Revision, ursprüngliche Nachrichten-ID, Quellen-IDs und Eingabelänge. Zeitpunkt und Kanalposition stehen am Beitrag. Über `messageId` verlinkt der Lauf die veröffentlichte Antwort. Die Laufhistorie bleibt separat geschützt. Der Browser stellt Antworten als Text dar. Erwähnungen, Befehle und HTML lösen keine Aktionen aus.
+
+**Abnahme.** Die [Browser- und API-Tests](../tests/e2e/runs.spec.ts) prüfen zwei Sitzungen, Wiederverbindung, private Kanäle, Rollen, einen Widerruf während des Aufrufs, veraltete Antworten und unveränderte Profilnamen in historischen Beiträgen. Die [Teamtests](../tests/e2e/team.spec.ts) prüfen den Chat ohne Agenten und den Medienzugriff.
 
 ## R04
 
@@ -195,18 +199,18 @@ Die Freigabe gilt einmalig für die angezeigte Aktion, Quellrevision, exakten In
 
 ## Technische Zuständigkeiten
 
-| Geplanter Bereich            | Aufgabe und dauerhafte Daten                                                                                                                                                             |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api/src/providers`     | Anbieterverbindungen, Modellfähigkeiten, Abbruch, Verbrauch und einheitliche Fehler. SDK-Objekte bleiben im Adapter.                                                                     |
-| `apps/api/src/orchestration` | Planprüfung, Schritte, Worker, Versionen, Kontextaufbau und Quellen. `run_results` und `result_sources` binden Ergebnisse an Aufruf, Wissensrevisionen und freigegebene Codeausschnitte. |
-| `apps/api/src/billing`       | Preise, Kontingente, Reservierungen, Verbrauch und Abgleich. Nur dieser Dienst ändert Buchungen.                                                                                         |
-| `apps/api/src/github`        | Installation, Repository-Bindungen und Commit-Referenzen. `action_approvals` und `external_actions` halten Freigaben und den Ausgang einer Schreibaktion getrennt fest.                  |
-| `apps/api/src/mcp`           | Getrennte Client- und Servermodule. `mcp_client_grants` hält Freigaben für eingehende Clients getrennt von den ausgehenden Werkzeugrechten.                                              |
-| `apps/web/src/app`           | Die Funktionen `agents`, `tasks` und `admin` nutzen die bestehenden Angular-Komponenten für Chat, Navigation und Einstellungen. Keine Anbieter-SDKs im Browser.                          |
+| Geplanter Bereich            | Aufgabe und dauerhafte Daten                                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/api/src/providers`     | Anbieterverbindungen, Modellfähigkeiten, Abbruch, Verbrauch und einheitliche Fehler. SDK-Objekte bleiben im Adapter.                                                                                               |
+| `apps/api/src/orchestration` | Planprüfung, Schritte, Worker, Versionen, Kontextaufbau und Quellen. Für R03 halten `jobs` und `run_steps` Ergebnis und Quellen. Für spätere Codeausschnitte sind separate Ergebnis- und Quelltabellen vorgesehen. |
+| `apps/api/src/billing`       | Preise, Kontingente, Reservierungen, Verbrauch und Abgleich. Nur dieser Dienst ändert Buchungen.                                                                                                                   |
+| `apps/api/src/github`        | Installation, Repository-Bindungen und Commit-Referenzen. `action_approvals` und `external_actions` halten Freigaben und den Ausgang einer Schreibaktion getrennt fest.                                            |
+| `apps/api/src/mcp`           | Getrennte Client- und Servermodule. `mcp_client_grants` hält Freigaben für eingehende Clients getrennt von den ausgehenden Werkzeugrechten.                                                                        |
+| `apps/web/src/app`           | Die Funktionen `agents`, `tasks` und `admin` nutzen die bestehenden Angular-Komponenten für Chat, Navigation und Einstellungen. Keine Anbieter-SDKs im Browser.                                                    |
 
 ## Gemeinsamer API-Entwurf
 
-Die Übersicht enthält vorhandene und geplante Routen unter `/api/v1`. Die aktuellen Verträge für die Warteschlange stehen in [R02](#r02). Das Erstellen von Aufträgen bleibt beim bestehenden Nachrichten-Endpunkt. Ein Lauf bezieht sich auf einen solchen Auftrag.
+Die Übersicht enthält vorhandene und geplante Routen unter `/api/v1`. Die aktuellen Verträge für die Warteschlange und die Veröffentlichung stehen in [R02](#r02) und [R03](#r03). Das Erstellen von Aufträgen bleibt beim bestehenden Nachrichten-Endpunkt. Ein Lauf bezieht sich auf einen solchen Auftrag.
 
 | Methode und Pfad                                       | Vertrag                                                                                                                    |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |

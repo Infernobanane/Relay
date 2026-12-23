@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { LucideCircleStop, LucideActivity } from '@lucide/angular';
 import { isPending, receipt, type JobState, type RunRecord } from '../../../../../libs/contracts/runs';
@@ -13,6 +13,7 @@ import { Workspace } from '../shared/workspace';
 })
 export class RunHistory {
   readonly records = input.required<RunRecord[]>();
+  readonly showReply = output<string>();
   protected readonly pending = isPending;
   protected readonly labels: Record<JobState, string> = {
     queued: 'Wartet',

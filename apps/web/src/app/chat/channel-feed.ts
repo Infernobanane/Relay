@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { type Entry, type Message, feed } from '../../../../../libs/contracts/relay';
 import { Workspace } from '../shared/workspace';
@@ -10,6 +10,7 @@ export class ChannelFeed {
   private readonly ws = inject(Workspace);
   private readonly life = inject(DestroyRef);
   readonly messages = signal<Message[]>([]);
+  readonly byId = computed(() => new Map(this.messages().map((item) => [item.id, item])));
   readonly entries = signal<Entry[]>([]);
   readonly runs = signal<RunRecord[]>([]);
   private runRequest = 0;

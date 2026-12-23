@@ -1,0 +1,48 @@
+:host {
+  display: block;
+  margin-top: 0.35rem;
+}
+.reference {
+  color: var(--accent);
+  max-width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  text-align: left;
+}
+.reference span:first-of-type {
+  flex-shrink: 0;
+}
+.reference svg {
+  width: 1rem;
+}
+.reference .muted {
+  font-weight: 450;
+}
+.danger {
+  font-size: 0.85rem;
+}
+p {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  margin-top: 0.2rem;
+}
+summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+}
+code {
+  font-size: 0.76rem;
+}
+@media (max-width: 470px) {
+  .reference {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    row-gap: 0.1rem;
+    padding-block: 0.35rem;
+  }
+  .reference .muted {
+    flex-basis: 100%;
+  }
+}

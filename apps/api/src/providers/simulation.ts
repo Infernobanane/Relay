@@ -14,12 +14,17 @@ export async function simulate(
   if (scenario === 'failure') throw new Error('Simulierter Anbieterfehler');
   if (scenario === 'delay') await wait(100);
   const { task, profile, sources, revision } = context;
+  const extra =
+    sources.length === 1 ? 'eine zusätzliche Quelle' : sources.length + ' zusätzliche Quellen';
+  const contents = sources.length
+    ? 'den Auftrag, die Profilanweisungen und ' + extra
+    : 'den Auftrag und die Profilanweisungen';
   const inputCharacters = [profile.instructions, task, ...sources.map((source) => source.body)].reduce(
     (sum, value) => sum + Array.from(value).length,
     0,
   );
   return simulationResult.parse({
-    text: `Testantwort von ${profile.name} für Revision ${revision}. Die Eingabe enthält den Auftrag, die Anweisungen und ${sources.length} zusätzliche ${sources.length === 1 ? 'Quelle' : 'Quellen'}.`,
+    text: `Testantwort von ${profile.name} für Revision ${revision}. Ich habe ${contents} erhalten.`,
     usage: scenario === 'missing-usage' ? null : { inputCharacters },
   });
 }

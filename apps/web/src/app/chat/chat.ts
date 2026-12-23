@@ -28,12 +28,13 @@ import {
   LucidePencil,
   LucideBot,
 } from '@lucide/angular';
-import type { Channel, Entry, Message } from '../../../../../libs/contracts/relay';
+import type { Channel, Entry } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
 import { Composer } from './composer';
 import { ChannelFeed } from './channel-feed';
 import { AgentPreviewDialog } from '../agents/preview';
 import { RunHistory } from '../agents/run-history';
+import { AgentReply } from '../agents/agent-reply';
 import type { RunRecord } from '../../../../../libs/contracts/runs';
 
 @Component({
@@ -45,6 +46,7 @@ import type { RunRecord } from '../../../../../libs/contracts/runs';
     Composer,
     AgentPreviewDialog,
     RunHistory,
+    AgentReply,
     LucideBot,
     DatePipe,
     FormsModule,
@@ -108,7 +110,7 @@ export class Chat implements OnInit {
     });
   });
   protected readonly timeline = viewChild.required<ElementRef<HTMLElement>>('timeline');
-  private destination?: string;
+  private readonly destination = signal<string | null>(null);
   private follow = true;
   constructor() {
     const resize = () => this.details.set(this.wide.matches);
@@ -118,9 +120,13 @@ export class Chat implements OnInit {
       this.items();
       this.feed.runs();
       const list = this.timeline().nativeElement;
-      if (this.destination) {
-        document.getElementById(this.destination)?.scrollIntoView({ block: 'center' });
-        this.destination = undefined;
+      const id = this.destination();
+      if (id) {
+        const target = document.getElementById(id);
+        if (!target) return;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center' });
+        this.destination.set(null);
       } else if (this.tab() === 'chat' && this.follow && !this.query())
         list.scrollTop = list.scrollHeight;
     });
@@ -136,10 +142,12 @@ export class Chat implements OnInit {
     this.query.set('');
     this.searching.update((v) => !v);
   }
-  protected jump(item: Message) {
-    this.destination = 'm-' + item.id;
+  protected jump(id: string) {
+    this.follow = false;
+    this.destination.set('m-' + id);
     this.query.set('');
     this.tab.set('chat');
+    if (!this.feed.byId().has(id)) void this.feed.refresh();
   }
   protected changeTab(tab: 'task' | 'chat' | 'knowledge' | 'media') {
     this.tab.set(tab);

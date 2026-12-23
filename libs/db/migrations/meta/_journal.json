@@ -22,6 +22,13 @@
       "when": 1798053457018,
       "tag": "0002_run_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798055422070,
+      "tag": "0003_agent_messages",
+      "breakpoints": true
     }
   ]
 }

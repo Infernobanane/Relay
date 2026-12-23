@@ -1,4 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
+  check,
+  type PgTableExtraConfigValue,
   pgTable,
   text,
   timestamp,
@@ -124,13 +127,29 @@ export const messages = pgTable(
   {
     id: id(),
     ...location(),
-    userId: userRef(),
-    clientMessageId: uuid().notNull(),
+    origin: text({ enum: ['human', 'agent'] })
+      .notNull()
+      .default('human'),
+    userId: text().references(() => user.id, { onDelete: 'cascade' }),
+    clientMessageId: uuid(),
+    jobId: uuid().unique(),
     position: integer().notNull(),
     body: text().notNull(),
     createdAt: created(),
   },
-  (t) => [
+  (t): PgTableExtraConfigValue[] => [
+    check(
+      'message_author_check',
+      sql`
+      (${t.origin} = 'human' and ${t.userId} is not null and ${t.clientMessageId} is not null and ${t.jobId} is null)
+      or (${t.origin} = 'agent' and ${t.userId} is null and ${t.clientMessageId} is null and ${t.jobId} is not null)
+    `,
+    ),
+    foreignKey({
+      name: 'message_job_channel_fk',
+      columns: [t.channelId, t.jobId],
+      foreignColumns: [jobs.channelId, jobs.id],
+    }),
     unique().on(t.channelId, t.position),
     unique().on(t.channelId, t.userId, t.clientMessageId),
     unique().on(t.channelId, t.id),
@@ -413,6 +432,7 @@ export const jobs = pgTable(
     attempt: integer().notNull(),
     sessionId: text().notNull(), // Retained after logout so the worker can detect revocation.
     previewId: uuid().notNull(),
+    publishToChannel: boolean().notNull().default(false),
     state: jobState().notNull().default('queued'),
     leaseId: uuid(),
     leaseUntil: instant(),
@@ -424,6 +444,7 @@ export const jobs = pgTable(
   },
   (t) => [
     unique().on(t.stepId, t.attempt),
+    unique().on(t.channelId, t.id),
     index().on(t.state, t.leaseUntil, t.createdAt),
     index().on(t.channelId, t.createdAt),
     foreignKey({

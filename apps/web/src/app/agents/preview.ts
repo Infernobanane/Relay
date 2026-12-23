@@ -48,6 +48,7 @@ export class AgentPreviewDialog {
       .messages()
       .filter(
         (message) =>
+          message.origin === 'human' &&
           message.body &&
           (!message.kind || (message.entryId && confirmed.get(message.entryId) === message.revision)),
       )
@@ -149,7 +150,12 @@ export class AgentPreviewDialog {
       await this.ws.api.request(
         'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
         receipt,
-        { previewId, planVersion: plan.planVersion, attempt: (plan.latest?.attempt ?? 0) + 1 },
+        {
+          previewId,
+          planVersion: plan.planVersion,
+          attempt: (plan.latest?.attempt ?? 0) + 1,
+          publishToChannel: true,
+        },
         'POST',
         { 'Idempotency-Key': this.startKey },
       );

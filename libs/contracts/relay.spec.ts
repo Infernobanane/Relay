@@ -1,8 +1,34 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
-import { draft, invite, setup } from './relay.ts';
+import { draft, invite, message, setup } from './relay.ts';
 const base = { clientMessageId: randomUUID(), body: ' Inventar ' };
+await test('Nur der Server kann Herkunft und Aufruf einer Nachricht setzen', () => {
+  for (const extra of [
+    { origin: 'human' },
+    { origin: 'agent' },
+    { jobId: randomUUID() },
+    { agent: {} },
+    { author: 'Atlas' },
+  ])
+    assert.equal(draft.safeParse({ ...base, ...extra }).success, false);
+  const plain = {
+    id: randomUUID(),
+    position: 1,
+    body: 'Text',
+    author: 'Atlas',
+    files: [],
+    createdAt: new Date().toISOString(),
+    kind: null,
+    entryId: null,
+    revision: null,
+    origin: 'human',
+    agent: null,
+  };
+  assert.equal(message.safeParse(plain).success, true);
+  assert.equal(message.safeParse({ ...plain, origin: 'agent' }).success, false);
+  assert.equal(message.safeParse({ ...plain, agent: { jobId: randomUUID() } }).success, false);
+});
 await test('Nachrichten akzeptieren höchstens sechs verschiedene Anhänge', () => {
   const files = Array.from({ length: 6 }, () => randomUUID());
   assert.equal(draft.parse({ ...base, files }).body, 'Inventar');
