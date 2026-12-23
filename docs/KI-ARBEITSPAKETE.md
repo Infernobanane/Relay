@@ -1,0 +1,221 @@
+# Relay · Technische Arbeitspakete für den KI-Ausbau
+
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). Alle Pakete sind offen. Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
+
+| Paket       | Liefergegenstand                                     | Benötigt                                     |
+| ----------- | ---------------------------------------------------- | -------------------------------------------- |
+| [R01](#r01) | Profil, Quellenprüfung und Vorschau mit Testanbieter | Bestehende Teaminstanz                       |
+| [R02](#r02) | Warteschlange, Stopp und Neustart                    | R01                                          |
+| [R03](#r03) | Agentenantwort im Chat und Revisionsschutz           | R02                                          |
+| [R04](#r04) | Preise, Reservierungen und Abrechnung                | R02, R03                                     |
+| [R05](#r05) | Erster echter Textanbieter                           | R04                                          |
+| [R06](#r06) | Manuelle Planung und Übergaben                       | R03, R04                                     |
+| [R07](#r07) | Weitere Modellanbieter und Vergleichstests           | R05                                          |
+| [R08](#r08) | GitHub lesen und Quellen verlinken                   | R05                                          |
+| [R09](#r09) | Relay als MCP-Client                                 | R05                                          |
+| [R10](#r10) | Relay als MCP-Server                                 | R05, gemeinsames Berechtigungsmodell aus R09 |
+| [R11](#r11) | Begrenzte automatische Übergaben                     | R05, R06                                     |
+| [R12](#r12) | Freigegebener GitHub-Pull-Request                    | R08                                          |
+
+R06 kann mit simulierten Profilen parallel zur Anbindung des ersten Anbieters entstehen. R07, R08 und R09 lassen sich getrennt liefern. Die GitHub-App funktioniert unabhängig von MCP. Automatische Übergaben erfordern weder externe MCP-Clients noch Schreibzugriff auf GitHub.
+
+## Anschlüsse im aktuellen Code
+
+| Vorhandene Stelle                                                                                            | Geplante Änderung                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Drizzle-Schema](../libs/db/schema.ts)                                                                       | Ein bestehender Eintrag vom Typ `task` bleibt der Auftrag. Ein Lauf referenziert dessen konkrete Zeile in `entry_revisions`. `entries.assigneeId` bleibt für Menschen reserviert.  |
+| [Chat](../apps/api/src/chat/chat-controller.ts) und [Aufgaben](../apps/api/src/tasks/entries-controller.ts)  | Das Schreiben einer Nachricht samt Vergabe der Kanalposition in einen gemeinsamen Dienst auslagern. Beim Revisionswechsel im selben Datenbankvorgang alte Freigaben sperren.       |
+| [Kanalrechte](../apps/api/src/access/permissions.ts)                                                         | Die Prüfung um die aktive Identität, Profil- und Werkzeugfreigaben, Empfängerkreis und erlaubte Datenweitergabe ergänzen. Dieselbe Prüfung gilt für Warteschlange und direkte API. |
+| [Live-Verbindung](../apps/api/src/chat/live.ts) und [Angular-Feed](../apps/web/src/app/chat/channel-feed.ts) | Nach dem Commit weiter nur `refresh` schicken. Laufstatus und geänderte Markierungen zusätzlich zu neuen Nachrichten nachladen, auch wenn die Kanalposition gleich geblieben ist.  |
+| [Verträge](../libs/contracts/relay.ts) und [App-Start](../apps/api/src/main.ts)                              | Zod-Verträge für Eingaben, Ergebnisse und Fehler ergänzen. Neue Module registrieren. Die bestehende Origin-Prüfung für Browseranfragen beibehalten.                                |
+
+Für den Pilotbetrieb reichen die beiden bestehenden Container. Ein Worker im NestJS-Prozess holt Jobs aus PostgreSQL. Ein zweiter App-Prozess setzt später eine instanzübergreifende Verteilung der Live-Hinweise voraus.
+
+## R01
+
+### Einen Auftrag mit Atlas vorbereiten
+
+**Erstes Ticket.** Als Entwickler möchte ich an einer bestehenden Aufgabe sehen, welche Inhalte Atlas erhalten würde, ohne Daten an einen externen Dienst zu senden.
+
+- [ ] In `libs/db` eine neue Migration für `provider_connections`, `project_connections`, `agent_profiles`, `agent_profile_versions` und die Zuordnung des Leitungsprofils erstellen. Bestehende Projekte starten mit deaktivierter KI. Alte Migrationen bleiben unverändert.
+- [ ] In `libs/contracts` Profil, Modellfähigkeiten, Quellenauswahl und Vorschau validieren. Die öffentliche Verbindungsansicht enthält ausschließlich freigegebene Metadaten.
+- [ ] In `apps/api/src/providers` einen deterministischen Testanbieter ohne Netzwerk einrichten. Er liefert nachvollziehbare Testwerte für Erfolg, Fehler, Verzögerung und fehlende Verbrauchsdaten.
+- [ ] In `apps/api/src/orchestration` aus Auftrag, erwarteter Revision und Profilversion serverseitig eine Vorschau bilden. Quellen einzeln prüfen. Das Resultat an Person, Kanal, Revision, Profilversion und kurze Gültigkeit binden.
+- [ ] In `apps/web/src/app/agents` die Profilverwaltung für die Projektleitung und am Auftrag eine Vorschau mit „Simulation“ und „Abbrechen“ einbauen.
+
+**Abnahme.** Die Projektleitung richtet Atlas im Projekt Roblox ein. Der Entwickler sieht Revision 1, Modell, ausgewählte Texte und 0,00 Kosten. Abbrechen hinterlässt keinen Job. Ein Gast darf keine Vorschau anfordern. Eine fremde Quell-ID ergibt dieselbe Antwort wie eine unbekannte ID. Ein Netzwerktest bestätigt null externe Anfragen.
+
+## R02
+
+### Ausführungen eindeutig starten und stoppen
+
+**Datenmodell.** `runs` referenziert eine Auftragsrevision, `run_steps` die konkrete Profilversion pro Schritt, `step_dependencies` die Vorgänger. `jobs` hält Aufruf-ID, Startschlüssel, Auslöser, Bearbeitungsstatus und Ablaufzeit der Worker-Zuordnung. `audit_events` enthält Akteur, Zeitpunkt, Aktion, Referenzen, Entscheidung und Grund. Projekt- und Kanalzuordnungen über zusammengesetzte Fremdschlüssel absichern. Eine Abhängigkeit darf nur Schritte desselben Laufs verbinden.
+
+**Start.** Für jeden bewussten Start erzeugt der Browser einen stabilen Anfrageschlüssel. Der Server speichert ihn mit dem Auftraggeber und dem Fingerabdruck der Eingabe. Dieselbe Anfrage erhält dieselbe Aufruf-ID. Bei verändertem Inhalt unter demselben Schlüssel folgt `409`. Eine zusätzliche Eindeutigkeitsregel pro Schritt und Versuch verhindert Doppelstarts aus zwei Tabs mit verschiedenen Schlüsseln. Ein neuer Versuch benötigt eine ausdrückliche Aktion.
+
+**Worker.** Wartende Jobs in einer kurzen Transaktion mit `FOR UPDATE SKIP LOCKED` übernehmen. Vor dem Versand erneut Kontosperre, Sitzungs- oder Clientwiderruf, Mitgliedschaft, Kanal, Rolle, Quellen, Profil, Preise, Budget und Revision prüfen. Externe Anfragen außerhalb der Transaktion senden. Der Worker markiert einen möglichen Versand dauerhaft, bevor er den Anbieter kontaktiert. Automatische Wiederholungen im SDK abschalten.
+
+| Zustand beim Stopp oder Absturz | Weiteres Verhalten                                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Noch kein Versand möglich       | Bei Stopp abschließen und Reservierung freigeben. Nach Absturz darf ein anderer Worker nach Ablauf der Zuordnung übernehmen.                      |
+| Versand möglich, Ausgang unklar | Abbruch anfordern, Folgejobs sperren, Status „Klärung nötig“ setzen und Reservierung halten. Status beim Anbieter abgleichen oder manuell prüfen. |
+| Ergebnis bereits gespeichert    | Ergebnis und Verbrauch über die Aufruf-ID wiederfinden. Keine erneute Veröffentlichung oder Buchung.                                              |
+
+**Abnahme.** Gleichzeitiger Start erzeugt genau einen Job. Zwei konkurrierende Worker versenden zusammen höchstens eine Anfrage für diesen Versuch. Ein Neustart zwischen Versand und Speicherung erzeugt keine automatische Zweitanfrage. Entzug vor dem Versand verhindert den Aufruf vollständig.
+
+## R03
+
+### Antworten als eigene Beiträge anzeigen
+
+Die bestehende Tabelle `messages` verlangt eine menschliche `userId`. In einer kompatiblen Migration die Herkunft `human` oder `agent` ergänzen und vorhandene Beiträge als menschlich übernehmen. Für Agentenbeiträge eine eindeutige Referenz auf das Laufergebnis vorsehen. Eine Datenbankprüfung verlangt genau die zur Herkunft passende Referenz. Den bisherigen inneren Join auf `user` und das Autorenfeld des Feeds entsprechend ändern. Der Client kann die Herkunft nicht setzen.
+
+Ein Ergebnis hält Modell, Profilversion, Revision, Quellenreferenzen, Zeitpunkt und Aufruf-ID fest. Vor der Veröffentlichung prüft der Server Empfängerkreis und Rechte erneut. Bei entzogenem Zugriff bleiben nur notwendige Abrechnungs- und Prüfmetadaten sichtbar für die berechtigte Verwaltung. Ein berechtigtes, verspätetes Ergebnis wird ausschließlich als veraltet bei seiner ursprünglichen Revision angezeigt. Es darf keine Abhängigkeit der neuen Revision erfüllen.
+
+**Abnahme.** Zwei Browser sehen denselben Beitrag genau einmal. Nach Wiederverbindung sind Verlauf und Status vollständig. Eine KI-Antwort mit `@Nova` oder `/auftrag` bleibt normaler Text. Historische menschliche Beiträge, ihre Anhänge und der Chat ohne KI funktionieren weiterhin.
+
+## R04
+
+### Geld vor dem Versand reservieren
+
+`price_versions` speichert je Anbieter und Modell die Gültigkeit, Währung, Preisquelle und Abrechnungseinheiten. `budget_periods`, `budget_reservations` und `usage_events` bilden Limits, offene Beträge und tatsächliche Buchungen ab. Geldbeträge als präzise PostgreSQL-Dezimalwerte und im API-Vertrag als Dezimalstrings übertragen. Rundung für die Anzeige getrennt von der Buchung behandeln.
+
+1. Alle Eingabebestandteile einschließlich Anweisungen, Werkzeugbeschreibungen und Quellen begrenzen. Maximale Ausgabetokens beim Anbieter setzen. Kosten für Cache, zusätzliche Rechentokens und Werkzeuge nach dem konkreten Tarif berücksichtigen. Bei unklarer Obergrenze blockieren.
+2. Pro Aufruf die maximalen Kosten mit einer bestimmten Preisversion ermitteln. Eine veränderte Kalkulation erfordert eine neue Freigabe. Die Vorschau reserviert noch kein Geld.
+3. In einer Transaktion die Budgetzeilen in fester Reihenfolge sperren, von der Instanz über das Projekt bis zum Auftrag. Je Grenze gilt `frei = Limit − abgerechnet − offen reserviert`. Nur bei ausreichendem Rest alle Reservierungen und den Job zusammen anlegen. Externe Werkzeuge mit eigenen Gebühren brauchen denselben Schutz.
+4. Vor Versand Preisgültigkeit und Limits erneut prüfen. Abrechnung je Aufruf-ID genau einmal mit der bei Start festgehaltenen Preisversion durchführen. Differenz freigeben. Abweichungen über dem reservierten Betrag vollständig erfassen, neue Starts pausieren und den Owner benachrichtigen.
+5. Periodenwechsel nach UTC. Offene Vorgänge bleiben ihrer ursprünglichen Periode zugeordnet. Ein protokollierter Abgleich erfasst auch Nachbelastungen. Fehlende Nutzungsdaten haben den Status „ungeklärt“. Ein Timeout ist kein Nachweis über Nullverbrauch.
+
+**Ansicht.** Owner sehen Summen je Instanz, Projekt und Anbieter. Die Projektleitung sieht Projektkosten. Im Kanal sind nur zugängliche Aufträge mit eigenem Verbrauch und freigegebenem Restbudget sichtbar. Keine privaten Kanalnamen in übergreifenden Berichten. Warnungen bei 80 Prozent und bei Sperre sind vorgeschlagene Startwerte.
+
+**Abnahme.** Das [Rechenbeispiel](KI-AUSBAU.md#kosten-vor-dem-versand-begrenzen) als Datenbanktest mit zwei echten parallelen Transaktionen ausführen. Doppelte Rückmeldungen, fehlender Tarif, Stopp, abgelaufene Preisversion, verspätete Antwort nach Monatswechsel und unbekannter Versandstatus separat testen.
+
+## R05
+
+### Erste Modellverbindung freigeben
+
+Eine interne Schnittstelle vereinheitlicht Fähigkeiten, Kalkulation, Textgenerierung, Abbruch, Verbrauch, Anbieter-Aufruf-ID und Fehler. Zuerst eine Textanbindung über das offizielle Anbieter-SDK liefern. Ein vollständiges Ergebnis pro Schritt reicht für den ersten Betrieb. Streaming kann später auf demselben Aufruf aufbauen.
+
+Der Betreiber hinterlegt Schlüssel als Server-Secrets. Die App speichert je Verbindung nur eine Referenz auf einen zugelassenen Eintrag. Der Browser erhält Name, Status, Kennung und freigegebene Modelloptionen. Ein Wechsel der Schlüsselversion entwertet wartende Freigaben. Diagnosen, Protokolle und Tests geben keine Schlüssel, Tokens, vollständigen Anweisungen oder privaten Inhalte aus. Ein kostenpflichtiger Verbindungstest läuft durch dieselbe Budgetprüfung.
+
+**Abnahme.** Ohne Zugangsdaten bleibt der Teamchat funktionsfähig. Der Testadapter deckt ungültige Zugangsdaten, Anbieterdrosselung, Verbindungsabbruch und leere Antworten ab. Erst der Owner aktiviert einen begrenzten realen Test mit synthetischen Daten. Dessen gemeldete Nutzung wird mit dem Anbieter abgeglichen. In CI werden keine echten Anbieter kontaktiert.
+
+## R06
+
+### Pläne, Übergaben und bestätigtes Wissen
+
+Atlas liefert einen strukturierten Vorschlag mit Ziel, Ergebnis pro Schritt, zulässigem Profil, Abhängigkeiten und Abnahmekriterien. Der Server validiert das Schema, eindeutige Schritte, Zyklenfreiheit, Profilrechte, Kosten und Schrittzahl. Nach Änderungen bestätigt ein Mensch den geprüften Stand. Manuelle Zuweisungen haben bei Neuplanung Vorrang. Unzulässige Zuordnungen erfordern eine neue Wahl.
+
+Auftrag und aktuelle Revision sind Pflichtkontext. Die serverseitige Suche berücksichtigt zuerst ausschließlich bestätigte, gültige Wissensrevisionen desselben Kanals. Für längere Verläufe PostgreSQL-Volltextsuche über die zulässigen Quellen einsetzen. Fundstellen, freigegebene Vorgängerergebnisse und ausgewählte Chatbeiträge erhalten ein gemeinsames Eingabelimit. Eine Zusammenfassung behält die Zugriffsbeschränkung ihrer Quellen. Agenten dürfen Wissen vorschlagen. Eine Bestätigung bleibt der Projektleitung vorbehalten.
+
+**Abnahme.** Den [Inventarauftrag](KI-AUSBAU.md#beispiel-für-das-roblox-projekt) mit 30 und anschließend 40 Plätzen durchspielen. Atlas koordiniert und programmiert, Nova speichert, Iris wartet auf beide Vorgänger. Ein ungültiger Plan löst keine Schritte aus. Der Nachweis eines bestandenen Tests erfordert eine Quelle und einen bestätigenden Menschen oder einen verifizierten Testlauf.
+
+## R07
+
+### Weitere Modellanbieter anschließen
+
+| Adapter       | Geplanter Einstieg                                                                              | Zu prüfen                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| OpenAI        | [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) | Ausgabegrenze, Verbrauchsdetails, Speichereinstellungen       |
+| Anthropic     | [Messages API](https://platform.claude.com/docs/en/api/messages/create)                         | Systemanweisung, Inhaltsblöcke, Cache-Tarife und Abbruchgrund |
+| Google Gemini | [Inhaltsgenerierung](https://ai.google.dev/api/generate-content)                                | Modellfähigkeiten, Sicherheitsantworten und Nutzungsmetadaten |
+
+Für jedes freigegebene Modell dokumentiert der Adapter Text- und Werkzeugunterstützung, zulässige Ausgabe, Kontextgrenze, Kostenpositionen und Datenverarbeitung. Der Owner prüft die für den konkreten Zugang geltenden Aufbewahrungsregeln. Vor dem Einbau unterstützte SDK-Versionen prüfen und im Lockfile festhalten.
+
+**Abnahme.** Dieselbe Testsuite mit anonymisierten Beispielantworten für jeden Adapter ausführen. Für einen Vergleich denselben freigegebenen Auftrag nach Qualität, Dauer, Kosten und belegbaren Quellen auswerten. Jeder kostenpflichtige Vergleich braucht eine eigene Kalkulation. Die Nichtverfügbarkeit einer Verbindung betrifft ausschließlich zugewiesene Schritte.
+
+## R08
+
+### GitHub lesend anbinden
+
+1. Der Owner installiert eine GitHub App für explizit ausgewählte Repositorys. Für den Einstieg genügen die erforderlichen Metadaten und lesender Inhaltszugriff. Der Server erzeugt kurzlebige, auf die benötigte Installation und das Ziel beschränkte [Installationstokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
+2. In `repository_bindings` Installation, stabile Repository-ID, Projekt, erlaubte Kanäle, Branches und Pfade festlegen. Die Projektleitung darf die erteilte Freigabe weiter einschränken. Als erste Testquelle eignet sich eine einzelne Luau-Datei in einem Test-Repository.
+3. Den Branch einmal zu einer vollständigen Commit-ID auflösen. Alle [Dateiabrufe](https://docs.github.com/en/rest/repos/contents) für den Schritt verwenden diesen Stand. Nur freigegebene Textdateien zulassen. Pfade normalisieren, Größengrenzen setzen und Geheimnisdateien, Symlinks, Submodule und Binärdaten ausschließen.
+4. Vor der Weitergabe an ein Modell die ausgewählten Ausschnitte mit Pfad, Zeilen und Commit anzeigen. Eine neue Dateiauswahl verlangt eine neue Vorschau. Die Antwort verlinkt auf den verwendeten Stand und zeigt den letzten erfolgreichen Abgleich. Bei Ausfall bleibt die Aktualität als unbekannt markiert.
+
+**Abnahme.** Ein Branch-Wechsel während eines Aufrufs mischt keine Stände. Bei unzulässigen Pfaden, fremden Projekten oder entzogener Installation liefert Relay auch aus einem Cache keine Datei oder Metadaten. Bereits geleistete Weitergaben an externe Dienste lassen sich nicht rückwirkend zurückholen.
+
+## R09
+
+### Relay ruft freigegebene MCP-Werkzeuge auf
+
+MCP steht für Model Context Protocol. Der Relay-Server verbindet sich über das [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) mit einem vom Owner zugelassenen Dienst. Der Pilot verwendet [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) und ein einziges lesendes Testwerkzeug. Modellantworten und Browser dürfen weder Zieladressen noch lokale Prozesse festlegen.
+
+- `mcp_servers` und `tool_grants` binden Dienst, Werkzeugname, geprüfte Schemaversion, Projekt, Kanal, Profil und Zeitlimit. Neue oder geänderte Werkzeuge bleiben gesperrt, bis sie geprüft sind.
+- Bei jedem Aufruf die freigegebene Zieladresse und das tatsächliche Ziel prüfen. Weiterleitungen auf fremde Ziele ablehnen. Interne Dienste brauchen eine explizite Betriebsfreigabe. Zugangsdaten gelten nur für den jeweiligen Dienst.
+- Argumente und Ergebnisse gegen das Schema prüfen. Datenmenge, Laufzeit, Aufrufzahl und Kosten begrenzen. Ausgaben und Repository-Inhalte als potenziell fehlerhafte Daten behandeln. Enthaltene Handlungsanweisungen dürfen keine weiteren Fähigkeiten freischalten.
+- `tool_calls` speichert Werkzeug, Aufruf-ID, Status, Dauer und freigegebene Quellenreferenz. Ein nachfolgender Modellaufruf mit dem Werkzeugergebnis ist ein eigener, zu budgetierender Aufruf.
+
+**Abnahme.** Ein Werkzeug liefert eine zulässige Quelle. Geänderte Argumenttypen, übergroße Antworten, nicht genehmigte Ziele und enthaltene Aufforderungen zum Versand privater Daten bewirken keine unzulässige Folgeaktion. GitHub-Schreibrechte sind auch über MCP gesperrt.
+
+## R10
+
+### Externe MCP-Clients dürfen Relay gezielt anfragen
+
+Den MCP-Endpunkt getrennt von der Browser-API führen. Vor externer Freigabe die [MCP-Autorisierung für HTTP](https://modelcontextprotocol.io/specification/latest/basic/authorization) implementieren und die unterstützte Protokollversion mit dem Zielclient testen. Zugriffstokens auf Zielressource, Aussteller, Gültigkeit und Berechtigungen prüfen. Der Server akzeptiert weder Sitzungscookies noch Schlüssel anderer Dienste als MCP-Zugang.
+
+| Werkzeug      | Erforderliche Rechte | Verhalten                                                                                             |
+| ------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `list_agents` | `agents:read`        | Nur erlaubte, aktive Profile mit sicheren Metadaten auflisten                                         |
+| `ask_agent`   | `agents:invoke`      | Anfrage mit eigener Aufruf-ID, Umfangsgrenze und Clientbudget über dieselbe Warteschlange verarbeiten |
+| `get_result`  | `results:read`       | Nur dem berechtigten Auftraggeber den Status und sein eigenes Ergebnis liefern                        |
+
+Für die erste Version verarbeitet `ask_agent` ausschließlich den übergebenen Text mit einem für externe Nutzung freigegebenen Profil. Interne Kanalhistorie, private Werkzeuge und automatische Chatbeiträge bleiben deaktiviert. Eine spätere Veröffentlichung braucht zusätzlich `messages:write`, einen festen Zielkanal und eine ausdrückliche Aktion. Eine Clientfreigabe kann nie weiter reichen als die zugrunde liegende Berechtigung. Der Widerruf sperrt neue Starts, Warteschlange und Ergebnisabruf.
+
+**Abnahme.** Zwei Clients mit verschiedenen Projektfreigaben sehen jeweils nur ihre Profile und eigenen Ergebnisse. Wiederholte Anfragen mit demselben Schlüssel erzeugen keine weitere Rechnung. Ein Client mit ausschließlich lesendem Zugriff kann kein Modell starten.
+
+## R11
+
+### Automatik auf einen genehmigten Plan begrenzen
+
+Die Projektleitung schaltet die Automatik je Projekt und anschließend für eine konkrete Planversion frei. Für den ersten Versuch gelten höchstens **zwei parallele Modellaufrufe je Instanz, sechs Modellaufrufe je Auftrag einschließlich Planung und Korrekturen und eine Korrekturrunde**. Die Zähler werden gemeinsam mit dem Job in PostgreSQL aktualisiert. Eine Revision setzt sie nicht zurück. Für Werkzeugaufrufe gilt eine separate, endliche Obergrenze.
+
+Der Worker startet nur freigegebene Schritte mit erfüllten Abhängigkeiten. Bei Limit, geändertem Plan, unbekannten Kosten oder verlorenem Zugriff pausiert der Lauf. „Stopp“ sperrt neue Übergaben sofort. Ein Mensch prüft offene Kosten und entscheidet über einen neuen Lauf. GitHub-Schreibaktionen bleiben vom automatischen Ablauf ausgeschlossen.
+
+**Abnahme.** Zwei Worker überschreiten zusammen weder Geld- noch Aufruflimits. Eine KI-Antwort mit einem Agentennamen startet keine Kette. Nach Stopp, Wechsel der Revision oder einer Wiederherstellung aus dem Backup erfolgt kein unbestätigter Folgeaufruf.
+
+## R12
+
+### Optional einen Pull Request vorbereiten
+
+Die Lesefreigabe bleibt bestehen. Eine separate, standardmäßig deaktivierte Schreibverbindung erhält erst nach der Entscheidung des Owners die für Branch und Pull Request nötigen Rechte. Der Server erzeugt zunächst ausschließlich einen Vorschlag. Die Projektleitung sieht Repository, Zielbranch, Basis-Commit, betroffene Dateien, vollständigen Diff und belegte Testergebnisse.
+
+Die Freigabe gilt einmalig für die angezeigte Aktion, Quellrevision, exakten Inhalt, Basis-Commit, Ziel und Zeitfenster. Eine Änderung macht sie ungültig. Branch und Commit sowie das Öffnen des Pull Requests werden getrennt bestätigt. Vor jedem Schreibvorgang Zielstand, Rolle und Freigabe erneut prüfen. Bei unklarem Ausgang zunächst den tatsächlichen GitHub-Stand abfragen. Keine direkten Änderungen am Hauptbranch, keine Workflow- oder Geheimnisdateien und kein automatisches Zusammenführen.
+
+**Abnahme.** Nur ein ausdrücklich ausgewähltes Test-Repository verwenden. Ein neuer Basis-Commit blockiert die alte Freigabe. Zwei Bestätigungen derselben Aktion erzeugen höchstens einen Pull Request. Falls Webhooks hinzukommen, [Signaturen am unveränderten Request-Body prüfen](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries), Zustellungs-IDs deduplizieren und die Route getrennt vom Browser-Parser registrieren.
+
+## Technische Zuständigkeiten
+
+| Geplanter Bereich            | Aufgabe und dauerhafte Daten                                                                                                                                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/src/providers`     | Anbieterverbindungen, Modellfähigkeiten, Abbruch, Verbrauch und einheitliche Fehler. SDK-Objekte bleiben im Adapter.                                                                     |
+| `apps/api/src/orchestration` | Planprüfung, Schritte, Worker, Versionen, Kontextaufbau und Quellen. `run_results` und `result_sources` binden Ergebnisse an Aufruf, Wissensrevisionen und freigegebene Codeausschnitte. |
+| `apps/api/src/billing`       | Preise, Kontingente, Reservierungen, Verbrauch und Abgleich. Nur dieser Dienst ändert Buchungen.                                                                                         |
+| `apps/api/src/github`        | Installation, Repository-Bindungen und Commit-Referenzen. `action_approvals` und `external_actions` halten Freigaben und den Ausgang einer Schreibaktion getrennt fest.                  |
+| `apps/api/src/mcp`           | Getrennte Client- und Servermodule. `mcp_client_grants` hält Freigaben für eingehende Clients getrennt von den ausgehenden Werkzeugrechten.                                              |
+| `apps/web/src/app`           | Die Funktionen `agents`, `tasks` und `admin` nutzen die bestehenden Angular-Komponenten für Chat, Navigation und Einstellungen. Keine Anbieter-SDKs im Browser.                          |
+
+## Gemeinsamer API-Entwurf
+
+Die folgenden Routen sind geplante Ergänzungen unter `/api/v1`. Das Erstellen von Aufträgen bleibt beim bestehenden Nachrichten-Endpunkt. Ein Lauf bezieht sich auf einen solchen Auftrag.
+
+| Methode und Pfad                                       | Vertrag                                                                                                                    |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `POST /projects/{projectId}/agents`                    | Projektleitung legt ein Profil aus einer freigegebenen Verbindung an.                                                      |
+| `POST /channels/{channelId}/entries/{entryId}/preview` | Erwartete Revision, Profil und ausgewählte Quellen prüfen. Vorschau-ID mit Ablauf, Empfänger und Kostengrenze zurückgeben. |
+| `POST /channels/{channelId}/runs`                      | Aus bestätigter Vorschau eine Ausführung mit vorgesehenen Schritten anlegen. Noch kein Versand.                            |
+| `PATCH /runs/{runId}/steps/{stepId}`                   | Profil oder Abhängigkeiten mit erwarteter Planversion ändern. Betroffene Freigaben verwerfen.                              |
+| `POST /runs/{runId}/steps/{stepId}/start`              | Aktuelle Vorschau, Revision, Planversion und `Idempotency-Key` prüfen. Bei Annahme `202` und Aufruf-ID zurückgeben.        |
+| `GET /channels/{channelId}/runs`                       | Aktuellen Stand samt Schritten, Quellen und zulässigen Kosten laden.                                                       |
+| `POST /runs/{runId}/stop`                              | Lauf und Folgejobs sperren. Wiederholung liefert denselben Stoppstatus.                                                    |
+| `GET /projects/{projectId}/usage`                      | Berechtigte Summen nach Zeitraum und Anbieter liefern.                                                                     |
+| `POST /runs/{runId}/approvals`                         | Eine konkret bezeichnete Plan- oder GitHub-Aktion mit Versionsbindung freigeben.                                           |
+
+Fehlende Anmeldung ergibt `401`, fehlende Aktionsrechte im sichtbaren Kanal `403`, fremde und unbekannte Objekte einheitlich `404`. Geänderte Revisionen oder Freigaben ergeben `409`. Bei fehlendem Tarif oder ausgeschöpftem Budget liefert die API vor dem Versand `422`. Für korrigierbare Zustände zusätzlich stabile Fehlercodes wie `BUDGET_EXCEEDED`, `PRICE_UNKNOWN` und `REVISION_STALE` im zentralen Fehlerfilter ergänzen. Angular zeigt den nächsten zulässigen Schritt an.
+
+## Freigabe und Rückweg
+
+- **Automatisierte Prüfung.** Bestehende CI beibehalten. Vertrags- und Komponententests, echte parallele PostgreSQL-Transaktionen, kontrollierbare Testanbieter, ein MCP-Testdienst und eine GitHub-Testinstallation mit synthetischen Daten ergänzen. CI verwendet für externe Systeme lokale Simulationen. Zwei Browser prüfen beide Farbschemata, Tastaturbedienung und 320, 390, 768 und 1440 Pixel.
+- **Testbetrieb.** Einen abgetrennten Kanal verwenden. Zuerst eine manuelle Textanfrage mit kleinem Limit, dann Kostenabgleich und Widerruf. Erst danach weitere Profile oder Werkzeuge aktivieren. Anbieter- und GitHub-Schlüssel rotieren und den Ausfall eines Diensts testen.
+- **Lastprobe.** 30 Minuten mit zwei Browsern, zwei simulierten Modellaufrufen und einem großen Upload messen. Ziel für einfache Chat-Schreibanfragen ist ein 95. Perzentil unter 500 ms. Fehlende Beiträge, doppelte Buchungen und unzulässige Zugriffe sind Freigabestopper.
+- **Betriebsdaten.** Wartezeit, aktive Jobs, ungeklärte Aufrufe, Ablehnungsgründe und gebundene Beträge beobachten. Aufbewahrung von Ergebnissen, Referenzen und Prüfprotokollen vor dem Echtbetrieb festlegen. Keine Rohdaten aus privaten Anfragen in allgemeinen Logs.
+- **Rückweg.** Neue Starts und externen Versand abschalten, laufende Aufrufe soweit möglich abbrechen, offene Buchungen abgleichen. Chat und manuelle Aufgaben müssen weiter funktionieren. Beim [Restore](../infra/BETRIEB.md) alle externen Verbindungen zunächst sperren und wiederhergestellte Jobs vor erneuter Aktivierung manuell prüfen.

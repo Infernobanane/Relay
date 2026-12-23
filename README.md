@@ -36,6 +36,8 @@ docker compose -f compose.yaml -f infra/local.yaml up -d --wait
 - Die aktuelle Suche filtert den geladenen Kanal im Browser. Der Verlauf wird seitenweise vollständig geladen. Eine einzelne App-Instanz verteilt Live-Hinweise. Bei vielen Nachrichten sind serverseitige Suche und ein begrenzter sichtbarer Verlauf der nächste Schritt.
 - Noch offen sind eine separate Instanz-Adminrolle, Rücksetzlinks für Mitglieder, das nachträgliche Ändern privater Kanalgruppen, Agentenprofile und Modellaufrufe, Jobsteuerung und Budgets, GitHub und MCP, Pilotimport und Lasttests. Die Oberfläche zeigt ausschließlich verfügbare Funktionen.
 
+Der [Ausbauplan für KI-Agenten, Modellanbindungen, Kosten, MCP und GitHub](docs/KI-AUSBAU.md) beschreibt die nächste Version. Die [technischen Arbeitspakete](docs/KI-ARBEITSPAKETE.md) enthalten die Abhängigkeiten und Abnahmetests.
+
 ## Entwicklung
 
 Nx steuert die Builds für Angular 22 und NestJS 12. Beide verwenden TypeScript 6.0 und gemeinsame Zod-Verträge. NestJS liefert das Browserpaket, die API und WebSockets über dieselbe Adresse aus. PostgreSQL 17 speichert Konten, Sitzungen und Projektdaten. Drizzle führt versionierte Migrationen beim Start unter einer Datenbanksperre aus.
