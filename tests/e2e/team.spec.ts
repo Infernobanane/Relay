@@ -185,11 +185,16 @@ test('Privates Team, Chat, Medien, Revisionen und Rechte nach einem Neustart', a
       })
     ).status(),
   ).toBe(409);
+  const updatedTask = page.getByRole('article').filter({ hasText: '40 Plätze' });
+  await expect(updatedTask.getByText('Auftrag · Revision 2')).toBeVisible();
+  await expect(
+    page.getByRole('article').filter({ hasText: '30 Plätze' }).getByText('Veraltet'),
+  ).toBeVisible();
   const assigned = page.waitForResponse(
     (response) =>
       response.url().endsWith('/entries/' + entry.id) && response.request().method() === 'PATCH',
   );
-  await page.getByLabel('Aufgabe zuweisen').selectOption({ label: invitee.name });
+  await updatedTask.getByLabel('Aufgabe zuweisen').selectOption({ label: invitee.name });
   expect((await assigned).status()).toBe(200);
   await page.reload();
   await expect(page.getByLabel('Aufgabe zuweisen')).toHaveValue(accepted.user?.id ?? 'missing');
