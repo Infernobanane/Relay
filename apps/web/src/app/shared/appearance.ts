@@ -35,11 +35,17 @@ class Theme {
         {{ theme.label() }}
       </button>
       <label class="row"
-        ><svg lucideContrast />Transparenz reduzieren<input
+        ><svg lucideContrast /><span class="flex-1">Transparenz reduzieren</span
+        ><input
           type="checkbox"
+          aria-describedby="glass-hint"
           [checked]="theme.solid()"
           (change)="theme.solid.set(!theme.solid())"
       /></label>
+      <p class="small px-3" id="glass-hint">
+        Deaktiviert den Glaseffekt in den Seitenleisten. Relay berücksichtigt auch die
+        Transparenzeinstellung deines Geräts.
+      </p>
     } @else if (!workspace.person() || invite) {
       <button
         class="icon appearance"

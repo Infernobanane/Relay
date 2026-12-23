@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit -p apps/api && ngc --noEmit -p apps/web && tsc -p tests",
     "lint": "eslint apps libs tests",
     "format": "prettier --write .",
-    "test": "node --test libs/contracts/*.spec.ts",
+    "test": "node --test libs/contracts/*.spec.ts tests/unit/*.spec.ts",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "manage": "node --env-file-if-exists=.env dist/server/apps/api/src/manage.js"

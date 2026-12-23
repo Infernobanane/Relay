@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -34,12 +34,23 @@ docker compose -f compose.yaml -f infra/local.yaml up -d --wait
 - Der Owner erstellt private Projekte und kann Konten im Team sperren. Die Projektleitung verwaltet Rollen, Einladungen und Kanäle. Private Kanäle sind nur für die bei der Erstellung ausgewählten Personen sichtbar. Gäste haben Lesezugriff.
 - Der Chat unterstützt Live-Aktualisierung, Nachladen über die letzte Kanalposition, kanalbezogene Suche sowie Bilder und Videos. Je Nachricht sind sechs Dateien mit je 64 MiB in JPEG, PNG, WebP, MP4 oder WebM möglich. Videos erfordern einen vom Browser unterstützten Codec.
 - Über **Auftrag** oder `/auftrag` lassen sich Aufgaben für Teammitglieder erstellen, zuweisen und abschließen. Änderungen erzeugen neue Revisionen. Im Bereich **Wissen** bestätigt die Projektleitung eine konkrete Fassung. Frühere Fassungen bleiben im Chat sichtbar.
-- Die Oberfläche bietet Graphit und Frost sowie eine getrennte Einstellung für reduzierte Transparenz. Unter **Sitzungen & Ansicht** lassen sich eigene Sitzungen beenden.
+- Der [Glasmodus](docs/GLASMODUS.md) lässt in Graphit und Frost den Hintergrund durch die Seitenleisten schimmern. Chat und Eingabe bleiben deckend. Unter **Sitzungen & Ansicht** kannst du die Transparenz reduzieren und eigene Sitzungen beenden.
 - Die aktuelle Suche filtert den geladenen Kanal im Browser. Der Verlauf wird seitenweise vollständig geladen. Eine einzelne App-Instanz verteilt Live-Hinweise. Bei vielen Nachrichten sind serverseitige Suche und ein begrenzter sichtbarer Verlauf der nächste Schritt.
+
+## Atlas lokal testen
+
+Das erste Agentenprofil ist optional. Bestehende Projekte starten ohne Agenten. Die lokale Simulation braucht keinen API-Schlüssel, sendet keine Daten an Modellanbieter und kostet nichts.
+
+1. Wähle als Projektleitung das **+** neben **Agenten**. Übernimm den Vorschlag **Atlas** oder passe Name und Anweisungen an. Das erste aktive Profil übernimmt die Koordination. Die Krone zeigt an, wer diese Rolle hat.
+2. Erstelle einen **Auftrag** oder öffne einen vorhandenen. Wähle als Projektleitung oder Entwickler **Atlas fragen**. Bei mehreren aktiven Profilen kannst du in der Vorschau wechseln.
+3. Prüfe Modell, Profilanweisungen, aktuelle Auftragsrevision und Kosten. Unter **Quellen auswählen** kannst du bis zu fünf Textbeiträge oder bestätigte Wissenseinträge aus demselben Kanal ergänzen. Dateien bleiben außen vor.
+4. **Simulation testen** zeigt eine feste Testantwort mit der Eingabelänge. **Abbrechen** schließt die Vorschau. Beide Aktionen lassen den Chat unverändert und legen keinen Hintergrundauftrag an.
+
+Eine Vorschau gilt fünf Minuten und nur in deiner Sitzung. Nach Änderungen an Auftrag, Profil oder ausgewähltem Wissen öffnest du sie erneut. Gäste haben keinen Zugriff auf die Agenten. Profilanweisungen sind für die berechtigten Teammitglieder sichtbar. Halte sie frei von Zugangsdaten.
 
 ## Geplanter KI-Ausbau
 
-Alle fünf Stufen sind offen. Das erste Ziel ist eine einzelne, manuell bestätigte Modellanfrage aus einem bestehenden Auftrag. Die Antwort soll im selben Kanal erscheinen und zeigen, auf welche Auftragsrevision und Quellen sie sich bezieht.
+**Stufe 1 ist in Arbeit.** [R01](docs/KI-ARBEITSPAKETE.md#r01) mit Profilen und lokaler Vorschau ist umgesetzt. Als Nächstes folgen die Warteschlange mit Start und Stopp (R02) und Antworten im Chat (R03). Der erste echte Modellaufruf ist für Stufe 2 vorgesehen.
 
 | Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |
@@ -49,7 +60,7 @@ Alle fünf Stufen sind offen. Das erste Ziel ist eine einzelne, manuell bestäti
 | 4 · Externe Quellen         | GitHub-Dateien zu einem bestimmten Commit lesen und freigegebene Werkzeuge über das Model Context Protocol (MCP) nutzen. | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
 | 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen.  | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
-Für die ersten beiden Stufen bis zum ersten echten Modellaufruf rechnen wir mit **13–22 Personentagen**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
+Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich R01 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
 
 **Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Rollen und Anbieter sind frei konfigurierbar. Für den Einstieg können alle Profile denselben API-Zugang nutzen.
 
@@ -59,7 +70,7 @@ Der [Ausbauplan](docs/KI-AUSBAU.md) führt einen Beispielauftrag vom ersten Entw
 
 ## Weitere Aufgaben
 
-- [ ] **[Glasmodus für Graphit und Frost](docs/GLASMODUS.md)** nach der Vorlage `Relay-Graphit.html` umsetzen. Navigation und Projektdetails erhalten einen Milchglaseffekt. Chat und Eingabefeld bleiben deckend. Die vorhandene Einstellung **Transparenz reduzieren** schaltet den Effekt aus.
+- [x] [Glasmodus für Graphit und Frost](docs/GLASMODUS.md) mit abschaltbarer Transparenz umsetzen.
 - [ ] Eine eigene Rolle für die Administration der Instanz einführen.
 - [ ] Mitgliedern das Zurücksetzen ihres Passworts per Link ermöglichen.
 - [ ] Der Projektleitung ermöglichen, Mitglieder privater Kanäle nachträglich hinzuzufügen und zu entfernen.

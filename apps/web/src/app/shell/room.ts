@@ -14,11 +14,14 @@ import {
   LucideFolderClosed,
   LucideArrowLeft,
   LucideSettings,
+  LucideCrown,
+  LucideBot,
 } from '@lucide/angular';
 import { channel, type Channel } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
 import { Chat } from '../chat/chat';
 import { Settings } from '../admin/settings';
+import { AgentEditor } from '../agents/agent-editor';
 import { failure } from '../shared/api';
 
 @Component({
@@ -28,6 +31,9 @@ import { failure } from '../shared/api';
     RouterLink,
     FormsModule,
     Settings,
+    AgentEditor,
+    LucideCrown,
+    LucideBot,
     Chat,
     LucidePlus,
     LucideMenu,

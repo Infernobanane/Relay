@@ -26,11 +26,13 @@ import {
   LucideX,
   LucideUserPlus,
   LucidePencil,
+  LucideBot,
 } from '@lucide/angular';
 import type { Channel, Entry, Message } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
 import { Composer } from './composer';
 import { ChannelFeed } from './channel-feed';
+import { AgentPreviewDialog } from '../agents/preview';
 
 @Component({
   selector: 'relay-chat',
@@ -39,6 +41,8 @@ import { ChannelFeed } from './channel-feed';
   providers: [ChannelFeed],
   imports: [
     Composer,
+    AgentPreviewDialog,
+    LucideBot,
     DatePipe,
     FormsModule,
     RouterLink,

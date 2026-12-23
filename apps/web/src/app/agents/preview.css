@@ -1,0 +1,58 @@
+dialog {
+  width: min(94vw, 35rem);
+  max-height: 92dvh;
+  overflow-y: auto;
+  padding: clamp(1rem, 4vw, 1.6rem);
+}
+.summary {
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 0.88rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stack .between {
+  margin: 0;
+}
+details {
+  border-block: 1px solid var(--line);
+  padding-block: 0.8rem;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.choices {
+  max-height: 12rem;
+  overflow: auto;
+}
+.choices label {
+  cursor: pointer;
+  padding: 0.5rem;
+}
+.choices input {
+  flex-shrink: 0;
+}
+.choices label:hover {
+  background: var(--hover);
+}
+section h3 {
+  font-size: 0.9rem;
+  margin-bottom: 0.35rem;
+}
+section p {
+  white-space: pre-wrap;
+}
+.actions {
+  justify-content: flex-end;
+}
+@media (max-width: 425px) {
+  .actions button {
+    width: 100%;
+  }
+}

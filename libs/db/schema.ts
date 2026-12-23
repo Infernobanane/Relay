@@ -204,3 +204,106 @@ export const revisions = pgTable(
     }),
   ],
 );
+
+export const providerConnections = pgTable('provider_connections', {
+  key: text().primaryKey(),
+  enabled: boolean().notNull().default(true),
+});
+export const projectConnections = pgTable(
+  'project_connections',
+  {
+    projectId: projectRef(),
+    connection: text()
+      .notNull()
+      .references(() => providerConnections.key),
+    enabled: boolean().notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.connection] })],
+);
+
+export const agentProfiles = pgTable(
+  'agent_profiles',
+  {
+    id: id(),
+    projectId: projectRef(),
+    name: text().notNull(),
+    version: integer().notNull().default(1),
+    createdAt: created(),
+  },
+  (t) => [unique().on(t.projectId, t.id), unique().on(t.projectId, t.name)],
+);
+
+export const agentVersions = pgTable(
+  'agent_profile_versions',
+  {
+    projectId: projectRef(),
+    profileId: uuid().notNull(),
+    version: integer().notNull(),
+    connection: text().notNull(),
+    model: text().notNull(),
+    name: text().notNull(),
+    instructions: text().notNull(),
+    active: boolean().notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.profileId, t.version] }),
+    foreignKey({
+      columns: [t.projectId, t.profileId],
+      foreignColumns: [agentProfiles.projectId, agentProfiles.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.projectId, t.connection],
+      foreignColumns: [projectConnections.projectId, projectConnections.connection],
+    }),
+  ],
+);
+
+export const agentLeads = pgTable(
+  'agent_leads',
+  {
+    projectId: projectRef().primaryKey(),
+    profileId: uuid().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.projectId, t.profileId],
+      foreignColumns: [agentProfiles.projectId, agentProfiles.id],
+    }).onDelete('cascade'),
+  ],
+);
+
+// Only references are retained for revalidation, never a copy of the channel text.
+export const agentPreviews = pgTable(
+  'agent_previews',
+  {
+    id: id(),
+    ...location(),
+    userId: userRef(),
+    sessionId: text()
+      .notNull()
+      .references(() => session.id, { onDelete: 'cascade' }),
+    entryId: uuid().notNull(),
+    revision: integer().notNull(),
+    profileId: uuid().notNull(),
+    version: integer().notNull(),
+    sourceIds: uuid().array().notNull(),
+    expiresAt: instant().notNull(),
+  },
+  (t) => [
+    index().on(t.expiresAt),
+    foreignKey({
+      columns: [t.projectId, t.channelId],
+      foreignColumns: [channels.projectId, channels.id],
+    }),
+    foreignKey({ columns: [t.channelId, t.entryId], foreignColumns: [entries.channelId, entries.id] }),
+    foreignKey({
+      columns: [t.entryId, t.revision],
+      foreignColumns: [revisions.entryId, revisions.revision],
+    }),
+    foreignKey({
+      columns: [t.projectId, t.profileId, t.version],
+      foreignColumns: [agentVersions.projectId, agentVersions.profileId, agentVersions.version],
+    }),
+  ],
+);

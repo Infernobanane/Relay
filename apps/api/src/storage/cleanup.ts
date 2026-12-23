@@ -1,7 +1,7 @@
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, isNull, lt } from 'drizzle-orm';
-import { attachments } from '../../../../libs/db/schema.ts';
+import { agentPreviews, attachments } from '../../../../libs/db/schema.ts';
 import { db } from '../database.ts';
 import { mediaRoot } from '../config.ts';
 
@@ -19,7 +19,13 @@ async function discardDrafts() {
   }
 }
 export function scheduleCleanup() {
-  const run = () => void discardDrafts().catch(() => console.warn('Medienbereinigung fehlgeschlagen.'));
+  const run = () => {
+    void discardDrafts().catch(() => console.warn('Medienbereinigung fehlgeschlagen.'));
+    void db
+      .delete(agentPreviews)
+      .where(lt(agentPreviews.expiresAt, new Date()))
+      .catch(() => console.warn('Bereinigung der Vorschauen fehlgeschlagen.'));
+  };
   run();
   setInterval(run, 3600000).unref();
 }

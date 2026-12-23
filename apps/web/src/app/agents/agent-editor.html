@@ -1,0 +1,64 @@
+<dialog #dialog aria-labelledby="agent-title">
+  <div class="between">
+    <h2 id="agent-title">{{ original() ? 'Agent bearbeiten' : 'Agent anlegen' }}</h2>
+    <button class="icon" aria-label="Schließen" (click)="dialog.close()"><svg lucideX /></button>
+  </div>
+  <form class="stack" (ngSubmit)="save()" ngNativeValidate>
+    <p class="small">
+      Lokale Simulation · {{ model }} · Nur Text<br />Keine externen Anfragen oder Kosten.
+    </p>
+    <label
+      >Name<input
+        name="name"
+        maxlength="32"
+        required
+        autofocus
+        [(ngModel)]="name"
+        placeholder="z. B. Nova"
+    /></label>
+    <label
+      >Anweisungen<textarea
+        class="mt-2"
+        name="instructions"
+        rows="4"
+        maxlength="2000"
+        required
+        [(ngModel)]="instructions"
+        placeholder="Welche Aufgabe übernimmt der Agent?"
+      ></textarea>
+    </label>
+    <p class="small">
+      Das Team sieht die Anweisungen in der Vorschau. Bitte keine Zugangsdaten eintragen.
+    </p>
+    @if (original(); as agent) {
+      <label class="inline-row">
+        <input
+          type="checkbox"
+          name="active"
+          [(ngModel)]="active"
+          [disabled]="agent.lead && ws.activeAgents().length > 1"
+        />
+        Profil aktiv
+      </label>
+    }
+    @if (active()) {
+      @if (ws.coordinator() && !original()?.lead) {
+        <label class="inline-row">
+          <input type="checkbox" name="lead" [(ngModel)]="lead" />
+          Koordination von {{ ws.coordinator()?.name }} übernehmen
+        </label>
+      } @else {
+        <div class="inline-row"><svg lucideCrown />Dieses Profil übernimmt die Koordination.</div>
+        @if (original()?.lead && ws.activeAgents().length > 1) {
+          <p class="small">Weise die Koordination vor dem Deaktivieren einem anderen Profil zu.</p>
+        }
+      }
+    }
+    @if (error()) {
+      <p class="danger" role="alert">{{ error() }}</p>
+    }
+    <button class="primary" [disabled]="busy() || !name().trim() || !instructions().trim()">
+      {{ original() ? 'Änderungen speichern' : 'Agent anlegen' }}
+    </button>
+  </form>
+</dialog>

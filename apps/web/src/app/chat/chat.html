@@ -1,33 +1,33 @@
-<header class="between">
-  <h1 class="inline-row truncate">
-    @if (channel().private) {
-      <svg lucideLock />
-    } @else {
-      <svg lucideHash />
-    }
-    <span class="truncate">{{ channel().name }}</span>
-  </h1>
-  <div class="inline-row">
-    <button
-      class="icon"
-      aria-label="Kanal durchsuchen"
-      [attr.aria-pressed]="searching()"
-      (click)="toggleSearch()"
-    >
-      <svg lucideSearch />
-    </button>
-    <button
-      class="icon"
-      aria-label="Projektdetails"
-      [attr.aria-expanded]="details()"
-      (click)="details.set(!details())"
-    >
-      <svg lucidePanelRight />
-    </button>
-  </div>
-</header>
 <div class="content" (keydown.escape)="details.set(false)">
   <div class="column">
+    <header class="between">
+      <h1 class="inline-row truncate">
+        @if (channel().private) {
+          <svg lucideLock />
+        } @else {
+          <svg lucideHash />
+        }
+        <span class="truncate">{{ channel().name }}</span>
+      </h1>
+      <div class="inline-row">
+        <button
+          class="icon"
+          aria-label="Kanal durchsuchen"
+          [attr.aria-pressed]="searching()"
+          (click)="toggleSearch()"
+        >
+          <svg lucideSearch />
+        </button>
+        <button
+          class="icon"
+          aria-label="Projektdetails"
+          [attr.aria-expanded]="details()"
+          (click)="details.set(!details())"
+        >
+          <svg lucidePanelRight />
+        </button>
+      </div>
+    </header>
     <nav aria-label="Kanalansicht">
       <button [class.current]="tab() === 'chat'" (click)="changeTab('chat')">
         <svg lucideMessageSquare />Chat
@@ -112,6 +112,11 @@
                       <button class="secondary" (click)="change(entry, { done: !entry.done })">
                         {{ entry.done ? 'Wieder öffnen' : 'Erledigen' }}
                       </button>
+                      @if (ws.coordinator(); as agent) {
+                        <button class="source" (click)="preview.open(entry, channel().id)">
+                          <svg lucideBot />{{ agent.name }} fragen
+                        </button>
+                      }
                     } @else if (!entry.done && ws.lead()) {
                       <button class="secondary" (click)="change(entry, { confirm: true })">
                         Bestätigen
@@ -214,7 +219,7 @@
     }
   </div>
   @if (details()) {
-    <aside>
+    <aside class="glass-panel">
       <div class="between">
         <h2>Projektdetails</h2>
         <button class="icon" aria-label="Details schließen" (click)="details.set(false)">
@@ -257,3 +262,4 @@
     </aside>
   }
 </div>
+<relay-agent-preview #preview />

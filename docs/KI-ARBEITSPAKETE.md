@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). Alle Pakete sind offen. Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 ist umgesetzt. R02 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -21,13 +21,13 @@ R06 kann mit simulierten Profilen parallel zur Anbindung des ersten Anbieters en
 
 ## Anschlüsse im aktuellen Code
 
-| Vorhandene Stelle                                                                                            | Geplante Änderung                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Drizzle-Schema](../libs/db/schema.ts)                                                                       | Ein bestehender Eintrag vom Typ `task` bleibt der Auftrag. Ein Lauf referenziert dessen konkrete Zeile in `entry_revisions`. `entries.assigneeId` bleibt für Menschen reserviert.  |
-| [Chat](../apps/api/src/chat/chat-controller.ts) und [Aufgaben](../apps/api/src/tasks/entries-controller.ts)  | Das Schreiben einer Nachricht samt Vergabe der Kanalposition in einen gemeinsamen Dienst auslagern. Beim Revisionswechsel im selben Datenbankvorgang alte Freigaben sperren.       |
-| [Kanalrechte](../apps/api/src/access/permissions.ts)                                                         | Die Prüfung um die aktive Identität, Profil- und Werkzeugfreigaben, Empfängerkreis und erlaubte Datenweitergabe ergänzen. Dieselbe Prüfung gilt für Warteschlange und direkte API. |
-| [Live-Verbindung](../apps/api/src/chat/live.ts) und [Angular-Feed](../apps/web/src/app/chat/channel-feed.ts) | Nach dem Commit weiter nur `refresh` schicken. Laufstatus und geänderte Markierungen zusätzlich zu neuen Nachrichten nachladen, auch wenn die Kanalposition gleich geblieben ist.  |
-| [Verträge](../libs/contracts/relay.ts) und [App-Start](../apps/api/src/main.ts)                              | Zod-Verträge für Eingaben, Ergebnisse und Fehler ergänzen. Neue Module registrieren. Die bestehende Origin-Prüfung für Browseranfragen beibehalten.                                |
+| Vorhandene Stelle                                                                                            | Geplante Änderung                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Drizzle-Schema](../libs/db/schema.ts)                                                                       | Ein bestehender Eintrag vom Typ `task` bleibt der Auftrag. Ein Lauf referenziert dessen konkrete Zeile in `entry_revisions`. `entries.assigneeId` bleibt für Menschen reserviert.                                                                  |
+| [Chat](../apps/api/src/chat/chat-controller.ts) und [Aufgaben](../apps/api/src/tasks/entries-controller.ts)  | Das Schreiben einer Nachricht samt Vergabe der Kanalposition in einen gemeinsamen Dienst auslagern. Beim Revisionswechsel im selben Datenbankvorgang alte Freigaben sperren.                                                                       |
+| [Kanalrechte](../apps/api/src/access/permissions.ts)                                                         | Die Prüfung um die aktive Identität, Profil- und Werkzeugfreigaben, Empfängerkreis und erlaubte Datenweitergabe ergänzen. Dieselbe Prüfung gilt für Warteschlange und direkte API.                                                                 |
+| [Live-Verbindung](../apps/api/src/chat/live.ts) und [Angular-Feed](../apps/web/src/app/chat/channel-feed.ts) | Nach dem Commit für den Kanal `refresh` schicken. Änderungen an Profilen lösen den Projekthinweis `agents` aus. Laufstatus und geänderte Markierungen zusätzlich zu neuen Nachrichten nachladen, auch wenn die Kanalposition gleich geblieben ist. |
+| [Verträge](../libs/contracts/relay.ts) und [App-Start](../apps/api/src/main.ts)                              | Zod-Verträge für Eingaben, Ergebnisse und Fehler ergänzen. Neue Module registrieren. Die bestehende Origin-Prüfung für Browseranfragen beibehalten.                                                                                                |
 
 Für den Pilotbetrieb reichen die beiden bestehenden Container. Ein Worker im NestJS-Prozess holt Jobs aus PostgreSQL. Ein zweiter App-Prozess setzt später eine instanzübergreifende Verteilung der Live-Hinweise voraus.
 
@@ -35,13 +35,17 @@ Für den Pilotbetrieb reichen die beiden bestehenden Container. Ein Worker im Ne
 
 ### Einen Auftrag mit Atlas vorbereiten
 
-**Erstes Ticket.** Als Entwickler möchte ich an einer bestehenden Aufgabe sehen, welche Inhalte Atlas erhalten würde, ohne Daten an einen externen Dienst zu senden.
+**Umgesetzt.** Die [Anleitung für den lokalen Test](../README.md#atlas-lokal-testen) zeigt die Einrichtung und die Vorschau. Die Simulation ist auf das lokale Textmodell `relay-test-v1` beschränkt.
 
-- [ ] In `libs/db` eine neue Migration für `provider_connections`, `project_connections`, `agent_profiles`, `agent_profile_versions` und die Zuordnung des Leitungsprofils erstellen. Bestehende Projekte starten mit deaktivierter KI. Alte Migrationen bleiben unverändert.
-- [ ] In `libs/contracts` Profil, Modellfähigkeiten, Quellenauswahl und Vorschau validieren. Die öffentliche Verbindungsansicht enthält ausschließlich freigegebene Metadaten.
-- [ ] In `apps/api/src/providers` einen deterministischen Testanbieter ohne Netzwerk einrichten. Er liefert nachvollziehbare Testwerte für Erfolg, Fehler, Verzögerung und fehlende Verbrauchsdaten.
-- [ ] In `apps/api/src/orchestration` aus Auftrag, erwarteter Revision und Profilversion serverseitig eine Vorschau bilden. Quellen einzeln prüfen. Das Resultat an Person, Kanal, Revision, Profilversion und kurze Gültigkeit binden.
-- [ ] In `apps/web/src/app/agents` die Profilverwaltung für die Projektleitung und am Auftrag eine Vorschau mit „Simulation“ und „Abbrechen“ einbauen.
+Die Projektleitung legt Profile unter `POST /api/v1/projects/{projectId}/agents` an. Änderungen per `PATCH /api/v1/projects/{projectId}/agents/{id}` benötigen die aktuelle Version. Über `GET /api/v1/projects/{projectId}/agents` sieht die Projektleitung alle Profile, Entwickler sehen nur aktive Profile. Ein Live-Hinweis `agents` veranlasst die berechtigten Browser, die Liste neu zu laden.
+
+`POST /api/v1/channels/{channelId}/entries/{entryId}/preview` nimmt `profileId`, Profilversion `version`, Auftragsrevision `revision` und bis zu fünf Nachrichten-IDs in `sourceIds` entgegen. Der Server liest die Texte und speichert für die Vorschau nur Referenzen und Ablaufzeit. Nach fünf Minuten verfällt sie. Die stündliche Bereinigung entfernt abgelaufene Einträge. `POST` an denselben Pfad mit `/{previewId}/simulate` prüft Sitzung, Person, Kanalrechte, Versionen und Quellen erneut. Die Antwort bleibt im Dialog. Es gibt keine Warteschlange und keinen externen Versand.
+
+- [x] In `libs/db` eine neue Migration für `provider_connections`, `project_connections`, `agent_profiles`, `agent_profile_versions` und die Zuordnung des Leitungsprofils erstellen. Bestehende Projekte starten mit deaktivierter KI. Alte Migrationen bleiben unverändert.
+- [x] In `libs/contracts` Profil, Modellfähigkeiten, Quellenauswahl und Vorschau validieren. Die öffentliche Verbindungsansicht enthält ausschließlich freigegebene Metadaten.
+- [x] In `apps/api/src/providers` einen deterministischen Testanbieter ohne Netzwerk einrichten. Er liefert nachvollziehbare Testwerte für Erfolg, Fehler, Verzögerung und fehlende Verbrauchsdaten.
+- [x] In `apps/api/src/orchestration` aus Auftrag, erwarteter Revision und Profilversion serverseitig eine Vorschau bilden. Quellen einzeln prüfen. Das Resultat an Person, Kanal, Revision, Profilversion und kurze Gültigkeit binden.
+- [x] In `apps/web/src/app/agents` die Profilverwaltung für die Projektleitung und am Auftrag eine Vorschau mit „Simulation“ und „Abbrechen“ einbauen.
 
 **Abnahme.** Die Projektleitung richtet Atlas im Projekt Roblox ein. Der Entwickler sieht Revision 1, Modell, ausgewählte Texte und 0,00 Kosten. Abbrechen hinterlässt keinen Job. Ein Gast darf keine Vorschau anfordern. Eine fremde Quell-ID ergibt dieselbe Antwort wie eine unbekannte ID. Ein Netzwerktest bestätigt null externe Anfragen.
 

@@ -15,6 +15,16 @@
   color-scheme: dark;
   --bg: #14171c;
   --nav: #0f1216;
+  --sky:
+    radial-gradient(ellipse 29% 56% at 2% 94%, #175183, transparent 78%),
+    radial-gradient(ellipse 36% 61% at 96% 8%, #36629e85, transparent 72%),
+    linear-gradient(128deg, #15273c 2%, #061125 26%, #051020 58%, #0a1b36);
+  --haze: rgba(33, 40, 52, 0.71);
+  --glint: #96cfff24;
+  --rim: #ffffff47;
+  --shell-shadow: 0 20px 80px #0207137d, 0 1px 5px #0005;
+  --panel-muted: #d3deec;
+  --panel-line: #ffffff29;
   --surface: #1c2026;
   --hover: #272d33;
   --fg: #f2f5f6;
@@ -41,6 +51,16 @@
   color-scheme: light;
   --bg: #fff;
   --nav: #f3f6f7;
+  --sky:
+    radial-gradient(ellipse 42% 52% at 92% -12%, #bbe3ff, transparent 58%),
+    radial-gradient(ellipse 38% 77% at 0% 100%, #7dbbfc, transparent 70%),
+    linear-gradient(127deg, #c3d9fb, #f9faff 63%, #b0c9eb);
+  --haze: rgba(245, 249, 255, 0.77);
+  --glint: #fff6;
+  --rim: #fff;
+  --shell-shadow: 0 20px 70px #112c4b38, 0 4px 12px #11284c12;
+  --panel-muted: #364d67;
+  --panel-line: #263c5a26;
   --surface: #f6f8fa;
   --hover: #e9eef1;
   --fg: #15272d;
@@ -302,6 +322,27 @@ dialog::backdrop {
 .solid dialog::backdrop {
   backdrop-filter: none;
   background: var(--nav);
+}
+.glass-panel {
+  background: var(--nav);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root:not(.solid) .glass-panel {
+    --muted: var(--panel-muted);
+    --line: var(--panel-line);
+    background:
+      radial-gradient(ellipse at var(--light, 66% -3%), var(--glint), transparent 43%), var(--haze);
+    -webkit-backdrop-filter: blur(30px) saturate(115%);
+    backdrop-filter: blur(30px) saturate(115%);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root:not(.solid) .glass-panel,
+  dialog::backdrop {
+    background: var(--nav);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 dialog .between {
   margin-bottom: 1.25rem;

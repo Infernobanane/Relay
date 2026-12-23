@@ -54,7 +54,48 @@
         </button>
       }
     </nav>
-    <div class="heading inline-row"><svg lucideSettings />Einstellungen</div>
+    @if (ws.lead() || ws.activeAgents().length) {
+      <div class="between heading">
+        Agenten
+        @if (ws.lead()) {
+          <button
+            class="icon"
+            aria-label="Agent anlegen"
+            title="Agent anlegen"
+            (click)="drawer.close(); editor.open()"
+          >
+            <svg lucidePlus />
+          </button>
+        }
+      </div>
+      @for (agent of ws.agents(); track agent.id) {
+        <ng-template #profile>
+          <span class="avatar"><svg lucideBot /></span>
+          <span class="min-w-0">
+            <strong class="block truncate">{{ agent.name }}</strong>
+            <small>{{ agent.active ? 'Simulation' : 'Inaktiv' }} · Version {{ agent.version }}</small>
+          </span>
+          @if (agent.lead) {
+            <svg class="ml-auto" lucideCrown aria-hidden="true" /><span class="sr-only"
+              >Koordination</span
+            >
+          }
+        </ng-template>
+        @if (ws.lead()) {
+          <button
+            class="row"
+            (click)="drawer.close(); editor.open(agent)"
+            [attr.title]="agent.name + ' bearbeiten'"
+          >
+            <ng-container *ngTemplateOutlet="profile" />
+            <span class="sr-only">bearbeiten</span>
+          </button>
+        } @else {
+          <div class="row readonly"><ng-container *ngTemplateOutlet="profile" /></div>
+        }
+      }
+    }
+    <div class="heading inline-row preferences"><svg lucideSettings />Einstellungen</div>
     @if (ws.active()) {
       <a class="row" routerLink="/settings/members" (click)="drawer.close()"
         ><svg lucideUsers />Mitglieder</a
@@ -75,7 +116,7 @@
     </div>
   </ng-template>
   <div class="layout">
-    <aside class="nav wide"><ng-container *ngTemplateOutlet="navigation" /></aside>
+    <aside class="nav wide glass-panel"><ng-container *ngTemplateOutlet="navigation" /></aside>
     <main>
       <div class="mobile bar inline-row">
         <button class="icon" aria-label="Navigation öffnen" (click)="drawer.showModal()">
@@ -109,9 +150,10 @@
       }
     </main>
   </div>
-  <dialog class="drawer" #drawer aria-label="Navigation">
+  <dialog class="drawer glass-panel" #drawer aria-label="Navigation">
     <div class="nav"><ng-container *ngTemplateOutlet="navigation" /></div>
   </dialog>
+  <relay-agent-editor #editor />
   <dialog #modal aria-labelledby="modal-heading">
     <div class="between">
       <h2 id="modal-heading">{{ mode() === 'project' ? 'Projekt erstellen' : 'Kanal erstellen' }}</h2>

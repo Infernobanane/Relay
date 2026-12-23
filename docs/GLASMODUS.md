@@ -1,8 +1,8 @@
 # Glasmodus für Graphit und Frost
 
-**Offene Aufgabe UI01** · [Weitere Aufgaben](../README.md#weitere-aufgaben) · Unabhängig vom KI-Ausbau
+**UI01 umgesetzt** · [Weitere Aufgaben](../README.md#weitere-aufgaben) · Unabhängig vom KI-Ausbau
 
-Wie in der Vorlage `Relay-Graphit.html` soll der blaue Hintergrund durch die linke Navigation und die rechten Projektdetails schimmern. Die Mitte bleibt ruhig und deckend, damit Nachrichten, Code und Eingaben gut lesbar sind.
+Wie in der Vorlage `Relay-Graphit.html` schimmert der blaue Hintergrund durch die linke Navigation und die rechten Projektdetails. Die Mitte bleibt ruhig und deckend, damit Nachrichten, Code und Eingaben gut lesbar sind.
 
 ## Bedienung
 
@@ -22,7 +22,9 @@ Die [Darstellungseinstellungen](../apps/web/src/app/shared/appearance.ts) speich
 
 ## Abnahme
 
-- [ ] In beiden Farbschemata den Effekt ein- und ausschalten, das Farbschema wechseln und die Seite neu laden. Die gespeicherte Auswahl bleibt erhalten.
-- [ ] Bei aktivierter Option, bei `prefers-reduced-transparency: reduce` oder ohne Unterstützung für `backdrop-filter` erscheinen beide Seitenleisten jeweils deckend und ohne Weichzeichnung.
-- [ ] Bei 320, 390, 768 und 1440 px Breite die Navigation und die Projektdetails öffnen und schließen. Auf schmalen Bildschirmen bleiben die eingeblendeten Seitenleisten auch über Chattext lesbar.
-- [ ] In beiden Farbschemata mit und ohne Glas den Kontrast von Text, aktiver Kanalauswahl und Tastaturfokus über hellen und dunklen Hintergrundbereichen prüfen.
+Die [Browsertests](../tests/e2e/agents.spec.ts) prüfen beide Farbschemata in Chromium. Die deckende Grundfarbe gilt auch in älteren Browsern. Erst bei Unterstützung von `backdrop-filter` oder `-webkit-backdrop-filter` aktiviert CSS den Glaseffekt.
+
+- [x] In beiden Farbschemata den Effekt ein- und ausschalten, das Farbschema wechseln und die Seite neu laden. Die gespeicherte Auswahl bleibt erhalten.
+- [x] Bei aktivierter Option, bei `prefers-reduced-transparency: reduce` oder ohne Unterstützung für `backdrop-filter` erscheinen beide Seitenleisten jeweils deckend und ohne Weichzeichnung.
+- [x] Bei 320, 390, 768 und 1440 px Breite die Navigation und die Projektdetails öffnen und schließen. Auf schmalen Bildschirmen bleiben die eingeblendeten Seitenleisten auch über Chattext lesbar.
+- [x] In beiden Farbschemata mit und ohne Glas den Kontrast von Text, aktiver Kanalauswahl und Tastaturfokus über hellen und dunklen Hintergrundbereichen prüfen.

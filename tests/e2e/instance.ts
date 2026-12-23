@@ -66,6 +66,9 @@ export class Instance {
   async expire(email: string) {
     await this.pool?.query('update invitations set "expiresAt"=now() where email=$1', [email]);
   }
+  async expirePreview(id: string) {
+    await this.pool?.query('update agent_previews set "expiresAt"=now() where id=$1', [id]);
+  }
   private async halt() {
     if (this.process?.exitCode === null && this.process.signalCode === null) {
       const exited = once(this.process, 'exit');

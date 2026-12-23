@@ -1,13 +1,32 @@
+:host {
+  display: block;
+  height: 100dvh;
+  background:
+    radial-gradient(ellipse 19% 6% at 13% 83%, #8ce9ff90, #259df560 35%, transparent 76%),
+    linear-gradient(
+      141deg,
+      transparent 50%,
+      #6ac0fd62 54%,
+      #aae1ffad 55%,
+      #2186e127 58%,
+      transparent 63%
+    ),
+    linear-gradient(132deg, transparent 26%, #5098f139 30%, #bbecff69 31%, transparent 35%), var(--sky);
+}
 .layout {
   display: grid;
-  height: 100dvh;
+  height: 100%;
+  overflow: hidden;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
+}
+.glass-panel {
+  --light: 2% 93%;
 }
 .nav {
   display: flex;
   flex-direction: column;
-  background: var(--nav);
-  height: 100dvh;
+  height: 100%;
   padding: 1.2rem 0.95rem 0;
   border-right: 1px solid var(--line);
   overflow: auto;
@@ -39,7 +58,18 @@
   border-color: var(--line);
 }
 .channels {
-  flex: 1;
+  flex-shrink: 0;
+}
+.preferences {
+  margin-top: auto;
+  padding-top: 1rem;
+  flex-shrink: 0;
+}
+.readonly,
+.readonly:hover {
+  cursor: default;
+  background: transparent;
+  color: var(--muted);
 }
 .profile {
   padding: 1.2rem 0.2rem;
@@ -49,8 +79,13 @@
 main {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  min-height: 0;
   min-width: 0;
+}
+.bar,
+.scroll,
+main > section {
+  background: var(--bg);
 }
 .bar {
   padding: 0.35rem 0.7rem;
@@ -76,6 +111,7 @@ main {
   height: 2.5rem;
 }
 .scroll {
+  flex: 1;
   overflow: auto;
 }
 .settings {
@@ -84,7 +120,13 @@ main {
   padding: clamp(1.25rem, 5vw, 4rem) 1.4rem;
 }
 @media (min-width: 850px) {
+  :host {
+    padding: clamp(10px, 1.35vw, 27px);
+  }
   .layout {
+    border: 1px solid var(--rim);
+    border-radius: 23px;
+    box-shadow: var(--shell-shadow);
     grid-template-columns: 16.5rem minmax(0, 1fr);
   }
   .nav.wide {

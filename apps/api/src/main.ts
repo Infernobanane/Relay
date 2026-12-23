@@ -20,6 +20,8 @@ import { EntriesController } from './tasks/entries-controller.ts';
 import { MediaController } from './storage/media-controller.ts';
 import { attachLive } from './chat/live.ts';
 import { scheduleCleanup } from './storage/cleanup.ts';
+import { AgentsController } from './orchestration/agents-controller.ts';
+import { PreviewController } from './orchestration/preview-controller.ts';
 
 @Catch()
 class ApiErrors implements ExceptionFilter {
@@ -63,6 +65,8 @@ class ApiErrors implements ExceptionFilter {
     ChatController,
     MediaController,
     EntriesController,
+    AgentsController,
+    PreviewController,
   ],
 })
 class RelayModule {}

@@ -25,7 +25,10 @@ export class ChannelFeed {
     this.connect();
     void this.refresh();
     const fallback = window.setInterval(() => {
-      if (!this.online()) void this.refresh();
+      if (!this.online()) {
+        void this.refresh();
+        void this.ws.attempt(() => this.ws.refreshAgents());
+      }
     }, 8000);
     this.life.onDestroy(() => {
       window.clearTimeout(this.reconnect);
@@ -38,8 +41,14 @@ export class ChannelFeed {
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(url);
     this.socket = socket;
-    socket.onopen = () => this.online.set(true);
-    socket.onmessage = () => void this.refresh();
+    socket.onopen = () => {
+      this.online.set(true);
+      void this.ws.attempt(() => this.ws.refreshAgents());
+    };
+    socket.onmessage = (event) => {
+      if (event.data === 'agents') void this.ws.attempt(() => this.ws.refreshAgents());
+      else void this.refresh();
+    };
     socket.onclose = (event) => {
       if (this.life.destroyed) return;
       this.online.set(false);

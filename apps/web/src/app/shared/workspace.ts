@@ -12,6 +12,7 @@ import {
   type Channel,
 } from '../../../../../libs/contracts/relay';
 import { Api, failure } from './api';
+import { agentProfile, type AgentProfile } from '../../../../../libs/contracts/agents';
 
 export const roles: Record<Role, string> = {
   lead: 'Projektleitung',
@@ -28,6 +29,10 @@ export class Workspace {
   readonly channels = signal<Channel[]>([]);
   readonly selected = signal<Channel | undefined>(undefined);
   readonly team = signal<z.infer<typeof team>>({ members: [], invitations: [] });
+  readonly agents = signal<AgentProfile[]>([]);
+  readonly activeAgents = computed(() => this.agents().filter((agent) => agent.active));
+  readonly coordinator = computed(() => this.activeAgents().find((agent) => agent.lead));
+  private agentsRequest = 0;
   readonly error = signal('');
   readonly lead = computed(() => this.active()?.role === 'lead');
   readonly writable = computed(() => this.active()?.role !== 'guest');
@@ -71,6 +76,8 @@ export class Workspace {
     }
   }
   private clear() {
+    this.agentsRequest++;
+    this.agents.set([]);
     this.selected.set(undefined);
     this.channels.set([]);
     this.team.set({ members: [], invitations: [] });
@@ -85,10 +92,21 @@ export class Workspace {
     ]);
     if (ticket !== this.version) return;
     localStorage.setItem('project', next.id);
-    if (this.active()?.id !== next.id || this.active()?.role !== next.role) this.active.set(next);
+    if (this.active()?.id !== next.id || this.active()?.role !== next.role) {
+      this.active.set(next);
+      this.agents.set([]);
+      void this.attempt(() => this.refreshAgents());
+    }
     this.team.set(people);
     this.channels.set(channels);
     this.pick(channels.find((c) => c.id === localStorage.getItem('channel:' + next.id)) ?? channels[0]);
+  }
+  async refreshAgents() {
+    const project = this.active();
+    const ticket = ++this.agentsRequest;
+    if (!project || project.role === 'guest') return;
+    const list = await this.api.request('projects/' + project.id + '/agents', agentProfile.array());
+    if (ticket === this.agentsRequest) this.agents.set(list);
   }
   pick(item?: Channel) {
     this.selected.set(item);
