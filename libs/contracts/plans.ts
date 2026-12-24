@@ -2,6 +2,32 @@ import * as z from 'zod/v4';
 import { id, revision } from './relay.ts';
 import { amount, book } from './billing.ts';
 
+export const maxTaskCalls = 6;
+export const maxCorrections = 1;
+export const automationState = z.enum([
+  'off',
+  'active',
+  'stopped',
+  'restart',
+  'limit',
+  'costs',
+  'access',
+  'budget',
+  'failed',
+  'done',
+  'changed',
+]);
+export type AutomationState = z.infer<typeof automationState>;
+export const automationChange = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.enum(['enable', 'disable']), confirm: z.literal(true) }),
+  z.strictObject({
+    action: z.enum(['start', 'stop']),
+    planId: id,
+    expected: id.nullable(),
+    confirm: z.literal(true),
+  }),
+]);
+export type AutomationChange = z.infer<typeof automationChange>;
 export const stepLimit = 8;
 export const planBytes = 48000;
 const text = (max: number) =>
@@ -82,6 +108,14 @@ const progress = z.object({
   knowledgeId: id.nullable(),
 });
 export const planData = z.object({
+  automation: z.object({
+    enabled: z.boolean(),
+    id: id.nullable(),
+    state: automationState,
+    calls: z.int().nonnegative(),
+    corrections: z.int().nonnegative(),
+    unresolved: z.boolean(),
+  }),
   revision,
   previous: id.nullable(),
   version: revision,

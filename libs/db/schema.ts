@@ -1,7 +1,7 @@
 import type { CallState, Topic } from '../contracts/mcp.ts';
 import { sql } from 'drizzle-orm';
 import { numeric, jsonb } from 'drizzle-orm/pg-core';
-import type { PlanDraft, StepCost, Suggestion } from '../contracts/plans.ts';
+import type { PlanDraft, StepCost, Suggestion, AutomationState } from '../contracts/plans.ts';
 import type { GithubPin } from '../contracts/github.ts';
 import type { Quote } from '../contracts/billing.ts';
 import {
@@ -82,7 +82,12 @@ export const instance = pgTable('instance_settings', {
   id: integer().primaryKey().default(1),
   name: text().notNull(),
 });
-export const projects = pgTable('projects', { id: id(), name: text().notNull(), createdAt: created() });
+export const projects = pgTable('projects', {
+  id: id(),
+  name: text().notNull(),
+  automationEnabled: boolean().notNull().default(false),
+  createdAt: created(),
+});
 const projectRef = () =>
   uuid()
     .notNull()
@@ -309,6 +314,10 @@ export const taskPlans = pgTable(
     revision: integer().notNull(),
     version: integer().notNull(),
     draft: jsonb().$type<PlanDraft>().notNull(),
+    automationState: text().$type<AutomationState>().notNull().default('off'),
+    automationId: uuid().unique(),
+    automationUserId: text().references(() => user.id),
+    automationSessionId: text(),
     costs: jsonb().$type<StepCost[]>().notNull(),
     createdBy: text()
       .notNull()
@@ -649,6 +658,8 @@ export const jobs = pgTable(
     runId: uuid(),
     stepId: uuid(),
     attempt: integer().notNull(),
+    automationId: uuid(),
+    correction: boolean().notNull().default(false),
     sessionId: text(), // Retained after logout so the worker can detect revocation.
     previewId: uuid(),
     clientRequestId: uuid().unique(),

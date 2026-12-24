@@ -53,6 +53,23 @@ section {
   background: var(--cta);
   color: var(--ink);
 }
+.automation {
+  margin-top: 1rem;
+}
+.automation.running {
+  border-color: var(--accent);
+}
+.automation button:not(.link) {
+  margin-top: 0.55rem;
+}
+.automation .counts {
+  margin-top: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.automation p {
+  color: var(--muted);
+  line-height: 1.55;
+}
 .steps {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

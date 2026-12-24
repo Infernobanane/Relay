@@ -24,6 +24,7 @@ import { AgentsController } from './orchestration/agents-controller.ts';
 import { PreviewController } from './orchestration/preview-controller.ts';
 import { PlansController } from './orchestration/plans-controller.ts';
 import { RunsController } from './orchestration/runs-controller.ts';
+import { pauseAfterRestart } from './orchestration/automation.ts';
 import { startWorkers } from './orchestration/worker.ts';
 import { BillingError } from './billing/ledger.ts';
 import { attachMcp } from './mcp/server/http.ts';
@@ -98,6 +99,7 @@ class RelayModule {}
 
 const web = resolve('dist/web/browser');
 await initialize();
+await pauseAfterRestart();
 await initializeMcp();
 await mkdir(mediaRoot, { recursive: true });
 await access(mediaRoot, constants.W_OK);

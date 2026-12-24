@@ -1390,6 +1390,9 @@ test('Arbeitsplan · Rechte, gemeinsame Schritte, Eingabelimit und gesperrte Alt
   await login(request, email, password);
   const draft = (await readPlan()).next;
   const initial = { previous: null, revision: 1, draft };
+  expect(
+    (await post(request, path + '/plan/automation', { action: 'enable', confirm: true })).status(),
+  ).toBe(403);
   expect((await post(request, path + '/plan', initial)).status()).toBe(403);
   expect((await post(lead, path + '/plan', initial)).ok()).toBe(true);
   expect((await post(lead, path + '/plan', initial)).status()).toBe(409);
@@ -2095,4 +2098,230 @@ test('MCP · Kanalgrenzen, Ablauf, Tageslimit und separate Modellfreigabe', asyn
   expect((await history()).find((v) => v.jobId === blocked)?.billing?.state).toBe('released');
   expect((await read()).calls).toHaveLength(3);
   expect(JSON.stringify(await history())).not.toContain('Speichere pro Stapel');
+});
+
+async function approvedAutomation(room: Awaited<ReturnType<typeof setup>>, size?: number) {
+  const { lead, chat, task } = room;
+  const path = chat + '/entries/' + task.id + '/plan';
+  const read = async () => planData.parse(await (await lead.get(api + path)).json());
+  const change = (action: string, data: object = {}, client = lead) =>
+    post(client, path + '/automation', { action, confirm: true, ...data });
+  const save = async () => {
+    const initial = await read();
+    const draft = initial.next;
+    if (size)
+      draft.steps = Array.from({ length: size }, (_, i) => ({
+        ...draft.steps[0]!,
+        key: 'step' + i,
+        title: 'Schritt ' + (i + 1) + ' @Atlas',
+      }));
+    expect(
+      (await post(lead, path, { draft, previous: initial.previous, revision: initial.revision })).ok(),
+    ).toBe(true);
+    const planId = (await read()).previous!;
+    expect((await change('start', { planId, expected: null })).status()).toBe(409);
+    expect((await post(lead, path + '/approve', { planId, confirm: true })).ok()).toBe(true);
+    return planId;
+  };
+  const planId = await save();
+  const command = (action: string, expected: string | null = null) =>
+    change(action, { planId, expected });
+  return { read, save, change, command, planId, path };
+}
+
+test('Automatik · zwei parallele Schritte, geprüfte Übergabe, Stopp vor dem letzten Ergebnis', async ({
+  page,
+}, info) => {
+  page.setDefaultTimeout(15000);
+  const room = await setup(page, 2);
+  const { read, command } = await approvedAutomation(room);
+  expect((await command('start')).status()).toBe(409);
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Arbeitsplan', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Arbeitsplan', exact: true });
+  await panel.getByRole('button', { name: 'Automatik im Projekt erlauben' }).click();
+  expect(await room.history()).toHaveLength(0);
+  await panel.getByRole('button', { name: 'Automatik für Version 1 starten' }).click();
+  await expect(panel.getByText('Automatik aktiv')).toBeVisible();
+  await expect
+    .poll(async () => (await room.history()).filter((j) => j.state === 'succeeded').length, {
+      timeout: 16000,
+    })
+    .toBe(2);
+  const release = panel.getByRole('button', { name: 'Ergebnis freigeben' });
+  await expect(release).toHaveCount(2);
+  await page.screenshot({ path: info.outputPath('automatik.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: info.outputPath('automatik-mobil.png') });
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await release.first().click();
+  await expect(release).toHaveCount(1);
+  expect((await read()).automation.calls).toBe(2);
+  await release.click();
+  await expect(panel.getByText(/2 freigegebene Vorgängerergebnisse/)).toBeVisible({ timeout: 15000 });
+  await panel.getByRole('button', { name: 'Automatik stoppen' }).click();
+  await expect(panel.getByText('Gestoppt', { exact: true })).toBeVisible();
+  expect((await read()).automation).toMatchObject({ state: 'stopped', calls: 3, corrections: 0 });
+  expect((await command('start')).status()).toBe(409);
+  expect(await room.history()).toHaveLength(3);
+});
+
+test('Automatik · Neustart, Stopp und wiederholte Freigaben erlauben höchstens eine Korrektur', async ({
+  page,
+}) => {
+  const room = await setup(page, 0);
+  const { read, change, command } = await approvedAutomation(room, 1);
+  expect((await change('enable')).ok()).toBe(true);
+  const race = await Promise.all([command('start'), command('start')]);
+  expect(race.map((r) => r.status()).sort()).toEqual([201, 409]);
+  const first = (await read()).automation;
+  expect(first).toMatchObject({ calls: 1, state: 'active' });
+  await instance.restart(0);
+  expect((await read()).automation).toMatchObject({ state: 'restart', calls: 1 });
+  expect((await room.history())[0]?.state).toBe('cancelled');
+  expect((await command('start', first.id)).ok()).toBe(true);
+  const second = (await read()).automation;
+  expect(second).toMatchObject({ calls: 2, corrections: 1, state: 'active' });
+  expect((await command('stop', first.id)).status()).toBe(409);
+  expect((await command('stop', second.id)).ok()).toBe(true);
+  expect((await command('start', second.id)).ok()).toBe(true);
+  expect((await read()).automation).toMatchObject({ state: 'limit', calls: 2, corrections: 1 });
+  await instance.restart(2);
+  expect((await room.history()).map((h) => h.state)).toEqual(['cancelled', 'cancelled']);
+});
+
+test('Automatik · sechs Aufrufe einschließlich Planung über Revisionen und konkurrierende Starts', async ({
+  page,
+}) => {
+  const room = await setup(page, 0);
+  const { lead, agent, chat, task, prepare } = room;
+  const proposal = agentPreview.parse(
+    await (
+      await post(lead, chat + '/entries/' + task.id + '/preview', {
+        revision: 1,
+        profileId: agent.id,
+        version: 1,
+        sourceIds: [],
+        propose: true,
+      })
+    ).json(),
+  );
+  const prepared = await prepare(proposal.id);
+  await accepted(await start(lead, prepared, proposal.id, randomUUID()));
+  const { read, save, change, command } = await approvedAutomation(room, 7);
+  await change('enable');
+  const preview = await room.preview();
+  const manual = await prepare(preview);
+  const [a, b] = await Promise.all([command('start'), start(lead, manual, preview, randomUUID())]);
+  expect(a.ok()).toBe(true);
+  expect([202, 409]).toContain(b.status());
+  expect((await read()).automation.calls).toBe(6);
+  expect(await room.history()).toHaveLength(6);
+  await room.message('Inventar mit 40 Plätzen.', { kind: 'task', entryId: task.id, revision: 1 });
+  expect((await room.history()).every((h) => h.state === 'blocked')).toBe(true);
+  const planId = await save();
+  expect((await change('start', { planId, expected: null })).ok()).toBe(true);
+  expect((await read()).automation).toMatchObject({ state: 'limit', calls: 6 });
+  await instance.restart(2);
+  expect((await room.history()).every((h) => h.state === 'blocked')).toBe(true);
+});
+
+test('Automatik · unzureichendes Budget reserviert keinen Teilbetrag', async ({ page }) => {
+  const room = await billingSetup(page);
+  await room.price();
+  await room.budget('instance', '10');
+  await room.budget('project', '0.05');
+  const { read, change, command } = await approvedAutomation(room);
+  await change('enable');
+  expect((await command('start')).ok()).toBe(true);
+  expect((await read()).automation).toMatchObject({ state: 'budget', calls: 0 });
+  expect((await room.report()).calls).toHaveLength(0);
+  expect(await room.history()).toHaveLength(0);
+});
+
+test('Automatik · keine externe Übertragung, keine Übergabe nach Sitzungswiderruf oder Stopp', async ({
+  page,
+  request,
+}) => {
+  const room = await setup(page, 2, 'Atlas', 'only-an-e2e-fixture');
+  const { base, lead, owner, history } = room;
+  await login(request, owner.email, owner.password);
+  const edit = (path: string, data: object) => lead.patch(api + path, { data, headers });
+  expect(
+    (
+      await edit('billing/providers/openai', {
+        validUntil: new Date(Date.now() + 86400000).toISOString(),
+        inputRate: '2',
+        cachedRate: '1',
+        outputRate: '8',
+      })
+    ).ok(),
+  ).toBe(true);
+  expect((await edit(base + '/providers/openai', { enabled: true })).ok()).toBe(true);
+  for (const scope of ['instance', 'project'])
+    expect(
+      (
+        await edit(base + '/budgets', {
+          scope,
+          book: 'live',
+          month: new Date().toISOString().slice(0, 7),
+          limit: '1',
+        })
+      ).ok(),
+    ).toBe(true);
+  expect(
+    (
+      await post(lead, base + '/agents', {
+        name: 'Iris',
+        lead: false,
+        instructions: 'Prüfe.',
+        provider: 'openai',
+      })
+    ).ok(),
+  ).toBe(true);
+  const { read, change, command, path, planId } = await approvedAutomation(room);
+  expect((await read()).costs.map((c) => c.book)).toEqual(['simulation', 'live', 'live']);
+  await change('enable');
+  expect((await command('start')).ok()).toBe(true);
+  await expect.poll(async () => (await history())[0]?.state, { timeout: 15000 }).toBe('succeeded');
+  expect(await history()).toHaveLength(1);
+  expect((await lead.post(origin + '/api/auth/sign-out', { headers, data: {} })).ok()).toBe(true);
+  const result = (await history(request))[0]!;
+  expect(
+    (
+      await post(request, path + '/release', {
+        planId,
+        confirm: true,
+        key: 'build',
+        jobId: result.jobId,
+      })
+    ).ok(),
+  ).toBe(true);
+  const info = planData.parse(await (await request.get(api + path)).json());
+  expect(info.automation).toMatchObject({ state: 'access', calls: 1 });
+  expect(await history(request)).toHaveLength(1);
+});
+
+test('Automatik · Projektstopp verhindert die Übergabe freigegebener Antworten mit Agentennamen', async ({
+  page,
+}) => {
+  const room = await setup(page, 2, '@Atlas');
+  const { change, command, read, path, planId } = await approvedAutomation(room);
+  await change('enable');
+  expect((await command('start')).ok()).toBe(true);
+  await expect
+    .poll(async () => (await room.history()).filter((j) => j.state === 'succeeded').length, {
+      timeout: 15000,
+    })
+    .toBe(2);
+  expect((await change('disable')).ok()).toBe(true);
+  for (const { key, jobId } of (await read()).progress) {
+    expect((await post(room.lead, path + '/release', { planId, key, jobId, confirm: true })).ok()).toBe(
+      true,
+    );
+  }
+  await change('enable');
+  expect((await read()).automation).toMatchObject({ state: 'stopped', calls: 2 });
+  expect(await room.history()).toHaveLength(2);
 });

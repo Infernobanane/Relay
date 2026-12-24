@@ -143,10 +143,67 @@
           </div>
         } @else {
           <p>
-            Jeder Schritt wird einzeln gestartet. Nur geprüfte Ergebnisse gelangen zum nächsten Profil.
+            Nur geprüfte Ergebnisse gelangen zum nächsten Profil. Die Automatik kannst du nach der
+            Planfreigabe einschalten.
           </p>
         }
       </div>
+      @let auto = info.automation;
+      @if (info.approvedBy && (ws.lead() || auto.enabled)) {
+        <section
+          class="automation"
+          aria-label="Automatische Übergaben"
+          [class.running]="auto.state === 'active'"
+        >
+          <div class="plan-row">
+            <h3 class="inline-row"><svg lucideBot />Automatische Übergaben</h3>
+            @if (auto.enabled && ws.lead()) {
+              <button class="link" [disabled]="busy()" (click)="automate('disable', info)">
+                Im Projekt ausschalten
+              </button>
+            }
+          </div>
+          @if (auto.enabled) {
+            <div class="plan-row counts" role="status">
+              <strong class="accent">{{ automationLabel[auto.state] }}</strong>
+              <span
+                >{{ auto.calls }} / {{ maxCalls }} Aufrufe · {{ auto.corrections }} /
+                {{ maxCorrections }} Korrektur</span
+              >
+            </div>
+            <p>
+              Relay startet lokale Schritte und teilt die Antworten im Kanal. Nach deiner
+              Ergebnisfreigabe starten abhängige Schritte. Echte Modellaufrufe bestätigst du einzeln.
+            </p>
+            @if (auto.unresolved) {
+              <p class="danger">
+                Vor dem nächsten Start müssen die offenen Kosten dieses Auftrags geklärt sein.
+              </p>
+            } @else if (auto.calls >= maxCalls && auto.state !== 'done') {
+              <p>Das Aufruflimit gilt für alle Revisionen dieses Auftrags.</p>
+            }
+            @if (ws.lead() && auto.state !== 'done') {
+              @if (auto.state === 'active') {
+                <button class="secondary" [disabled]="busy()" (click)="automate('stop', info)">
+                  Automatik stoppen
+                </button>
+              } @else if (done() !== plan.steps.length && !auto.unresolved && auto.calls < maxCalls) {
+                <button class="primary" [disabled]="busy()" (click)="automate('start', info)">
+                  Automatik für Version {{ info.version }} starten
+                </button>
+              }
+            }
+          } @else {
+            <p>
+              Bis zu sechs Aufrufe je Auftrag, davon eine Korrektur. Das gilt auch für manuelle Starts
+              und spätere Revisionen. Jede Planversion braucht eine eigene Freigabe.
+            </p>
+            <button class="secondary" [disabled]="busy()" (click)="automate('enable', info)">
+              Automatik im Projekt erlauben
+            </button>
+          }
+        </section>
+      }
       <div class="steps">
         @for (step of plan.steps; track step.key; let i = $index) {
           @let agent = this.agent(step);
@@ -180,7 +237,15 @@
                 status && ['queued', 'dispatching', 'claimed', 'stopping'].includes(status.state)
               ) {
                 <strong role="status">In Arbeit</strong>
-              } @else if (info.approvedBy && !wait && valid) {
+              } @else if (
+                info.approvedBy &&
+                !wait &&
+                valid &&
+                (!auto.enabled ||
+                  (!auto.unresolved &&
+                    auto.calls < maxCalls &&
+                    (!status || auto.corrections < maxCorrections)))
+              ) {
                 <button class="secondary" [disabled]="busy()" (click)="start(step)">
                   Schritt starten <svg lucideArrowRight />
                 </button>

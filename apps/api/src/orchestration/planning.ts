@@ -158,6 +158,7 @@ export async function progressFor(tx: Transaction, planId: string) {
 export async function checkAvailable(tx: Transaction, planId: string, key: string) {
   const current = (await progressFor(tx, planId)).find((item) => item.key === key);
   if (current && !['failed', 'blocked', 'cancelled', 'uncertain'].includes(current.state)) conflict();
+  return !!current;
 }
 
 // Every handoff points to a successful, publicly shared result of this exact
@@ -223,6 +224,16 @@ export async function handoffs(
 }
 
 export async function blockWaiting(tx: Transaction, entryId: string, revision: number, planId?: string) {
+  await tx
+    .update(taskPlans)
+    .set({ automationState: 'changed' })
+    .where(
+      and(
+        eq(taskPlans.entryId, entryId),
+        eq(taskPlans.revision, revision),
+        eq(taskPlans.automationState, 'active'),
+      ),
+    );
   // The writer holds the channel lock. A worker already holding a job lock
   // will independently revalidate the revision and plan after this commit.
   const waiting = await tx

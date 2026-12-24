@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R10 sind implementiert. Offen sind der Test mit einer echten GitHub App, die Anbindung eines produktiven OAuth-Ausstellers samt Zielclient, die kostenpflichtigen Abnahmetests mit den Modellanbietern und R11 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R11 sind implementiert. Offen sind der Test mit einer echten GitHub App, die Anbindung eines produktiven OAuth-Ausstellers samt Zielclient, die kostenpflichtigen Abnahmetests mit den Modellanbietern und R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -213,6 +213,12 @@ Für die erste Version verarbeitet `ask_agent` ausschließlich den übergebenen 
 ## R11
 
 ### Automatik auf einen genehmigten Plan begrenzen
+
+**Umgesetzt.** Die [Anleitung](../README.md#automatische-übergaben) beschreibt die lokalen automatischen Schritte und die getrennte Bestätigung jedes externen Versands. [Migration 0012](../libs/db/migrations/0012_plan_automation.sql) ergänzt den Projektschalter, die Bindung an eine freigegebene Fassung und Sitzung sowie die Kennzeichnung von Korrekturen und automatischen Aufträgen.
+
+- `POST /api/v1/channels/{channelId}/entries/{entryId}/plan/automation` akzeptiert von der Projektleitung `enable` oder `disable` für das Projekt sowie `start` oder `stop` mit `planId`, der zuletzt sichtbaren Automatik-ID als `expected` (anfangs `null`) und jeweils `confirm: true`. Der bestehende Planabruf liefert Zustand, Zähler und offene Kosten.
+- Nur ein bestätigter Start oder eine menschliche Freigabe über `/release` kann lokale Schritte einreihen. Relay übernimmt genau die freigegebenen Vorgänger. Bei einem fehlgeschlagenen Reservierungsversuch bleibt die menschliche Abnahme bestehen und die gesamte neue Gruppe wird zurückgerollt. Für externe Schritte gilt weiterhin die Text- und Kostenvorschau von R05.
+- Die Zähler werden aus den gemeinsam gespeicherten Aufträgen und Kostenreservierungen abgeleitet. Die Kanalsperre schützt das gemeinsame Limit über alle Revisionen. Die Worker belegen maximal zwei Plätze innerhalb einer kurzen Datenbanktransaktion. Nach einem Neustart pausieren laufende Automatiken vor dem ersten Worker-Start. Die automatische Werkzeuggrenze liegt bei null. Für bewusste manuelle Abrufe gilt das separate Tageslimit aus R09.
 
 Die Projektleitung schaltet die Automatik je Projekt und anschließend für eine konkrete Planversion frei. Für den ersten Versuch gelten höchstens **zwei parallele Modellaufrufe je Instanz, sechs Modellaufrufe je Auftrag einschließlich Planung und Korrekturen und eine Korrekturrunde**. Die Zähler werden gemeinsam mit dem Job in PostgreSQL aktualisiert. Eine Revision setzt sie nicht zurück. Für Werkzeugaufrufe gilt eine separate, endliche Obergrenze.
 

@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { JobState } from '../../../../libs/contracts/runs.ts';
-import { auditEvents, jobs, clientRequests } from '../../../../libs/db/schema.ts';
+import { auditEvents, jobs, clientRequests, taskPlans, runs } from '../../../../libs/db/schema.ts';
 import type { Transaction } from '../database.ts';
 import { one } from '../access/permissions.ts';
 import { settle, type Outcome } from '../billing/ledger.ts';
@@ -23,6 +23,28 @@ export async function finish(
   output?: { result?: string; suggestion?: Job['suggestion']; inputCharacters: number | null },
   outcome: Outcome = job.dispatchedAt ? 'unknown' : 'release',
 ) {
+  if (job.runId && outcome === 'unknown') {
+    // An unresolved manually confirmed provider call also freezes the task.
+    await tx
+      .update(taskPlans)
+      .set({ automationState: 'costs' })
+      .where(
+        and(
+          eq(taskPlans.automationState, 'active'),
+          inArray(
+            taskPlans.entryId,
+            tx.select({ entryId: runs.entryId }).from(runs).where(eq(runs.id, job.runId)),
+          ),
+        ),
+      );
+  } else if (job.automationId && state !== 'succeeded') {
+    await tx
+      .update(taskPlans)
+      .set({
+        automationState: state === 'cancelled' ? 'stopped' : state === 'blocked' ? 'access' : 'failed',
+      })
+      .where(and(eq(taskPlans.automationId, job.automationId), eq(taskPlans.automationState, 'active')));
+  }
   await settle(tx, job.id, outcome);
   if (job.clientRequestId)
     await tx

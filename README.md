@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Automatik](#automatische-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -43,7 +43,7 @@ docker compose -f compose.yaml -f infra/local.yaml up -d --build --wait
 
 Der Befehl erhält Datenbankpasswort, Sitzungsgeheimnis und Anbieter-Schlüssel. Wenn bisher nur der Hash gespeichert war, wird ein **neuer** Einrichtungscode erzeugt. Nutze den aktuellen Wert von `SETUP_TOKEN` aus `.env`. Docker erhält nur `SETUP_HASH`. Nach erfolgreicher Einrichtung kannst du die Zeile `SETUP_TOKEN` löschen. Lass `SETUP_HASH` stehen. Der Code kann kein zweites Owner-Konto anlegen.
 
-**Hinter einem HTTPS-Proxy** gehört die genaue öffentliche Browseradresse mit Protokoll und ggf. externem Port in `PUBLIC_URL`. Der interne Port ist davon unabhängig. Verwende dafür die [Anleitung für den VPS](infra/BETRIEB.md#port-oder-domain-ändern).
+**Hinter einem HTTPS-Proxy** gehört die genaue öffentliche Browseradresse mit Protokoll und ggf. externem Port in `PUBLIC_URL`. Der interne Port ist davon unabhängig. Siehe [Cloudflare Tunnel und Access](infra/BETRIEB.md#cloudflare-tunnel-und-access) oder [Nginx Proxy Manager](infra/BETRIEB.md#port-oder-domain-ändern).
 
 Für Einrichtung, Anmeldung und Einladungen verschlüsselt der Browser den Request-Body per JWE mit einem kurzlebigen Einmalwert. Damit stehen Passwort und Code nicht im Klartext im Netzwerk-Tab. Die Eingaben selbst bleiben am Gerät zugänglich. Außerhalb von localhost und 127.0.0.1 ist HTTPS erforderlich, auch für den sicheren Bezug des öffentlichen Schlüssels und zum Schutz der Sitzung.
 
@@ -84,7 +84,16 @@ Am Auftrag öffnest du **Arbeitsplan**. Die lokale Vorlage funktioniert ohne Sch
 5. Für **Als bestanden bestätigen** muss die Projektleitung einen menschlichen Prüfbericht aus demselben Kanal auswählen und das Ergebnis selbst bestätigen. Die Simulation führt keine echten Spieltests aus. **Als Wissen vorschlagen** legt einen unbestätigten Eintrag an. Die Projektleitung kann ihn im Bereich **Wissen** bestätigen.
 6. Erhöhe die Kapazität über **Neue Revision** auf 40 Plätze. Öffne den Arbeitsplan erneut. Manuell gewählte Profile bleiben für passende Schritte erhalten. Gesperrte Profile musst du ersetzen. Prüfe die Fälle 39, 40 und 41 und gib die neue Fassung erneut frei.
 
-Entwickler dürfen im freigegebenen Plan Profile neu zuweisen. Jede gespeicherte Änderung erzeugt eine neue Version und sperrt wartende Schritte der bisherigen Fassung. Bereits verschickte Aufrufe können noch Kosten verursachen. Alte Ergebnisse bleiben ihrer Version zugeordnet. Automatische Folgeaufrufe sind deaktiviert.
+Entwickler dürfen im freigegebenen Plan Profile neu zuweisen. Jede gespeicherte Änderung erzeugt eine neue Version und sperrt wartende Schritte der bisherigen Fassung. Bereits verschickte Aufrufe können noch Kosten verursachen. Alte Ergebnisse bleiben ihrer Version zugeordnet. Automatische Folgeaufrufe sind standardmäßig deaktiviert.
+
+## Automatische Übergaben
+
+1. Wähle als Projektleitung im freigegebenen **Arbeitsplan** zunächst **Automatik im Projekt erlauben**. Das allein startet keinen Auftrag. Prüfe die Schritte, Profile und die angegebenen Obergrenzen der konkreten Version.
+2. Wähle **Automatik für Version … starten**. Relay startet die verfügbaren lokalen Simulationsschritte und teilt die Ergebnisse im Kanal. Im Inventarbeispiel laufen Stapellogik und Speicherung parallel.
+3. Prüfe die Antworten und wähle jeweils **Ergebnis freigeben**. Erst nach beiden Freigaben startet die lokale Prüfung. Tests brauchen weiterhin einen menschlichen Beleg. Für externe Modelle öffnest du **Schritt starten** und bestätigst die konkreten Texte, den Anbieter und die Kosten einzeln. Die Automatik ruft keine MCP-Werkzeuge auf und schreibt nichts nach GitHub.
+4. Über **Automatik stoppen** sperrst du weitere automatische Übergaben dieser Version. **Im Projekt ausschalten** stoppt die Automatik projektweit. Manuell bestätigte Läufe kannst du am Auftrag stoppen. Nach einem Neustart oder einer Wiederherstellung ist eine neue Freigabe erforderlich. Eine geänderte Fassung muss erneut geprüft und freigegeben werden.
+
+Pro Instanz laufen höchstens zwei Aufrufe gleichzeitig. Bei aktivierter Projektoption gilt eine Grenze von **sechs angenommenen Aufrufen je Auftrag**, einschließlich Planung, manueller Starts und höchstens einer Korrektur. Gestoppte Versuche zählen mit. Bei einem bereits automatisierten Auftrag bleiben die Grenzen auch nach Ausschalten und über alle Revisionen hinweg bestehen. Ein neuer Versuch nach Abbruch braucht eine ausdrückliche Bestätigung. Bei unklaren Kosten muss der Owner zuerst den Verbrauch abgleichen. Planversion, Zugriff, Sitzung, Budget und Quellen werden vor der Ausführung erneut geprüft.
 
 ## Kosten und Budgets
 
@@ -200,7 +209,7 @@ Für den regulären Betrieb brauchst du einen [OAuth-Aussteller und einen kompat
 
 ## Geplanter KI-Ausbau
 
-**R01 bis R10 sind implementiert.** Beide MCP-Richtungen sind lokal geprüft. Offen sind Tests mit einem produktiven OAuth-Aussteller und Zielclient, einer echten GitHub App und kostenpflichtigen Modellanbietern. Als Nächstes folgt [R11 mit begrenzten automatischen Übergaben](docs/KI-ARBEITSPAKETE.md#r11).
+**R01 bis R11 sind implementiert.** Beide MCP-Richtungen sind lokal geprüft. Offen sind Tests mit einem produktiven OAuth-Aussteller und Zielclient, einer echten GitHub App und kostenpflichtigen Modellanbietern. Als Nächstes folgt [R12 mit einzeln freigegebenen GitHub-Pull-Requests](docs/KI-ARBEITSPAKETE.md#r12).
 
 | Stufe                       | Geplantes Ergebnis                                                                                              | Arbeitspakete                           | Personentage |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -----------: |
@@ -208,7 +217,7 @@ Für den regulären Betrieb brauchst du einen [OAuth-Aussteller und einen kompat
 | 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                        | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
 | 3 · Zusammenarbeit          | Implementiert. Arbeitspläne, manuelle Übergaben, drei Modellanbieter und persönliche Modellvergleiche.          | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
 | 4 · Externe Quellen         | GitHub liefert Code mit Commit und Zeilen. Der MCP-Pilot liefert freigegebene Spielregeln mit Revision.         | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
-| 5 · Optionale Erweiterungen | MCP-Clients können Agenten anfragen. Automatische Übergaben und freigegebene GitHub-Pull-Requests folgen.       | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
+| 5 · Optionale Erweiterungen | MCP-Clients und begrenzte automatische Übergaben sind verfügbar. GitHub-Pull-Requests folgen.                   | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
 Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich der abgeschlossenen Pakete R01 bis R03 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
 

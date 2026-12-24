@@ -18,6 +18,7 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { id } from '../../../../libs/contracts/relay.ts';
 import { review, isPending, prepareRun, startStep, stopRun } from '../../../../libs/contracts/runs.ts';
 import {
+  taskPlans,
   answerReviews,
   agentVersions,
   auditEvents,
@@ -45,6 +46,7 @@ import { audit, finish, receiptFor } from './job-state.ts';
 import { abortLocal } from './worker.ts';
 import { lockChannel } from '../chat/append-message.ts';
 import { checkAvailable, stepName } from './planning.ts';
+import { guardManualStart } from './automation.ts';
 import { reserve } from '../billing/ledger.ts';
 
 function fingerprint(selection: {
@@ -219,10 +221,8 @@ export class RunsController {
           .from(runSteps)
           .where(and(eq(runSteps.runId, run.id), eq(runSteps.id, stepId))),
       );
-      if (step.planId || step.propose) {
-        if (!data.publishToChannel) throw new ForbiddenException();
-        await lockChannel(tx, run.channelId);
-      }
+      if ((step.planId || step.propose) && !data.publishToChannel) throw new ForbiddenException();
+      await lockChannel(tx, run.channelId);
       const { selection, input } = await currentPreview(
         tx,
         person,
@@ -246,7 +246,9 @@ export class RunsController {
         accepted = last;
       } else {
         if (data.attempt !== (last?.attempt ?? 0) + 1 || (last && isPending(last.state))) conflict();
-        if (step.planId && step.planKey) await checkAvailable(tx, step.planId, step.planKey);
+        const correction =
+          step.planId && step.planKey ? await checkAvailable(tx, step.planId, step.planKey) : !!last;
+        await guardManualStart(tx, run, correction);
         accepted = one(
           await tx
             .insert(jobs)
@@ -256,6 +258,7 @@ export class RunsController {
               runId,
               stepId,
               attempt: data.attempt,
+              correction,
               sessionId: person.sessionId,
               previewId: data.previewId,
               publishToChannel: data.publishToChannel,
@@ -297,6 +300,13 @@ export class RunsController {
       if (item.state === 'queued' || item.state === 'claimed')
         return finish(tx, item, 'cancelled', 'stopped_before_dispatch', userId);
       if (item.state !== 'dispatching') return item;
+      if (item.automationId)
+        await tx
+          .update(taskPlans)
+          .set({ automationState: 'stopped' })
+          .where(
+            and(eq(taskPlans.automationId, item.automationId), eq(taskPlans.automationState, 'active')),
+          );
       const stopping = one(
         await tx.update(jobs).set({ state: 'stopping' }).where(eq(jobs.id, jobId)).returning(),
       );

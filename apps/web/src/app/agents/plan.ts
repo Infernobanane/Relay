@@ -20,6 +20,10 @@ import {
   LucideArrowRight,
 } from '@lucide/angular';
 import {
+  maxTaskCalls,
+  maxCorrections,
+  type AutomationState,
+  type AutomationChange,
   planData,
   planDraft,
   stepLimit,
@@ -63,6 +67,29 @@ export class TaskPlanDialog {
   protected readonly money = money;
   protected readonly catalog = catalog;
   protected readonly limit = stepLimit;
+  protected readonly maxCalls = maxTaskCalls;
+  protected readonly maxCorrections = maxCorrections;
+  protected readonly automationLabel: Record<AutomationState, string> = {
+    off: 'Manueller Start',
+    active: 'Automatik aktiv',
+    stopped: 'Gestoppt',
+    restart: 'Nach Neustart pausiert',
+    limit: 'Aufruf- oder Korrekturlimit erreicht',
+    costs: 'Offene Kosten prüfen',
+    access: 'Zugriff, Profil oder Quellen prüfen',
+    budget: 'Budget oder Tarif prüfen',
+    failed: 'Fehlgeschlagenen Lauf prüfen',
+    done: 'Plan abgeschlossen',
+    changed: 'Plan geändert',
+  };
+  protected automate(action: AutomationChange['action'], info: PlanData) {
+    return this.change(
+      '/automation',
+      action === 'enable' || action === 'disable'
+        ? { action, confirm: true }
+        : { action, planId: info.previous, expected: info.automation.id, confirm: true },
+    );
+  }
   protected readonly evidence = computed(() =>
     this.feed
       .messages()

@@ -1,3 +1,4 @@
+import { checkAutomation } from './automation.ts';
 import { clientInput } from '../mcp/server/access.ts';
 import { jobFiles, refresh, type Verified } from '../github/access.ts';
 import { randomUUID } from 'node:crypto';
@@ -30,6 +31,19 @@ const leaseDeadline = sql`clock_timestamp() + interval '30 seconds'`;
 // Once dispatch is possible, an expired lease must never trigger another send.
 async function claim() {
   return db.transaction(async (tx) => {
+    // Serialize only the short claim, even when two workers wake together.
+    await tx.execute(sql`select pg_advisory_xact_lock(431602)`);
+    const slots = await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(
+        and(
+          inArray(jobs.state, ['claimed', 'dispatching', 'stopping']),
+          gt(jobs.leaseUntil, sql`clock_timestamp()`),
+        ),
+      )
+      .limit(2);
+    if (slots.length >= 2) return;
     const [item] = await tx
       .select()
       .from(jobs)
@@ -106,6 +120,7 @@ async function authorizedInput(
   const channel = await lockChannel(tx, job.channelId);
   const access = await channelAccess(run.userId, job.channelId, tx);
   ensureWriter(access.role);
+  await checkAutomation(tx, job, step.planId);
   const input = await agentInput(
     tx,
     job.projectId,

@@ -1,3 +1,4 @@
+import { automationInfo, changeAutomation, advance } from './automation.ts';
 import { checkedCall } from '../mcp/access.ts';
 import { loadFiles, verifyBinding } from '../github/access.ts';
 import { randomUUID } from 'node:crypto';
@@ -30,6 +31,7 @@ import {
   agentVersions,
 } from '../../../../libs/db/schema.ts';
 import {
+  automationChange,
   savePlan,
   approvePlan,
   planData,
@@ -171,6 +173,7 @@ export class PlansController {
           }
         }
         return planData.parse({
+          automation: await automationInfo(tx, task, current),
           remaining,
           revision: task.revision,
           previous: previous?.id ?? null,
@@ -264,6 +267,24 @@ export class PlansController {
     return { ok: true };
   }
 
+  @Post('entries/:entryId/plan/automation')
+  async automation(
+    @Req() req: Request,
+    @Param('channelId') channelId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    const person = await requireUser(req);
+    const data = automationChange.parse(body);
+    await db.transaction(async (tx) => {
+      const { role, task, previous } = await forChange(tx, person.id, channelId, entryId);
+      ensureLead(role);
+      await changeAutomation(tx, task, previous, person, data);
+    });
+    notifyRuns(channelId);
+    return { ok: true };
+  }
+
   @Post('entries/:entryId/plan/release')
   async release(
     @Req() req: Request,
@@ -321,6 +342,7 @@ export class PlansController {
         approvedBy: person.id,
         evidenceId: data.evidenceId,
       });
+      await advance(tx, task.projectId, previous.id);
     });
     notifyRuns(channelId);
     return { ok: true };
