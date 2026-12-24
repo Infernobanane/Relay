@@ -80,8 +80,13 @@
           <div>
             {{ item.model }} ·
             @if (item.state !== 'blocked') {
-              {{ item.sourceIds.length + item.githubCount }}
-              {{ item.sourceIds.length + item.githubCount === 1 ? 'Quelle' : 'Quellen' }} ·
+              {{ item.sourceIds.length + item.githubCount + (item.hasTool ? 1 : 0) }}
+              {{
+                item.sourceIds.length + item.githubCount + (item.hasTool ? 1 : 0) === 1
+                  ? 'Quelle'
+                  : 'Quellen'
+              }}
+              ·
             }
             {{ item.billing?.book === 'live' ? 'Modellaufruf' : 'Simulation' }}
           </div>

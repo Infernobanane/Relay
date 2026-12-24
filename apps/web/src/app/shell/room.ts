@@ -18,8 +18,10 @@ import {
   LucideBot,
   LucideWallet,
   LucideGitBranch,
+  LucidePlug,
 } from '@lucide/angular';
 import { catalog } from '../../../../../libs/contracts/providers';
+import { McpSettings } from '../admin/mcp';
 import { GithubSettings } from '../admin/github';
 import { Billing } from '../admin/billing';
 import { channel, type Channel } from '../../../../../libs/contracts/relay';
@@ -37,8 +39,10 @@ import { failure } from '../shared/api';
     FormsModule,
     LucideWallet,
     LucideGitBranch,
+    LucidePlug,
     Billing,
     GithubSettings,
+    McpSettings,
     Settings,
     AgentEditor,
     LucideCrown,
@@ -64,6 +68,7 @@ export class Room {
   protected readonly ws = inject(Workspace);
   private readonly router = inject(Router);
   protected readonly settings = location.pathname.startsWith('/settings/');
+  protected readonly mcp = location.pathname === '/settings/mcp';
   protected readonly github = location.pathname === '/settings/github';
   protected readonly billing = location.pathname === '/settings/billing';
   protected readonly roles = roles;

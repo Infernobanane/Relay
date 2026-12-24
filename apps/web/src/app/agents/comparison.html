@@ -34,9 +34,14 @@
       Jeweils die letzte erfolgreiche Antwort auf denselben Auftrag mit identischen Anweisungen und
       Quellen. Es werden keine neuen Anfragen gesendet.
     </p>
-    @if (first.sourceIds.length || first.githubCount) {
+    @if (first.sourceIds.length || first.githubCount || first.hasTool) {
       <details>
-        <summary>Gemeinsame Quellen · {{ first.sourceIds.length + first.githubCount }}</summary>
+        <summary>
+          Gemeinsame Quellen · {{ first.sourceIds.length + first.githubCount + (first.hasTool ? 1 : 0) }}
+        </summary>
+        @if (first.hasTool) {
+          <p>Die MCP-Quelle kannst du an der jeweiligen Antwort im Chat prüfen.</p>
+        }
         @if (first.githubCount) {
           <p>Die GitHub-Quellen kannst du an der jeweiligen Antwort im Chat prüfen.</p>
         }
@@ -96,7 +101,7 @@
                   <option [ngValue]="1">1 · Unbrauchbar</option>
                 </select>
               </label>
-              @if (item.sourceIds.length || item.githubCount) {
+              @if (item.sourceIds.length || item.githubCount || item.hasTool) {
                 <label
                   >Durch Quellen belegt
                   <select

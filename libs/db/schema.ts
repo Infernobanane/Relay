@@ -1,3 +1,4 @@
+import type { CallState, Topic } from '../contracts/mcp.ts';
 import { sql } from 'drizzle-orm';
 import { numeric, jsonb } from 'drizzle-orm/pg-core';
 import type { PlanDraft, StepCost, Suggestion } from '../contracts/plans.ts';
@@ -14,6 +15,7 @@ import {
   uuid,
   pgEnum,
   unique,
+  uniqueIndex,
   primaryKey,
   foreignKey,
   serial,
@@ -355,7 +357,85 @@ export const repositoryBindings = pgTable(
   ],
 );
 
+export const mcpServers = pgTable('mcp_servers', {
+  id: id(),
+  fingerprint: text().notNull().unique(),
+  name: text().notNull(),
+  createdAt: created(),
+});
+export const toolGrants = pgTable(
+  'tool_grants',
+  {
+    id: id(),
+    ...location(),
+    serverId: uuid()
+      .notNull()
+      .references(() => mcpServers.id),
+    profileId: uuid().notNull(),
+    version: integer().notNull(),
+    tool: text().notNull(),
+    schemaVersion: integer().notNull(),
+    external: boolean().notNull().default(false),
+    dailyLimit: integer().notNull(),
+    timeoutMs: integer().notNull(),
+    userId: userRef(),
+    createdAt: created(),
+    revokedAt: instant(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'tool_channel_fk',
+      columns: [t.projectId, t.channelId],
+      foreignColumns: [channels.projectId, channels.id],
+    }),
+    foreignKey({
+      name: 'tool_profile_fk',
+      columns: [t.projectId, t.profileId, t.version],
+      foreignColumns: [agentVersions.projectId, agentVersions.profileId, agentVersions.version],
+    }),
+    unique().on(t.channelId, t.id),
+    uniqueIndex('tool_active_profile')
+      .on(t.channelId, t.profileId)
+      .where(sql`${t.revokedAt} is null`),
+  ],
+);
+export const toolCalls = pgTable(
+  'tool_calls',
+  {
+    id: id(),
+    channelId: uuid().notNull(),
+    grantId: uuid().notNull(),
+    userId: userRef(),
+    sessionId: text().notNull(),
+    requestId: uuid().notNull(),
+    entryId: uuid().notNull(),
+    revision: integer().notNull(),
+    topic: text().$type<Topic>().notNull(),
+    state: text().$type<CallState>().notNull(),
+    durationMs: integer(),
+    sourceRevision: text(),
+    body: text(),
+    createdAt: created(),
+    expiresAt: instant(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'tool_grant_fk',
+      columns: [t.channelId, t.grantId],
+      foreignColumns: [toolGrants.channelId, toolGrants.id],
+    }),
+    foreignKey({
+      name: 'tool_entry_fk',
+      columns: [t.channelId, t.entryId],
+      foreignColumns: [entries.channelId, entries.id],
+    }),
+    unique().on(t.userId, t.requestId),
+    index().on(t.channelId, t.createdAt),
+    index().on(t.expiresAt),
+  ],
+);
 const planning = () => ({
+  mcpCallId: uuid().references(() => toolCalls.id),
   github: jsonb().$type<GithubPin>(),
   propose: boolean().notNull().default(false),
   planId: uuid().references(() => taskPlans.id),

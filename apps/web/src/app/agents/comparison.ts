@@ -62,7 +62,9 @@ export class Comparison {
     for (const item of items) {
       this.ratings.set(item.jobId, {
         quality: item.review?.quality ?? 0,
-        evidence: item.review?.evidence ?? (item.sourceIds.length || item.githubCount ? '' : 'none'),
+        evidence:
+          item.review?.evidence ??
+          (item.sourceIds.length || item.githubCount || item.hasTool ? '' : 'none'),
         saved: !!item.review,
       });
     }

@@ -75,6 +75,7 @@ const commonMessage = z.object({
   files: z.array(attachment),
 });
 export const agentReply = z.strictObject({
+  hasTool: z.boolean().optional(),
   githubCount: z.int().positive().optional(),
   stepName: z.string().optional(),
   jobId: id,

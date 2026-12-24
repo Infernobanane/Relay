@@ -70,7 +70,9 @@ globalThis.fetch = async (target, init) => {
           task: 'Entwirf das Inventar mit 30 Plätzen.',
           sources: process.env.RELAY_GITHUB_APP_ID
             ? ['local slots = 30']
-            : ['Gleiche Gegenstände stapeln.'],
+            : process.env.RELAY_MCP_DEMO === 'true'
+              ? ['Speichere pro Stapel die Gegenstands-ID und die Anzahl. Prüfe beides beim Laden.']
+              : ['Gleiche Gegenstände stapeln.'],
         }))
   )
     throw new Error('Nicht freigegebene Eingabe');

@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { id, revision } from './relay.ts';
 import { fileSelection, reference } from './github.ts';
+import { toolSource } from './mcp.ts';
 import { stepKey } from './plans.ts';
 import { amount, quote } from './billing.ts';
 
@@ -53,6 +54,7 @@ export const maxSources = 5;
 export const previewRequest = z
   .strictObject({
     github: fileSelection.optional(),
+    mcpCallId: id.optional(),
     propose: z.boolean().optional(),
     planId: id.nullable().optional(),
     planKey: stepKey.nullable().optional(),
@@ -64,10 +66,14 @@ export const previewRequest = z
       .max(maxSources)
       .refine((ids) => new Set(ids).size === ids.length),
   })
-  .refine((data) => data.sourceIds.length + (data.github?.files.length ?? 0) <= maxSources)
+  .refine(
+    (data) =>
+      data.sourceIds.length + (data.github?.files.length ?? 0) + (data.mcpCallId ? 1 : 0) <= maxSources,
+  )
   .refine((data) => !!data.planId === !!data.planKey && !(data.planId && data.propose));
 export type PreviewRequest = z.infer<typeof previewRequest>;
 const previewSource = z.union([
+  toolSource,
   z.strictObject({
     id,
     body: text(10000),

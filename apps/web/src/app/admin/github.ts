@@ -10,7 +10,7 @@ import { failure } from '../shared/api';
   selector: 'relay-github-settings',
   imports: [NgTemplateOutlet, FormsModule, LucideGitBranch, LucideFileCode, LucideRefreshCw],
   templateUrl: './github.html',
-  styleUrl: './github.css',
+  styleUrl: './source-settings.css',
 })
 export class GithubSettings {
   protected readonly ws = inject(Workspace);

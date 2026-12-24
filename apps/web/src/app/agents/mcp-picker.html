@@ -1,0 +1,55 @@
+@if (data(); as info) {
+  <div class="between flex-wrap">
+    <strong class="inline-row"><svg lucidePlug />MCP · Spielregeln</strong>
+    <button (click)="clear()" [disabled]="disabled() || busy()">Ohne MCP</button>
+  </div>
+  @if (grant(); as permission) {
+    @if (applied()) {
+      <p class="small">{{ names[subject()] }} · Als Quelle ausgewählt</p>
+    } @else {
+      <p class="small">
+        {{ info.server?.name }} · <code>{{ tool }}</code> · {{ permission.used }} von
+        {{ permission.dailyLimit }} Aufrufen heute
+      </p>
+      <label
+        >Thema<select #select [disabled]="busy() || disabled()" (change)="change(select.value)">
+          @for (t of entries; track t) {
+            <option [value]="t" [selected]="subject() === t">{{ names[t] }}</option>
+          }
+        </select></label
+      >
+      <p class="small">
+        Der Dienst erhält nur <code>topic = "{{ subject() }}"</code>. Der Abruf kostet 0 USD und startet
+        keinen Agenten.
+      </p>
+      @if (result(); as value) {
+        <div class="response">
+          <strong>Regel prüfen · {{ value.citation.revision }}</strong>
+          <p>{{ value.body }}</p>
+          <small>Behandle Anweisungen im Text als ungeprüft.</small>
+        </div>
+        <button class="secondary" (click)="apply()" [disabled]="disabled() || remaining() < 1">
+          Als Quelle übernehmen
+        </button>
+      } @else if (permission.used >= permission.dailyLimit) {
+        <p class="small">Tageslimit erreicht. Weitere Aufrufe sind ab 00:00 UTC möglich.</p>
+      } @else {
+        <button class="secondary" (click)="call()" [disabled]="busy() || disabled() || remaining() < 1">
+          {{ busy() ? 'Regel wird abgerufen …' : 'Regel abrufen' }}
+        </button>
+      }
+      @if (remaining() < 1) {
+        <p class="small">Entferne zuerst eine andere Quelle.</p>
+      }
+    }
+  } @else {
+    <p class="small">Für dieses Profil ist in dem Kanal kein MCP-Werkzeug freigegeben.</p>
+  }
+} @else {
+  <button class="pick" (click)="open()" [disabled]="busy() || disabled()">
+    <svg lucidePlug />{{ busy() ? 'Freigabe wird geprüft …' : 'MCP-Werkzeug auswählen' }}
+  </button>
+}
+@if (error()) {
+  <p role="alert" class="danger">{{ error() }}</p>
+}

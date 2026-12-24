@@ -104,6 +104,9 @@
         ><svg lucideUsers />Mitglieder</a
       >
       @if (ws.lead()) {
+        <a class="row" [class.active]="mcp" routerLink="/settings/mcp" (click)="drawer.close()"
+          ><svg lucidePlug />MCP-Werkzeuge</a
+        >
         <a class="row" [class.active]="github" routerLink="/settings/github" (click)="drawer.close()"
           ><svg lucideGitBranch />GitHub-Quellen</a
         >
@@ -144,10 +147,14 @@
         <div class="scroll">
           <div class="settings">
             <a class="inline-row mb-6" routerLink="/"><svg lucideArrowLeft />Zurück zum Projekt</a>
-            @if (github) {
+            @if (github || mcp) {
               @if (ws.lead() && ws.selected()) {
                 @for (item of [ws.selected()!]; track item.id) {
-                  <relay-github-settings />
+                  @if (mcp) {
+                    <relay-mcp-settings />
+                  } @else {
+                    <relay-github-settings />
+                  }
                 }
               } @else {
                 <p>Wähle als Projektleitung einen Kanal aus.</p>

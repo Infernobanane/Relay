@@ -1,3 +1,4 @@
+import { selectedTool } from '../mcp/access.ts';
 import { NotFoundException } from '@nestjs/common';
 import { type Verified, verifyBinding, pinKey } from '../github/access.ts';
 import type { GithubPin } from '../../../../libs/contracts/github.ts';
@@ -54,7 +55,12 @@ export async function agentInput(
   projectId: string,
   channelId: string,
   entryId: string,
-  selection: Omit<PreviewRequest, 'github'> & { github?: GithubPin | null },
+  selection: Omit<PreviewRequest, 'github' | 'mcpCallId'> & {
+    github?: GithubPin | null;
+    mcpCallId?: string | null;
+    userId: string;
+    sessionId: string;
+  },
   phase: 'start' | 'publish' = 'start',
   verified?: Verified,
 ) {
@@ -92,6 +98,7 @@ export async function agentInput(
   const sources = [
     ...(await readTexts(tx, channelId, selection.sourceIds)),
     ...(selection.github ? verified!.sources : []),
+    ...(await selectedTool(tx, channelId, entryId, selection, external)),
   ];
   const base = { profile, entryId, revision: task.revision, task: task.body, sources };
   if (selection.propose) {

@@ -1,3 +1,4 @@
+import { citation, topics, type Citation } from '../../../../../libs/contracts/mcp';
 import { Component, inject, input, output, signal } from '@angular/core';
 import { LucideCornerUpLeft, LucideLink } from '@lucide/angular';
 import type { Message } from '../../../../../libs/contracts/relay';
@@ -35,6 +36,24 @@ export class AgentReply {
       this.last.set(refs.checkedAt);
     } catch {
       this.refs.set({ state: 'unknown', checkedAt: null, files: [] });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  protected readonly tool = signal<Citation | null | undefined>(undefined);
+  protected readonly topics = topics;
+  protected async inspectTool() {
+    this.busy.set(true);
+    this.tool.set(undefined);
+    try {
+      this.tool.set(
+        await this.ws.api.request(
+          'channels/' + this.ws.selected()?.id + '/mcp/references/' + this.reply().jobId,
+          citation,
+        ),
+      );
+    } catch {
+      this.tool.set(null);
     } finally {
       this.busy.set(false);
     }

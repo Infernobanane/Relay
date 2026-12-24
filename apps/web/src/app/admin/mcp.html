@@ -1,0 +1,182 @@
+<header>
+  <p class="small">{{ ws.active()?.name }} · Einstellungen</p>
+  <h1 class="inline-row"><svg lucidePlug />MCP-Werkzeuge</h1>
+  <p class="small">
+    Mitglieder mit Schreibzugriff können eine Spielregel abrufen und als Quelle prüfen. Die Antwort des
+    Agenten sehen alle im Kanal, auch Gäste.
+  </p>
+</header>
+<div class="inline-row">
+  <label class="flex-1"
+    >Kanal<select #channel [disabled]="busy()" (change)="pick(channel.value)">
+      @for (c of ws.channels(); track c.id) {
+        <option [value]="c.id" [selected]="c.id === ws.selected()?.id">
+          #{{ c.name }}{{ c.private ? ' · Privat' : '' }}
+        </option>
+      }
+    </select></label
+  >
+  <button
+    class="secondary self-end"
+    aria-label="MCP-Status aktualisieren"
+    [disabled]="busy()"
+    (click)="load()"
+  >
+    <svg lucideRefreshCw />
+  </button>
+</div>
+@if (busy()) {
+  <p role="status">Freigaben werden geprüft …</p>
+}
+@if (info(); as data) {
+  @if (data.server; as server) {
+    <section class="notice">
+      <h2 class="inline-row"><svg lucideShieldCheck />{{ server.name }}</h2>
+      <p>
+        <code>{{ tool }}</code> · Schema {{ schema }} · Nur lesen
+      </p>
+      <p>
+        Der Dienst erhält nur das Thema „inventory“, „storage“ oder „testing“. Er liefert einen Regeltext
+        und eine Revision. Aufträge und Chattexte bleiben in Relay.
+      </p>
+    </section>
+  } @else {
+    <section class="notice">
+      <h2>MCP ist ausgeschaltet</h2>
+      <p>
+        Für den lokalen Test auf dem Relay-Server <code>RELAY_MCP_DEMO=true</code> setzen und die App neu
+        starten. Die README beschreibt die Einrichtung.
+      </p>
+    </section>
+  }
+  @for (g of data.grants; track g.id) {
+    <section class="panel stack">
+      <div class="between flex-wrap gap-2">
+        <h2>{{ g.name }} · Version {{ g.version }}</h2>
+        <strong [class.danger]="!g.active">{{ g.active ? 'Freigegeben' : 'Gesperrt' }}</strong>
+      </div>
+      @if (!g.active) {
+        <p class="small">
+          Dienst oder Agentenprofil hat sich geändert. Widerrufe diese Freigabe und prüfe die neue
+          Konfiguration.
+        </p>
+      }
+      <div class="pair">
+        <div>
+          <strong>{{ g.used }} von {{ g.dailyLimit }} Aufrufen</strong>
+          <progress [value]="g.used" [max]="g.dailyLimit" aria-label="Aufrufe heute"></progress
+          ><small>Heute · UTC</small>
+        </div>
+        <div>
+          {{ g.external ? 'Modellversand nach Bestätigung' : 'Nur Simulation' }}
+          <p class="small">{{ g.timeoutMs / 1000 }} s Zeitlimit · 0 USD</p>
+        </div>
+      </div>
+      @if (confirm() === g.id) {
+        <p class="small">
+          Gespeicherte Werkzeugtexte werden gelöscht. Offene Vorschauen verlieren ihre Gültigkeit.
+        </p>
+        <div class="inline-row flex-wrap">
+          <button class="secondary danger" [disabled]="busy()" (click)="revoke(g.id)">
+            Widerruf bestätigen</button
+          ><button (click)="confirm.set('')">Abbrechen</button>
+        </div>
+      } @else {
+        <button
+          class="secondary danger justify-self-start"
+          [disabled]="busy()"
+          (click)="confirm.set(g.id)"
+        >
+          Freigabe widerrufen
+        </button>
+      }
+    </section>
+  }
+  @if (ws.person()?.owner && data.server) {
+    @if (agent(); as current) {
+      <form class="panel stack" (ngSubmit)="save()" #form="ngForm">
+        <h2>Neue Freigabe für #{{ ws.selected()?.name }}</h2>
+        <label
+          >Agentenprofil<select
+            #pickAgent
+            (change)="selected.set(pickAgent.value); free = false; external = false"
+          >
+            @for (a of available(); track a.id) {
+              <option [value]="a.id" [selected]="a.id === current.id">
+                {{ a.name }} · Version {{ a.version }} · {{ a.connection.model }}
+              </option>
+            }
+          </select></label
+        >
+        <div class="pair">
+          <label
+            >Aufrufe pro Tag<input
+              name="dailyLimit"
+              type="number"
+              min="1"
+              max="30"
+              required
+              [(ngModel)]="limit"
+          /></label>
+          <label
+            >Zeitlimit<select name="timeout" [(ngModel)]="timeout">
+              <option [ngValue]="1000">1 Sekunde</option>
+              <option [ngValue]="3000">3 Sekunden</option>
+              <option [ngValue]="5000">5 Sekunden</option>
+              <option [ngValue]="8000">8 Sekunden</option>
+            </select></label
+          >
+        </div>
+        <label class="inline-row"
+          ><input type="checkbox" name="external" [(ngModel)]="external" />Geprüfte Ergebnisse nach
+          Bestätigung an externe Modelle senden dürfen</label
+        >
+        @if (current.connection.key !== 'simulation' && !external) {
+          <p class="small">Dieses Profil benötigt die Freigabe für den Modellversand.</p>
+        }
+        <label class="inline-row"
+          ><input type="checkbox" name="free" [(ngModel)]="free" />Ich habe den Dienst geprüft und
+          bestätige, dass der Abruf kostenlos ist.</label
+        >
+        <button
+          class="primary"
+          [disabled]="
+            busy() || !free || form.invalid || (!external && current.connection.key !== 'simulation')
+          "
+        >
+          Werkzeug prüfen und freigeben
+        </button>
+      </form>
+    } @else if (!ws.activeAgents().length) {
+      <p class="small">Lege zuerst ein aktives Agentenprofil an.</p>
+    }
+  }
+  @if (data.calls.length) {
+    <section class="panel">
+      <h2>Letzte Aufrufe</h2>
+      @for (c of data.calls; track c.id) {
+        <div class="log">
+          <div class="between flex-wrap">
+            <strong>{{ c.name }} · {{ states[c.state] }}</strong
+            ><span>{{ c.createdAt | date: 'dd.MM., HH:mm:ss' }}</span>
+          </div>
+          <div>
+            {{ tool }}
+            @if (c.durationMs !== null) {
+              · {{ c.durationMs }} ms
+            }
+            @if (c.revision) {
+              · Revision {{ c.revision }}
+            }
+          </div>
+          <small
+            >Aufruf-ID <code>{{ c.id }}</code></small
+          >
+        </div>
+      }
+    </section>
+  }
+}
+@if (error()) {
+  <p class="danger" role="alert">{{ error() }}</p>
+}

@@ -73,6 +73,9 @@ export RELAY_ANTHROPIC_API_KEY=
 export RELAY_GEMINI_API_KEY=
 export RELAY_GITHUB_APP_ID=
 export RELAY_GITHUB_PRIVATE_KEY_BASE64=
+export RELAY_MCP_DEMO=false
+export RELAY_MCP_URL=
+export RELAY_MCP_TOKEN=
 export RUN_WORKERS=0
 export COMPOSE_FILE=compose.yaml:infra/local.yaml
 backup="$HOME/relay-backups/ZEITSTEMPEL"
@@ -122,6 +125,26 @@ unset RELAY_GITHUB_PRIVATE_KEY_BASE64 RELAY_GITHUB_APP_ID
 Der Export gilt für diesen Aufruf. Stelle bei einer späteren Neuerstellung des Containers beide Werte erneut bereit oder verwende die geschützte lokale `.env`. Base64 ist keine Verschlüsselung. Halte die Systemzeit synchron, da die App kurzlebige signierte Anmeldungen nutzt. Installationstokens sind auf ein Repository und lesenden Zugriff beschränkt. Relay speichert weder Tokens noch einen Dateicache in der Datenbank. Datenbanksicherungen können Pfade, Objekt-IDs, Zeilenbereiche und veröffentlichte Antworten enthalten.
 
 Bei Verdacht auf einen Schlüsselverlust sperre die Installation auf GitHub, widerrufe den betroffenen Schlüssel, ersetze ihn auf dem Server und prüfe die Kanalrechte. Die Projektleitung kann eine lokale Freigabe auch während eines GitHub-Ausfalls vollständig widerrufen. Für Testwiederherstellungen bleiben beide GitHub-Variablen leer.
+
+## MCP-Werkzeugdienst
+
+Der ausgehende [MCP-Client](../README.md#relay-und-mcp) ist standardmäßig aus. Nur `relay-app` braucht die Einstellungen. Ändere sie in der geschützten Serverkonfiguration (für eine lokale `.env` Dateimodus 600) und erstelle den Container mit den ursprünglichen Compose-Dateien neu. Der Pilot bietet drei Betriebsarten.
+
+| Betrieb                  | `RELAY_MCP_DEMO` | `RELAY_MCP_URL`                       | `RELAY_MCP_TOKEN`                             |
+| ------------------------ | ---------------- | ------------------------------------- | --------------------------------------------- |
+| Aus                      | `false`          | leer                                  | leer                                          |
+| Lokaler Test             | `true`           | leer                                  | leer                                          |
+| Eigener geprüfter Dienst | `false`          | z. B. `https://rules.example.org/mcp` | optionales Bearer-Token nur für diesen Dienst |
+
+**Lokaler Test.** Der [Testdienst](../apps/api/src/mcp/demo.ts) bindet im App-Container ausschließlich an `127.0.0.1` auf einem dynamischen Port. Er hat drei feste Texte. Öffne keinen Port am Host. Die Demo lässt sich nicht mit externer URL oder Token kombinieren.
+
+**Externer Dienst.** Prüfe zuerst Betreiber, Protokollierung, Verfügbarkeit und Kosten. Verwende nur ein kostenloses, lesendes Werkzeug ohne weitere Berechtigungen. Relay kann die Abrechnung und die tatsächlichen Rechte des Dienstes nicht kontrollieren. Gib dem Dienst keine Zugänge zu Relay, GitHub oder Modellkonten. Verwende bei Bedarf ein eigenes, auf das Werkzeug beschränktes Token. Trage Geheimnisse ausschließlich in die Serverkonfiguration ein. Die URL ist für berechtigte Mitglieder sichtbar und darf keine vertraulichen Pfade enthalten.
+
+- Erlaube im ausgehenden Netzwerk nur das geprüfte öffentliche HTTPS-Ziel auf Port 443. Verwende einen kleingeschriebenen DNS-Namen und einen Pfad wie `/mcp` oder `/rules/mcp`. IP-Literale, URL-Zugangsdaten, Query, Fragmente und Weiterleitungen sind gesperrt. Relay prüft alle aufgelösten Adressen und bindet die Verbindung an die ausgewählte Adresse und den TLS-Namen. Andere interne Dienste werden nicht unterstützt.
+- Der Dienst muss zustandsloses Streamable HTTP mit einzelnen JSON-Antworten unterstützen. Sitzungs-IDs, komprimierte Antworten, SSE, automatische Anmeldung und nachgeladene Werkzeuglisten sind gesperrt. `tools/list` muss exakt das eine [geprüfte Werkzeug samt Schema und Hinweisen](../apps/api/src/mcp/client.ts) liefern. Änderungen blockieren den Aufruf und widerrufen die betroffene Freigabe. Für eine neue Schemaversion ist eine Codeprüfung nötig.
+- Pro Anfrage gelten 4 KiB, pro Antwort 32 KiB und für den Regeltext 4 KiB UTF-8. Die gesamte Verbindung einschließlich Prüfung und Abruf hat ein Zeitlimit von 1 bis 8 Sekunden. Im Kanal sind je Profil täglich 1 bis 30 Abrufe möglich. Fehlversuche zählen mit. Eine erneute Freigabe setzt das Tageskontingent nicht zurück. Der Tageswechsel ist um 00:00 UTC.
+- Beim Wechsel von URL, Token oder Authentifizierungsgeheimnis passen bestehende Freigaben nicht mehr zur Konfiguration. Widerrufe vor einem Wechsel oder vor dem Abschalten die betroffenen Freigaben unter **MCP-Werkzeuge**, damit sie auch bei Rückkehr zur alten Konfiguration gesperrt bleiben. Bei Verdacht auf Missbrauch sperre zusätzlich das Token beim Dienst.
+- Die Datenbank enthält die Aufrufreferenz, Zuordnungen, Thema, Status, Laufzeit und Revision. Regeltexte sind höchstens 15 Minuten nutzbar. Relay entfernt abgelaufene Texte beim Start und anschließend minütlich. Der Widerruf entfernt die Texte der Freigabe sofort. Behandle Sicherungen und veröffentlichte Antworten als vertraulich, da sie Inhalte der Regeln enthalten können.
 
 ## Laufender Betrieb
 

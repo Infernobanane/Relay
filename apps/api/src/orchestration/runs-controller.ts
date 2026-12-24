@@ -52,6 +52,7 @@ function fingerprint(selection: {
   version: number;
   sourceIds: string[];
   github: GithubPin | null;
+  mcpCallId: string | null;
   planId: string | null;
   planKey: string | null;
   propose: boolean;
@@ -61,6 +62,7 @@ function fingerprint(selection: {
       selection.profileId,
       selection.version,
       selection.sourceIds,
+      ...(selection.mcpCallId ? ['mcp', selection.mcpCallId] : []),
       ...(selection.github ? [pinKey(selection.github)] : []),
       ...(selection.propose
         ? ['proposal']
@@ -139,6 +141,7 @@ export class RunsController {
           propose,
           handoffIds,
           github: selection.github,
+          mcpCallId: selection.mcpCallId,
         })
         .onConflictDoNothing();
       const step = one(
@@ -319,7 +322,11 @@ export class RunsController {
       ensureWriter(role);
       const item = one(
         await tx
-          .select({ sourceIds: runSteps.sourceIds, github: runSteps.github })
+          .select({
+            sourceIds: runSteps.sourceIds,
+            github: runSteps.github,
+            mcpCallId: runSteps.mcpCallId,
+          })
           .from(jobs)
           .innerJoin(messages, and(eq(messages.jobId, jobs.id), eq(messages.channelId, channelId)))
           .innerJoin(runs, eq(runs.id, jobs.runId))
@@ -335,7 +342,10 @@ export class RunsController {
             ),
           ),
       );
-      if ((item.sourceIds.length === 0 && !item.github) !== (data.evidence === 'none'))
+      if (
+        (item.sourceIds.length === 0 && !item.github && !item.mcpCallId) !==
+        (data.evidence === 'none')
+      )
         throw new BadRequestException();
       await tx
         .insert(answerReviews)
@@ -367,7 +377,7 @@ export class RunsController {
         >`case when ${jobs.state}='succeeded' and ${messages.id} is not null
           and ${runSteps.planId} is null and not ${runSteps.propose} then
           first_value(${jobs.id}) over (partition by ${runs.entryId},${runs.revision},
-          ${agentVersions.instructions} collate "C",${runSteps.sourceIds},${runSteps.github},${runSteps.planId},
+          ${agentVersions.instructions} collate "C",${runSteps.sourceIds},${runSteps.github},${runSteps.mcpCallId},${runSteps.planId},
           ${runSteps.propose},${jobs.state},(${messages.id} is not null)
           order by ${jobs.createdAt},${jobs.id}) end`,
         durationMs: sql<
@@ -390,6 +400,7 @@ export class RunsController {
         model: agentVersions.model,
         version: runSteps.version,
         startedBy: user.name,
+        hasTool: sql<boolean>`${jobs.state}<>'blocked' and ${runSteps.mcpCallId} is not null`,
         githubCount: sql<number>`case when ${jobs.state}='blocked' then 0 else coalesce(jsonb_array_length(${runSteps.github}->'files'),0) end`,
         sourceIds: sql<
           string[]

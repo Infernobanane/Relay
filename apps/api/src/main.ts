@@ -26,6 +26,8 @@ import { PlansController } from './orchestration/plans-controller.ts';
 import { RunsController } from './orchestration/runs-controller.ts';
 import { startWorkers } from './orchestration/worker.ts';
 import { BillingError } from './billing/ledger.ts';
+import { McpController } from './mcp/controller.ts';
+import { McpError, initializeMcp } from './mcp/access.ts';
 import { GithubController } from './github/controller.ts';
 import { BillingController } from './billing/controller.ts';
 
@@ -34,6 +36,10 @@ class ApiErrors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
     if (res.headersSent) return;
+    if (error instanceof McpError) {
+      res.status(error.getStatus()).json({ message: error.message });
+      return;
+    }
     if (error instanceof BillingError) {
       res.status(error.getStatus()).json({ message: error.message, code: error.code });
       return;
@@ -82,12 +88,14 @@ class ApiErrors implements ExceptionFilter {
     PlansController,
     BillingController,
     GithubController,
+    McpController,
   ],
 })
 class RelayModule {}
 
 const web = resolve('dist/web/browser');
 await initialize();
+await initializeMcp();
 await mkdir(mediaRoot, { recursive: true });
 await access(mediaRoot, constants.W_OK);
 const server = express();

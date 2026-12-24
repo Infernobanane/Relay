@@ -52,6 +52,7 @@ export class ChatController {
           taskMessageId: originalTask.messageId,
           sourceIds: sql<string[]>`${runSteps.sourceIds} || ${runSteps.handoffIds}`,
           stepName,
+          hasTool: sql<boolean>`${runSteps.mcpCallId} is not null`,
           githubCount: sql<number | null>`jsonb_array_length(${runSteps.github}->'files')`,
           inputCharacters: jobs.inputCharacters,
         },
@@ -118,6 +119,7 @@ export class ChatController {
           row.origin === 'agent'
             ? {
                 ...row.agent,
+                hasTool: row.agent?.hasTool || undefined,
                 githubCount: row.agent?.githubCount ?? undefined,
                 stepName: row.agent?.stepName ?? undefined,
               }

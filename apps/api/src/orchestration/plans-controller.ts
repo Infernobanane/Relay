@@ -1,3 +1,4 @@
+import { checkedCall } from '../mcp/access.ts';
 import { loadFiles, verifyBinding } from '../github/access.ts';
 import { randomUUID } from 'node:crypto';
 import {
@@ -108,7 +109,12 @@ export class PlansController {
         const current = previous?.revision === task.revision ? previous : null;
         const agents = await profiles(tx, projectId);
         const [proposal] = await tx
-          .select({ value: jobs.suggestion, name: agentVersions.name, sourceIds: runSteps.sourceIds })
+          .select({
+            value: jobs.suggestion,
+            name: agentVersions.name,
+            sourceIds: runSteps.sourceIds,
+            mcpCallId: runSteps.mcpCallId,
+          })
           .from(jobs)
           .innerJoin(runs, eq(jobs.runId, runs.id))
           .innerJoin(runSteps, eq(runSteps.id, jobs.stepId))
@@ -134,6 +140,11 @@ export class PlansController {
           .limit(1);
         const valid =
           proposal &&
+          (!proposal.mcpCallId ||
+            (await checkedCall(tx, channelId, proposal.mcpCallId).then(
+              () => true,
+              () => false,
+            ))) &&
           (await readTexts(tx, channelId, proposal.sourceIds)
             .then(() => true)
             .catch((e: unknown) => {
@@ -279,7 +290,12 @@ export class PlansController {
         throw new BadRequestException();
       const record = one(
         await tx
-          .select({ messageId: messages.id, sources: runSteps.sourceIds, github: runSteps.github })
+          .select({
+            messageId: messages.id,
+            sources: runSteps.sourceIds,
+            github: runSteps.github,
+            mcpCallId: runSteps.mcpCallId,
+          })
           .from(jobs)
           .innerJoin(runSteps, eq(jobs.stepId, runSteps.id))
           .innerJoin(messages, eq(messages.jobId, jobs.id))
@@ -294,6 +310,7 @@ export class PlansController {
           ),
       );
       await handoffs(tx, previous, data.key, verified);
+      if (record.mcpCallId) await checkedCall(tx, channelId, record.mcpCallId);
       if (record.github) await verifyBinding(tx, channelId, record.github, verified);
       await readTexts(tx, channelId, record.sources);
       await tx.insert(releases).values({
@@ -336,6 +353,7 @@ export class PlansController {
             already: releases.knowledgeId,
             sources: runSteps.sourceIds,
             github: runSteps.github,
+            mcpCallId: runSteps.mcpCallId,
             name: agentVersions.name,
           })
           .from(releases)
@@ -353,6 +371,7 @@ export class PlansController {
       );
       if (source.already) conflict();
       await handoffs(tx, previous, data.key, verified);
+      if (source.mcpCallId) await checkedCall(tx, channelId, source.mcpCallId);
       if (source.github) await verifyBinding(tx, channelId, source.github, verified);
       await readTexts(tx, channelId, source.sources);
       const text =

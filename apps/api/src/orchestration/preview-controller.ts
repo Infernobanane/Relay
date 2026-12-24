@@ -24,7 +24,7 @@ export class PreviewController {
     const data = previewRequest.parse(body);
     const verified = await loadFiles(userId, channelId, data);
     if (verified?.pin) await rememberCheck(db, channelId, verified.pin);
-    const selection = { ...data, github: verified?.pin ?? null };
+    const selection = { ...data, userId, sessionId, github: verified?.pin ?? null };
     return db.transaction(
       async (tx) => {
         const { projectId, role } = await channelAccess(userId, channelId, tx);
@@ -32,13 +32,14 @@ export class PreviewController {
 
         const input = await agentInput(tx, projectId, channelId, entryId, selection, 'start', verified);
         const quote = await calculate(tx, input, projectId);
-        const expiresAt = new Date(Date.now() + 5 * 60_000);
+        const tool = input.sources.find((s) => s.kind === 'mcp');
+        const expiresAt = new Date(
+          Math.min(Date.now() + 5 * 60_000, tool ? Date.parse(tool.expiresAt) : Infinity),
+        );
         const { id } = one(
           await tx
             .insert(agentPreviews)
             .values({
-              userId,
-              sessionId,
               projectId,
               channelId,
               entryId,

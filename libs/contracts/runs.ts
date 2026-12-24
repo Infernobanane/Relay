@@ -63,6 +63,7 @@ export const runRecord = receipt.extend({
   model: z.string(),
   startedBy: z.string(),
   sourceIds: z.array(id),
+  hasTool: z.boolean().default(false),
   githubCount: z.int().nonnegative().default(0),
   createdAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),

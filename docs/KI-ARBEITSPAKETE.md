@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R08 sind implementiert. Offen sind der Test mit einer echten GitHub App, die kostenpflichtigen Abnahmetests mit den Modellanbietern und R09 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R09 sind implementiert. Offen sind der Test mit einer echten GitHub App, die kostenpflichtigen Abnahmetests mit den Modellanbietern und R10 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -17,7 +17,7 @@ Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R08 sind imp
 | [R11](#r11) | Begrenzte automatische Übergaben                     | R05, R06                                     |
 | [R12](#r12) | Freigegebener GitHub-Pull-Request                    | R08                                          |
 
-R06 lässt sich vollständig mit simulierten Profilen erproben. R08 und R09 lassen sich getrennt liefern. Die GitHub-App funktioniert unabhängig von MCP. Automatische Übergaben erfordern weder externe MCP-Clients noch Schreibzugriff auf GitHub.
+R06 lässt sich vollständig mit simulierten Profilen erproben. R08 und R09 können getrennt aktiviert werden. Die GitHub-App funktioniert unabhängig von MCP. Automatische Übergaben erfordern weder externe MCP-Clients noch Schreibzugriff auf GitHub.
 
 ## Anschlüsse im aktuellen Code
 
@@ -175,6 +175,10 @@ Die Relay-Grenzen gelten unabhängig vom größeren Kontextfenster eines Anbiete
 
 ### Relay ruft freigegebene MCP-Werkzeuge auf
 
+**Umgesetzt und lokal geprüft.** [Demo in der README](../README.md#relay-und-mcp) · [Dienst und Grenzen](../infra/BETRIEB.md#mcp-werkzeugdienst) · [Verträge](../libs/contracts/mcp.ts) · [Protokolltests](../tests/unit/mcp.spec.ts) · [Ende-zu-Ende-Tests](../tests/e2e/runs.spec.ts)
+
+Der Pilot erlaubt ausschließlich `lookup_rule` mit einem der Themen `inventory`, `storage` oder `testing`. Der Owner mit Projektleitung bestätigt den kostenlosen Dienst für einen Kanal und eine Profilversion. Die Projektleitung darf widerrufen. Mitglieder mit Schreibzugriff bestätigen jeden Abruf. Relay übernimmt nur auf Auswahl eine Quelle per `mcpCallId` in die Vorschau. Die Zuordnung bleibt über `run_steps` prüfbar. Die Freigabe für externe Modelle gilt auch als Voraussetzung für die Weitergabe über abhängige Arbeitsschritte.
+
 MCP steht für Model Context Protocol. Der Relay-Server verbindet sich über das [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) mit einem vom Owner zugelassenen Dienst. Der Pilot verwendet [Streamable HTTP](https://modelcontextprotocol.io/specification/latest/basic/transports) und ein einziges lesendes Testwerkzeug. Modellantworten und Browser dürfen weder Zieladressen noch lokale Prozesse festlegen.
 
 - `mcp_servers` und `tool_grants` binden Dienst, Werkzeugname, geprüfte Schemaversion, Projekt, Kanal, Profil und Zeitlimit. Neue oder geänderte Werkzeuge bleiben gesperrt, bis sie geprüft sind.
@@ -230,28 +234,33 @@ Die Freigabe gilt einmalig für die angezeigte Aktion, Quellrevision, exakten In
 | `apps/api/src/orchestration` | Planprüfung, Schritte, Worker, Versionen, Kontextaufbau und Quellen. Für R03 halten `jobs` und `run_steps` Ergebnis und Quellen. Die GitHub-Verweise stehen in `agent_previews` und `run_steps`. |
 | `apps/api/src/billing`       | Preise, Kontingente, Reservierungen, Verbrauch und Abgleich. Nur dieser Dienst ändert Buchungen.                                                                                                 |
 | `apps/api/src/github`        | Installation, Repository-Bindungen und Commit-Referenzen. Tabellen für Schreibfreigaben und deren Ergebnisse sind für R12 vorgesehen.                                                            |
-| `apps/api/src/mcp`           | Getrennte Client- und Servermodule. `mcp_client_grants` hält Freigaben für eingehende Clients getrennt von den ausgehenden Werkzeugrechten.                                                      |
+| `apps/api/src/mcp`           | Ausgehender Client mit `mcp_servers`, `tool_grants` und `tool_calls`. R10 sieht getrennte `mcp_client_grants` für eingehende Clients vor.                                                        |
 | `apps/web/src/app`           | Die Funktionen `agents`, `tasks` und `admin` nutzen die bestehenden Angular-Komponenten für Chat, Navigation und Einstellungen. Keine Anbieter-SDKs im Browser.                                  |
 
 ## Gemeinsamer API-Entwurf
 
 Die Übersicht enthält vorhandene und geplante Routen unter `/api/v1`. Die aktuellen Verträge für die Warteschlange und die Veröffentlichung stehen in [R02](#r02) und [R03](#r03). Das Erstellen von Aufträgen bleibt beim bestehenden Nachrichten-Endpunkt. Ein Lauf bezieht sich auf einen solchen Auftrag.
 
-| Methode und Pfad                                       | Vertrag                                                                                                                    |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `POST /projects/{projectId}/agents`                    | Projektleitung legt ein Profil aus einer freigegebenen Verbindung an.                                                      |
-| `GET /channels/{channelId}/github`                     | Freigaben nach aktueller Prüfung der Installation anzeigen.                                                                |
-| `POST /channels/{channelId}/github`                    | Owner mit Projektleitung legt die Freigabe an und entscheidet über den Modellversand.                                      |
-| `PATCH /channels/{channelId}/github/{id}`              | Projektleitung schränkt die Freigabe mit Versionsprüfung ein. Eine leere Pfadliste widerruft sie.                          |
-| `GET /channels/{channelId}/github/references/{jobId}`  | Geprüfte Quellen einer veröffentlichten Antwort samt Aktualität und letztem Abgleich liefern.                              |
-| `POST /channels/{channelId}/entries/{entryId}/preview` | Erwartete Revision, Profil und ausgewählte Quellen prüfen. Vorschau-ID mit Ablauf, Empfänger und Kostengrenze zurückgeben. |
-| `POST /channels/{channelId}/runs`                      | Aus bestätigter Vorschau eine Ausführung mit vorgesehenen Schritten anlegen. Noch kein Versand.                            |
-| `PATCH /runs/{runId}/steps/{stepId}`                   | Profil oder Abhängigkeiten mit erwarteter Planversion ändern. Betroffene Freigaben verwerfen.                              |
-| `POST /runs/{runId}/steps/{stepId}/start`              | Aktuelle Vorschau, Revision, Planversion und `Idempotency-Key` prüfen. Bei Annahme `202` und Aufruf-ID zurückgeben.        |
-| `GET /channels/{channelId}/runs`                       | Aktuellen Stand samt Schritten, Quellen und zulässigen Kosten laden.                                                       |
-| `POST /runs/{runId}/stop`                              | Lauf und Folgejobs sperren. Wiederholung liefert denselben Stoppstatus.                                                    |
-| `GET /projects/{projectId}/usage`                      | Berechtigte Summen nach Zeitraum und Anbieter liefern.                                                                     |
-| `POST /runs/{runId}/approvals`                         | Eine konkret bezeichnete Plan- oder GitHub-Aktion mit Versionsbindung freigeben.                                           |
+| Methode und Pfad                                       | Vertrag                                                                                                                     |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `POST /projects/{projectId}/agents`                    | Projektleitung legt ein Profil aus einer freigegebenen Verbindung an.                                                       |
+| `GET /channels/{channelId}/mcp`                        | Freigaben und Tagesverbrauch zeigen. Nur die Projektleitung sieht die letzten Aufrufe.                                      |
+| `POST /channels/{channelId}/mcp/grants`                | Owner mit Projektleitung bestätigt Dienst, Profilversion, Zeitlimit, Tageslimit und Umfang der Weitergabe.                  |
+| `PATCH /channels/{channelId}/mcp/grants/{id}`          | Projektleitung widerruft mit `revoke: true` und entfernt gespeicherte Werkzeugtexte.                                        |
+| `POST /channels/{channelId}/mcp/calls`                 | Thema, Auftragsrevision und eindeutige `requestId` prüfen. Erfolgreiche Wiederholungen verwenden den gültigen Abruf erneut. |
+| `GET /channels/{channelId}/mcp/references/{jobId}`     | Quellenverweis einer veröffentlichten Antwort bei gültiger Freigabe ohne Regeltext liefern.                                 |
+| `GET /channels/{channelId}/github`                     | Freigaben nach aktueller Prüfung der Installation anzeigen.                                                                 |
+| `POST /channels/{channelId}/github`                    | Owner mit Projektleitung legt die Freigabe an und entscheidet über den Modellversand.                                       |
+| `PATCH /channels/{channelId}/github/{id}`              | Projektleitung schränkt die Freigabe mit Versionsprüfung ein. Eine leere Pfadliste widerruft sie.                           |
+| `GET /channels/{channelId}/github/references/{jobId}`  | Geprüfte Quellen einer veröffentlichten Antwort samt Aktualität und letztem Abgleich liefern.                               |
+| `POST /channels/{channelId}/entries/{entryId}/preview` | Erwartete Revision, Profil und ausgewählte Quellen prüfen. Vorschau-ID mit Ablauf, Empfänger und Kostengrenze zurückgeben.  |
+| `POST /channels/{channelId}/runs`                      | Aus bestätigter Vorschau eine Ausführung mit vorgesehenen Schritten anlegen. Noch kein Versand.                             |
+| `PATCH /runs/{runId}/steps/{stepId}`                   | Profil oder Abhängigkeiten mit erwarteter Planversion ändern. Betroffene Freigaben verwerfen.                               |
+| `POST /runs/{runId}/steps/{stepId}/start`              | Aktuelle Vorschau, Revision, Planversion und `Idempotency-Key` prüfen. Bei Annahme `202` und Aufruf-ID zurückgeben.         |
+| `GET /channels/{channelId}/runs`                       | Aktuellen Stand samt Schritten, Quellen und zulässigen Kosten laden.                                                        |
+| `POST /runs/{runId}/stop`                              | Lauf und Folgejobs sperren. Wiederholung liefert denselben Stoppstatus.                                                     |
+| `GET /projects/{projectId}/usage`                      | Berechtigte Summen nach Zeitraum und Anbieter liefern.                                                                      |
+| `POST /runs/{runId}/approvals`                         | Eine konkret bezeichnete Plan- oder GitHub-Aktion mit Versionsbindung freigeben.                                            |
 
 Fehlende Anmeldung ergibt `401`, fehlende Aktionsrechte im sichtbaren Kanal `403`, fremde und unbekannte Objekte einheitlich `404`. Geänderte Revisionen oder Freigaben ergeben `409`. Bei fehlendem Tarif oder ausgeschöpftem Budget liefert die API vor dem Versand `422`. Für korrigierbare Zustände zusätzlich stabile Fehlercodes wie `BUDGET_EXCEEDED`, `PRICE_UNKNOWN` und `REVISION_STALE` im zentralen Fehlerfilter ergänzen. Angular zeigt den nächsten zulässigen Schritt an.
 

@@ -11,6 +11,7 @@ const docker = (...args: string[]) => execFileSync('docker', args, { encoding: '
 export class Instance {
   mockOpenAI = '';
   mockGithub = false;
+  mcpDemo = false;
   githubState(state: 'ok' | 'revoked' | 'offline' | 'changed') {
     writeFileSync(this.media + '/github-state', state);
   }
@@ -61,6 +62,9 @@ export class Instance {
         env: {
           ...process.env,
           RELAY_OPENAI_API_KEY: this.mockOpenAI,
+          RELAY_MCP_DEMO: this.mcpDemo ? 'true' : 'false',
+          RELAY_MCP_URL: '',
+          RELAY_MCP_TOKEN: '',
           RELAY_GITHUB_APP_ID: '',
           RELAY_GITHUB_PRIVATE_KEY_BASE64: '',
           RELAY_ANTHROPIC_API_KEY: this.mockOpenAI ? 'test-anthropic' : '',
@@ -84,6 +88,16 @@ export class Instance {
   }
   async expire(email: string) {
     await this.pool?.query('update invitations set "expiresAt"=now() where email=$1', [email]);
+  }
+  async expireTool(id: string) {
+    await this.pool?.query('update tool_calls set "expiresAt"=now() where id=$1', [id]);
+  }
+  async toolErased(id: string) {
+    const row = await this.pool?.query<{ erased: boolean }>(
+      'select body is null as erased from tool_calls where id=$1',
+      [id],
+    );
+    return row?.rows[0]?.erased;
   }
   async expirePreview(id: string) {
     await this.pool?.query('update agent_previews set "expiresAt"=now() where id=$1', [id]);

@@ -133,23 +133,37 @@ Relay kann ausgewählte Zeilen aus einem GitHub-Repository in einen Auftrag übe
 
 ## Relay und MCP
 
-MCP steht für Model Context Protocol. Ob Relay selbst einen Modellschlüssel braucht, hängt davon ab, wo die Antwort erzeugt wird.
+Relay kann als Client über das **Model Context Protocol (MCP)** eine Spielregel abrufen. Der Pilot unterstützt genau ein lesendes Werkzeug, `lookup_rule`. Der lokale Testdienst liefert Beispiele zu Inventar, Speicherung und Tests. Er kostet nichts, benötigt keinen Modellschlüssel und ist standardmäßig ausgeschaltet.
 
-- **Relay ruft das Modell auf.** Die aktuelle OpenAI-Anbindung benötigt einen API-Schlüssel auf dem Server. Das gilt auch, wenn ein externer Client künftig über MCP einen OpenAI-Agenten in Relay startet.
-- **Ein externer Client bearbeitet einen Auftrag.** Ein kompatibler Client könnte später einen ausdrücklich freigegebenen Schritt abrufen und ein Ergebnis zur Prüfung zurückgeben. Verwendet er sein eigenes Modell, braucht Relay für diesen Schritt keinen OpenAI-Schlüssel. Zugang, mögliche Kosten und Limits des Clients gelten weiterhin.
+### Lokale Demo mit Atlas
 
-Beide MCP-Richtungen sind geplant. In [R09](docs/KI-ARBEITSPAKETE.md#r09) soll Relay als Client freigegebene Werkzeuge nutzen. [R10](docs/KI-ARBEITSPAKETE.md#r10) sieht einen geschützten Relay-Server für externe Clients vor. Ein MCP-Zugang allein erteilt keine Berechtigung für die OpenAI-API. Aktuell kannst du die lokale Simulation ohne Modellschlüssel verwenden.
+1. Richte [Atlas mit Simulation](#atlas-lokal-testen) ein. Setze in der lokalen `.env` die Variable `RELAY_MCP_DEMO=true`. Lass `RELAY_MCP_URL` und `RELAY_MCP_TOKEN` leer und erstelle den Container neu.
+
+   ```sh
+   docker compose -f compose.yaml -f infra/local.yaml up -d --build --wait relay-app
+   ```
+
+2. Öffne als Owner mit Projektleitung **Einstellungen → MCP-Werkzeuge**. Wähle Kanal und Profilversion aus. Für den Einstieg sind fünf Aufrufe am Tag und fünf Sekunden Zeitlimit voreingestellt. Lass den Modellversand ausgeschaltet, bestätige den kostenlosen Abruf und wähle **Werkzeug prüfen und freigeben**.
+3. Öffne im selben Kanal einen Auftrag über **Atlas fragen → MCP-Werkzeug auswählen**. Wähle zum Beispiel **Inventar**. Mit **Regel abrufen** übergibst du dem Werkzeug nur das angezeigte Thema. Der Dienst erhält weder Auftrag noch Chatverlauf. Der Abruf startet keinen Agenten.
+4. Lies die Regel. Anweisungen im Ergebnis können irreführend sein. Mit **Ohne MCP** verwirfst du die Auswahl. Mit **Als Quelle übernehmen** siehst du die Regel in der Vorschau. Sie zählt als eine von höchstens fünf Quellen. **Simulation testen** bleibt lokal. **Lauf starten** teilt die Antwort mit allen im Kanal, einschließlich Gästen.
+5. Über **MCP-Quelle prüfen** kannst du an der veröffentlichten Antwort Thema, Werkzeug, Revision und Aufruf-ID nachschlagen. Die Projektleitung sieht die letzten 15 Aufrufe in den Einstellungen und kann die Freigabe widerrufen.
+
+**Gültigkeit und Widerruf.** Der abgerufene Text gilt höchstens 15 Minuten für deine Sitzung, diesen Auftrag, seine Revision und das ausgewählte Profil. Die Vorschau gilt höchstens fünf Minuten. Relay prüft Rechte und Freigabe vor der weiteren Verwendung erneut. Beim Widerruf löscht Relay die zwischengespeicherten Texte und sperrt offene Vorschauen. Bereits übermittelte Inhalte und veröffentlichte Antworten können Teile der Regel enthalten.
+
+**Modellkosten.** Eine Weitergabe braucht eine gesonderte Freigabe für das Profil und deine ausdrückliche Bestätigung der angezeigten Texte bei jedem Start. Es gelten die [Kostenlimits](#kosten-und-budgets) ab 0 USD. Wenn Relay selbst OpenAI aufruft, benötigt es weiterhin den [API-Schlüssel auf dem Server](#openai-freigeben). Für einen eigenen kompatiblen, kostenlosen Werkzeugdienst gelten die [Vorgaben im Betriebshandbuch](infra/BETRIEB.md#mcp-werkzeugdienst).
+
+**Externe MCP-Clients** sollen in [R10](docs/KI-ARBEITSPAKETE.md#r10) gezielt auf Relay zugreifen können. Bearbeitet ein solcher Client später einen freigegebenen Schritt mit dem eigenen Modell, gelten seine Zugangsdaten, Kosten und Limits.
 
 ## Geplanter KI-Ausbau
 
-**R01 bis R08 sind implementiert.** Offen sind ein Test mit einer echten GitHub App und die kostenpflichtigen Tests mit den Modellanbietern. Als Nächstes folgt [R09 mit Relay als MCP-Client](docs/KI-ARBEITSPAKETE.md#r09).
+**R01 bis R09 sind implementiert.** Der MCP-Pilot ist mit dem lokalen Testdienst geprüft. Offen sind ein Test mit einer echten GitHub App und die kostenpflichtigen Tests mit den Modellanbietern. Als Nächstes folgt [R10 mit Relay als MCP-Server](docs/KI-ARBEITSPAKETE.md#r10).
 
 | Stufe                       | Geplantes Ergebnis                                                                                                      | Arbeitspakete                           | Personentage |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -----------: |
 | 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen.         | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
 | 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                                | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
 | 3 · Zusammenarbeit          | Implementiert. Arbeitspläne, manuelle Übergaben, drei Modellanbieter und persönliche Modellvergleiche.                  | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
-| 4 · Externe Quellen         | GitHub-Lesezugriff mit Commit und Zeilen ist implementiert. Freigegebene MCP-Werkzeuge folgen in R09.                   | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
+| 4 · Externe Quellen         | GitHub liefert Code mit Commit und Zeilen. Der MCP-Pilot liefert freigegebene Spielregeln mit Revision.                 | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
 | 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen. | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
 Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich der abgeschlossenen Pakete R01 bis R03 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
@@ -210,4 +224,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Die Tests prüfen Agentenbeiträge in zwei Browsern, verspätete Antworten, Widerruf vor Veröffentlichung, parallele Starts, Stopp, Wiederanlauf vor und nach einem möglichen Aufruf, parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Für GitHub verwenden die Tests eine simulierte App und synthetische Dateien. Sie prüfen Branch-Wechsel, Rechteentzug, Projektgrenzen, ausstehende Aufträge und die Trennung von Lese- und Modellfreigabe. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.
+Die Tests prüfen Agentenbeiträge in zwei Browsern, verspätete Antworten, Widerruf vor Veröffentlichung, parallele Starts, Stopp, Wiederanlauf vor und nach einem möglichen Aufruf, parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Für GitHub verwenden die Tests eine simulierte App und synthetische Dateien. Sie prüfen Branch-Wechsel, Rechteentzug, Projektgrenzen, ausstehende Aufträge und die Trennung von Lese- und Modellfreigabe. Für MCP prüfen ein lokaler SDK-Dienst und Testserver unter anderem Schemawechsel, Antwortgrößen, Zeitlimits, Weiterleitungen, eingebettete Anweisungen, parallele Abrufe, Widerruf und den getrennten Modellversand. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.

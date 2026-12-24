@@ -40,7 +40,11 @@
       @if (!purpose().planId && !purpose().propose && ws.activeAgents().length > 1) {
         <label
           >Agent
-          <select #agent [disabled]="starting()" (change)="profileId.set(agent.value); load()">
+          <select
+            #agent
+            [disabled]="starting()"
+            (change)="profileId.set(agent.value); mcp.set(undefined); load()"
+          >
             @for (profile of ws.activeAgents(); track profile.id) {
               <option [value]="profile.id" [selected]="profile.id === profileId()">
                 {{ profile.name }}
@@ -100,9 +104,19 @@
           [channelId]="channelId"
           [disabled]="starting()"
           [external]="external()"
-          [remaining]="limit - selection().length"
+          [remaining]="limit - selection().length - (mcp() ? 1 : 0)"
           (selection)="github.set($event); load()"
         />
+        @for (id of [profileId()]; track id) {
+          <relay-mcp-picker
+            [profileId]="id"
+            [channelId]="channelId"
+            [task]="task()!"
+            [disabled]="starting()"
+            [remaining]="limit - selection().length - (github()?.files?.length ?? 0)"
+            (picked)="mcp.set($event); load()"
+          />
+        }
       }
       @if (preview(); as info) {
         <div class="between flex-wrap gap-2">
@@ -132,7 +146,14 @@
         </section>
         @for (source of info.sources; track source.id) {
           <section>
-            @if (source.kind === 'github') {
+            @if (source.kind === 'mcp') {
+              <h3>MCP · {{ topics[source.citation.topic] }} · Quelle {{ $index + 1 }}</h3>
+              <p class="small">
+                {{ source.citation.tool }} · Revision {{ source.citation.revision }} ·
+                {{ source.citation.durationMs }} ms
+              </p>
+              <p>{{ source.body }}</p>
+            } @else if (source.kind === 'github') {
               <h3>GitHub · Quelle {{ $index + 1 }}</h3>
               <p class="small">
                 {{ source.file.repository }} · {{ source.file.path }} · Zeilen {{ source.file.from }}–{{
@@ -195,7 +216,7 @@
             />
             <span
               >Ich bestätige den Versand der angezeigten Texte{{
-                github() ? ' einschließlich der GitHub-Ausschnitte' : ''
+                github() || mcp() ? ' einschließlich der ausgewählten externen Quellen' : ''
               }}
               an {{ providerName() }} für maximal {{ info.maximumCost.replace('.', ',') }} USD.</span
             >

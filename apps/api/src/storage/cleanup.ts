@@ -1,3 +1,4 @@
+import { cleanupTools } from '../mcp/calls.ts';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, isNull, lt } from 'drizzle-orm';
@@ -26,6 +27,10 @@ export function scheduleCleanup() {
       .where(lt(agentPreviews.expiresAt, new Date()))
       .catch(() => console.warn('Bereinigung der Vorschauen fehlgeschlagen.'));
   };
+  const expire = () =>
+    void cleanupTools().catch(() => console.warn('Bereinigung der Werkzeugaufrufe fehlgeschlagen.'));
+  expire();
+  setInterval(expire, 60000).unref();
   run();
   setInterval(run, 3600000).unref();
 }

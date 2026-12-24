@@ -1,3 +1,5 @@
+import { McpPicker } from './mcp-picker';
+import { topics } from '../../../../../libs/contracts/mcp';
 import { GithubPicker } from './github-picker';
 import type { FileSelection } from '../../../../../libs/contracts/github';
 import { Component, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
@@ -22,7 +24,7 @@ import { isPending, receipt, runPlan, type RunPlan } from '../../../../../libs/c
   selector: 'relay-agent-preview',
   templateUrl: './preview.html',
   styleUrl: './preview.css',
-  imports: [GithubPicker, DatePipe, LucideBot, LucideX],
+  imports: [McpPicker, GithubPicker, DatePipe, LucideBot, LucideX],
 })
 export class AgentPreviewDialog {
   protected readonly ws = inject(Workspace);
@@ -56,9 +58,11 @@ export class AgentPreviewDialog {
   protected readonly starting = signal(false);
   private startKey = '';
   protected channelId = '';
+  protected readonly mcp = signal<string | null | undefined>(undefined);
+  protected readonly topics = topics;
   protected readonly github = signal<FileSelection | null | undefined>(undefined);
   protected readonly count = computed(
-    () => this.selection().length + (this.github()?.files.length ?? 0),
+    () => this.selection().length + (this.github()?.files.length ?? 0) + (this.mcp() ? 1 : 0),
   );
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -143,6 +147,7 @@ export class AgentPreviewDialog {
     this.starting.set(false);
     this.task.set(undefined);
     this.github.set(undefined);
+    this.mcp.set(undefined);
     this.preview.set(undefined);
     this.result.set(undefined);
     this.selection.set([]);
@@ -165,7 +170,7 @@ export class AgentPreviewDialog {
     this.error.set('');
     const task = this.task();
     const profile = this.ws.activeAgents().find((agent) => agent.id === this.profileId());
-    if (!task || !profile || this.github() === null) {
+    if (!task || !profile || this.mcp() === null || this.github() === null) {
       this.busy.set(false);
       return;
     }
@@ -177,6 +182,7 @@ export class AgentPreviewDialog {
         version: profile.version,
         sourceIds: this.selection(),
         github: this.github(),
+        mcpCallId: this.mcp(),
         ...this.purpose(),
       });
       if (ticket === this.request) this.preview.set(data);

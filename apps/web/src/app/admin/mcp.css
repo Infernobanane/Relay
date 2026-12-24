@@ -1,0 +1,22 @@
+progress {
+  display: block;
+  width: 100%;
+  height: 0.55rem;
+  accent-color: var(--accent);
+  margin: 0.45rem 0;
+}
+.log {
+  padding-top: 0.85rem;
+  margin-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.87rem;
+}
+.between {
+  margin: 0 0 0.25rem;
+}
+.notice h2 {
+  flex-wrap: wrap;
+}
+small {
+  font-size: 0.8rem;
+}

@@ -1,3 +1,4 @@
+import { mcpStatus, toolSource } from '../../libs/contracts/mcp.ts';
 import { githubStatus } from '../../libs/contracts/github.ts';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
@@ -30,10 +31,12 @@ async function setup(
   agentName = 'Atlas',
   mockOpenAI = '',
   mockGithub = false,
+  mcpDemo = false,
 ) {
   instance = new Instance();
   instance.mockOpenAI = mockOpenAI;
   instance.mockGithub = mockGithub;
+  instance.mcpDemo = mcpDemo;
   await instance.start(workers);
   const lead = page.request;
   const email = 'lead@example.org';
@@ -1749,10 +1752,35 @@ test('GitHub · kanalgebundene Rechte, getrennte Modellfreigabe und blockierte W
   expect(JSON.stringify(await history())).not.toContain('local slots');
 });
 
-test('GitHub · eine entzogene Quelle sperrt auch indirekte Übergaben im Arbeitsplan', async ({
+test('GitHub und MCP · entzogene Quellen sperren auch indirekte Übergaben im Arbeitsplan', async ({
   page,
 }) => {
-  const { lead, chat, task, agent, prepare, history } = await setup(page, 2, 'Atlas', '', true);
+  const { lead, chat, task, agent, prepare, history } = await setup(page, 2, 'Atlas', '', true, true);
+  const mcp = chat + '/mcp';
+  const readTools = async () => mcpStatus.parse(await (await lead.get(api + mcp)).json());
+  const grant = {
+    serverKey: (await readTools()).server!.key,
+    profileId: agent.id,
+    version: 1,
+    dailyLimit: 5,
+    timeoutMs: 5000,
+    external: false,
+    confirmFree: true,
+  };
+  expect((await post(lead, mcp + '/grants', grant)).ok()).toBe(true);
+  const grantId = (await readTools()).grants[0]!.id;
+  const rule = toolSource.parse(
+    await (
+      await post(lead, mcp + '/calls', {
+        grantId,
+        entryId: task.id,
+        revision: 1,
+        requestId: randomUUID(),
+        topic: 'inventory',
+        confirm: true,
+      })
+    ).json(),
+  );
   const path = chat + '/entries/' + task.id;
   const readPlan = async () => planData.parse(await (await lead.get(api + path + '/plan')).json());
   const draft = (await readPlan()).next;
@@ -1790,10 +1818,11 @@ test('GitHub · eine entzogene Quelle sperrt auch indirekte Übergaben im Arbeit
       version: 1,
       sourceIds: [],
       github: planKey === 'build' ? github : undefined,
+      mcpCallId: planKey === 'build' ? rule.id : undefined,
     });
   for (const key of ['build', 'store']) {
     const data = agentPreview.parse(await (await preview(key)).json());
-    expect(data.sources.map((s) => s.kind)).toEqual(key === 'build' ? ['github'] : ['handoff']);
+    expect(data.sources.map((s) => s.kind)).toEqual(key === 'build' ? ['github', 'mcp'] : ['handoff']);
     const jobId = await accepted(await start(lead, await prepare(data.id), data.id, randomUUID()));
     await expect
       .poll(async () => (await history()).find((row) => row.jobId === jobId)?.state, { timeout: 15000 })
@@ -1807,8 +1836,258 @@ test('GitHub · eine entzogene Quelle sperrt auch indirekte Übergaben im Arbeit
   const last = agentPreview.parse(await (await preview('verify')).json());
   expect(last.sources.map((s) => s.kind)).toEqual(['handoff']);
   expect(JSON.stringify(last)).not.toContain(file);
+  expect(JSON.stringify(last)).not.toContain(rule.body);
   instance.githubState('revoked');
   expect((await preview('verify')).status()).toBe(404);
   expect((await post(lead, chat + '/runs', { previewId: last.id })).status()).toBe(404);
   expect((await post(lead, path + '/plan/knowledge', { planId, key: 'store' })).status()).toBe(404);
+  instance.githubState('ok');
+  expect((await preview('verify')).ok()).toBe(true);
+  expect(
+    (await lead.patch(api + mcp + '/grants/' + grantId, { headers, data: { revoke: true } })).ok(),
+  ).toBe(true);
+  expect((await preview('verify')).status()).toBe(404);
+  expect((await post(lead, chat + '/runs', { previewId: last.id })).status()).toBe(404);
+  expect((await post(lead, path + '/plan/knowledge', { planId, key: 'store' })).status()).toBe(404);
+});
+
+test('MCP · Freigabe, lokales Werkzeug, Quellenprüfung und Widerruf', async ({ page }, info) => {
+  const { lead, chat, history } = await setup(page, 2, 'Atlas', '', false, true);
+  const path = chat + '/mcp';
+  const read = async () => mcpStatus.parse(await (await lead.get(api + path)).json());
+  const inspect = async () => {
+    const result = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+  };
+  page.setDefaultTimeout(15000);
+  await page.setViewportSize({ width: 1440, height: 1120 });
+  await page.goto('/');
+  const openSettings = page.getByRole('link', { name: 'MCP-Werkzeuge' });
+  await openSettings.click();
+  const save = page.getByRole('button', { name: 'Werkzeug prüfen und freigeben' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Aufrufe pro Tag').fill('2');
+  await page.getByRole('checkbox', { name: /kostenlos/ }).check();
+  await inspect();
+  await save.click();
+  await expect(page.getByText('Freigegeben', { exact: true })).toBeVisible();
+  expect((await read()).grants[0]).toMatchObject({
+    active: true,
+    external: false,
+    used: 0,
+    dailyLimit: 2,
+  });
+  await page.getByRole('link', { name: 'Zurück zum Projekt' }).click();
+  await page.getByRole('button', { name: 'Atlas fragen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'MCP-Werkzeug auswählen' }).click();
+  const call = dialog.getByRole('button', { name: 'Regel abrufen' });
+  await expect(dialog).toContainText('topic = "inventory"');
+  await call.click();
+  const apply = dialog.getByRole('button', { name: 'Als Quelle übernehmen' });
+  await expect(apply).toBeVisible();
+  const launch = dialog.getByRole('button', { name: 'Lauf starten' });
+  await expect(launch).toBeDisabled();
+  await expect(dialog).toContainText('Gleiche Gegenstände belegen gemeinsam einen Platz.');
+  expect(await history()).toEqual([]);
+  await inspect();
+  await page.screenshot({ path: info.outputPath('mcp-rule.png') });
+  await apply.click();
+  await expect(dialog.getByRole('heading', { name: /MCP · Inventar/ })).toBeVisible();
+  await expect(launch).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Simulation testen' }).click();
+  await expect(dialog).toContainText('eine zusätzliche Quelle');
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+  expect((await read()).calls).toHaveLength(1);
+  await page.getByRole('button', { name: 'Atlas fragen' }).click();
+  await dialog.getByRole('button', { name: 'MCP-Werkzeug auswählen' }).click();
+  await dialog.getByLabel('Thema').selectOption('storage');
+  await expect(dialog).toContainText('topic = "storage"');
+  await call.click();
+  await apply.click();
+  await expect(dialog.getByRole('heading', { name: /MCP · Speicherung/ })).toBeVisible();
+  await launch.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('mcp.png') });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await dialog.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await page.screenshot({ path: info.outputPath('mcp-mobile.png') });
+  await launch.click();
+  await page.getByRole('button', { name: 'MCP-Quelle prüfen' }).click();
+  await expect(page.getByText(/Speicherung · lookup_rule/)).toBeVisible();
+  const [job] = await history();
+  expect(job?.hasTool).toBe(true);
+  const data = await read();
+  expect(data.calls).toHaveLength(2);
+  expect(data.calls[0]).toMatchObject({ state: 'succeeded', revision: 'demo-1' });
+  expect(JSON.stringify(data)).not.toContain('Gleiche Gegenstände');
+  const url = api + path + '/references/' + job!.jobId;
+  expect(await (await lead.get(url)).json()).toMatchObject({
+    callId: data.calls[0]?.id,
+    topic: 'storage',
+  });
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await openSettings.click();
+  await expect(page.getByText('2 von 2 Aufrufen')).toBeVisible();
+  await inspect();
+  await page.screenshot({ path: info.outputPath('mcp-settings.png') });
+  await page.getByRole('button', { name: 'Freigabe widerrufen' }).click();
+  await page.getByRole('button', { name: 'Widerruf bestätigen' }).click();
+  await expect(save).toBeVisible();
+  expect((await lead.get(url)).status()).toBe(404);
+  expect(await instance.toolErased(data.calls[0]!.id)).toBe(true);
+});
+test('MCP · Kanalgrenzen, Ablauf, Tageslimit und separate Modellfreigabe', async ({ page, request }) => {
+  const { lead, chat, base, task, agent, owner, history, prepare } = await setup(
+    page,
+    0,
+    'Atlas',
+    'only-an-e2e-fixture',
+    false,
+    true,
+  );
+  const path = chat + '/mcp';
+  const read = async () => mcpStatus.parse(await (await lead.get(api + path)).json());
+  const current = await read();
+  const info = {
+    serverKey: current.server!.key,
+    profileId: agent.id,
+    version: 1,
+    dailyLimit: 2,
+    timeoutMs: 5000,
+    external: false,
+    confirmFree: true,
+  };
+  const allow = (data: object) => post(lead, path + '/grants', { ...info, ...data });
+  expect((await allow({ url: 'https://example.org/mcp' })).status()).toBe(400);
+  expect((await allow({ confirmFree: false })).status()).toBe(400);
+  expect((await allow({ serverKey: '0'.repeat(64) })).status()).toBe(409);
+  expect((await allow({})).ok()).toBe(true);
+  const [grant] = (await read()).grants;
+  const input = {
+    grantId: grant!.id,
+    entryId: task.id,
+    revision: 1,
+    requestId: randomUUID(),
+    topic: 'inventory',
+    confirm: true,
+  };
+  const call = (extra: object = {}) => post(lead, path + '/calls', { ...input, ...extra });
+  for (const extra of [
+    { topic: 1 },
+    { topic: 'github_write' },
+    { confirm: false },
+    { name: 'write' },
+    { url: 'http://localhost/mcp' },
+  ]) {
+    expect((await call(extra)).status()).toBe(400);
+  }
+  const other = channel.parse(
+    await (await post(lead, base + '/channels', { name: 'Intern', private: true, members: [] })).json(),
+  );
+  expect((await post(lead, 'channels/' + other.id + '/mcp/calls', input)).status()).toBe(404);
+  const first = toolSource.parse(await (await call()).json());
+  expect(toolSource.parse(await (await call()).json())).toEqual(first);
+  expect((await call({ topic: 'testing' })).status()).toBe(409);
+  const previewPath = chat + '/entries/' + task.id + '/preview';
+  const from = (mcpCallId: string, profileId = agent.id) => ({
+    revision: 1,
+    profileId,
+    version: 1,
+    sourceIds: [],
+    mcpCallId,
+  });
+  await login(request, owner.email, owner.password);
+  expect((await post(request, previewPath, from(first.id))).status()).toBe(404);
+  expect((await read()).grants[0]?.used).toBe(1);
+  await instance.expireTool(first.id);
+  expect((await post(lead, previewPath, from(first.id))).status()).toBe(404);
+  const race = await Promise.all([call({ requestId: randomUUID() }), call({ requestId: randomUUID() })]);
+  expect(race.filter((r) => r.ok())).toHaveLength(1);
+  expect(race.find((r) => !r.ok())?.status()).toBe(429);
+  const second = toolSource.parse(await race.find((r) => r.ok())!.json());
+  const draft = agentPreview.parse(await (await post(lead, previewPath, from(second.id))).json());
+  const blocked = await accepted(await start(lead, await prepare(draft.id), draft.id, randomUUID()));
+  const edit = (path: string, data: object) => lead.patch(api + path, { data, headers });
+  expect((await edit(path + '/grants/' + grant!.id, { revoke: true })).ok()).toBe(true);
+  expect((await post(lead, chat + '/runs', { previewId: draft.id })).status()).toBe(404);
+  expect((await allow({})).ok()).toBe(true);
+  const replacement = (await read()).grants[0]!;
+  expect((await call({ grantId: replacement.id, requestId: randomUUID() })).status()).toBe(429);
+  expect((await read()).calls).toHaveLength(2);
+  expect(
+    (
+      await edit('billing/providers/openai', {
+        validUntil: new Date(Date.now() + 86400000).toISOString(),
+        inputRate: '2',
+        cachedRate: '1',
+        outputRate: '8',
+      })
+    ).ok(),
+  ).toBe(true);
+  expect((await edit(base + '/providers/openai', { enabled: true })).ok()).toBe(true);
+  const live = agentProfile.parse(
+    await (
+      await post(lead, base + '/agents', {
+        name: 'Nova',
+        lead: false,
+        instructions: agent.instructions,
+        provider: 'openai',
+      })
+    ).json(),
+  );
+  expect((await allow({ profileId: live.id })).status()).toBe(403);
+  expect((await allow({ profileId: live.id, external: true })).ok()).toBe(true);
+  const liveGrant = (await read()).grants.find((g) => g.profileId === live.id)!;
+  const source = toolSource.parse(
+    await (await call({ requestId: randomUUID(), grantId: liveGrant.id, topic: 'storage' })).json(),
+  );
+  expect((await post(lead, previewPath, from(source.id))).status()).toBe(404);
+  const preview = agentPreview.parse(
+    await (await post(lead, previewPath, from(source.id, live.id))).json(),
+  );
+  const plan = await prepare(preview.id);
+  expect((await start(lead, plan, preview.id, randomUUID())).status()).toBe(403);
+  const send = () =>
+    post(
+      lead,
+      'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+      {
+        previewId: preview.id,
+        planVersion: plan.planVersion,
+        attempt: 1,
+        publishToChannel: true,
+        confirmProvider: 'openai',
+      },
+      randomUUID(),
+    );
+  expect((await send()).status()).toBe(422);
+  for (const scope of ['instance', 'project']) {
+    expect(
+      (
+        await edit(base + '/budgets', {
+          scope,
+          book: 'live',
+          month: new Date().toISOString().slice(0, 7),
+          limit: '1',
+          perCall: '0.03',
+        })
+      ).ok(),
+    ).toBe(true);
+  }
+  const job = await accepted(await send());
+  await instance.restart(2);
+  await expect
+    .poll(async () => (await history()).find((v) => v.jobId === job)?.state, { timeout: 15000 })
+    .toBe('succeeded');
+  await expect
+    .poll(async () => (await history()).find((v) => v.jobId === blocked)?.state)
+    .toBe('blocked');
+  expect((await history()).find((v) => v.jobId === blocked)?.billing?.state).toBe('released');
+  expect((await read()).calls).toHaveLength(3);
+  expect(JSON.stringify(await history())).not.toContain('Speichere pro Stapel');
 });

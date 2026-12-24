@@ -51,10 +51,31 @@
     }
   }
 }
+@if (info.hasTool && ws.writable()) {
+  <button class="reference" [disabled]="busy()" (click)="inspectTool()">
+    <svg lucideLink />MCP-Quelle prüfen
+  </button>
+  @if (tool(); as source) {
+    <div class="small" role="status">
+      {{ topics[source.topic] }} · {{ source.tool }} · Revision {{ source.revision }} ·
+      {{ source.durationMs }} ms
+      <div>
+        Werkzeugaufruf <code>{{ source.callId }}</code>
+      </div>
+    </div>
+  } @else if (tool() === null) {
+    <p role="status" class="small">Quelle nicht verfügbar oder Freigabe entzogen.</p>
+  }
+}
 <details class="small">
   <summary>
-    {{ info.model }} · {{ info.sourceIds.length + (info.githubCount ?? 0) }}
-    {{ info.sourceIds.length + (info.githubCount ?? 0) === 1 ? 'Quelle' : 'Quellen' }} · Details
+    {{ info.model }} · {{ info.sourceIds.length + (info.githubCount ?? 0) + (info.hasTool ? 1 : 0) }}
+    {{
+      info.sourceIds.length + (info.githubCount ?? 0) + (info.hasTool ? 1 : 0) === 1
+        ? 'Quelle'
+        : 'Quellen'
+    }}
+    · Details
   </summary>
   <div>
     Profilversion {{ info.version }} ·

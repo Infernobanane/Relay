@@ -1,3 +1,4 @@
+import { checkedCall } from '../mcp/access.ts';
 import { type Verified, verifyBinding } from '../github/access.ts';
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import {
@@ -177,6 +178,7 @@ export async function handoffs(
       body: messages.body,
       sources: runSteps.sourceIds,
       github: runSteps.github,
+      mcpCallId: runSteps.mcpCallId,
     })
     .from(releases)
     .innerJoin(jobs, and(eq(jobs.id, releases.jobId), eq(jobs.state, 'succeeded')))
@@ -208,9 +210,11 @@ export async function handoffs(
     one(plan.draft.steps.filter((s) => s.key === k)).requires.forEach(visit);
   }
   step.requires.forEach(visit);
-  for (const row of rows)
-    if (checked.has(row.key) && row.github)
-      await verifyBinding(tx, plan.channelId, row.github, verified, external);
+  for (const row of rows) {
+    if (!checked.has(row.key)) continue;
+    if (row.github) await verifyBinding(tx, plan.channelId, row.github, verified, external);
+    if (row.mcpCallId) await checkedCall(tx, plan.channelId, row.mcpCallId, external);
+  }
   await readTexts(tx, plan.channelId, [...sources]);
   return step.requires.map((k) => {
     const { id, body } = one(rows.filter((row) => row.key === k));
