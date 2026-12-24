@@ -14,5 +14,5 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /out/ ./
 USER node
-EXPOSE 4317
+EXPOSE 4316
 CMD ["node", "dist/server/apps/api/src/main.js"]
