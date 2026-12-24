@@ -683,7 +683,10 @@ test('Budgets · Zwei Reservierungen konkurrieren um 0,05 USD, nur eine startet'
   await page.getByRole('link', { name: 'Kosten & Budgets' }).click();
   await expect(page.getByText('0,015 USD', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Projekt Roblox bearbeiten' }).click();
-  await page.getByLabel('Monatslimit').fill('1,2');
+  const monthlyLimit = page.getByRole('dialog').getByRole('textbox', { name: 'Monatslimit' });
+  await expect(monthlyLimit).toHaveValue('1,00');
+  await monthlyLimit.fill('1,2');
+  await expect(monthlyLimit).toHaveValue('1,2');
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('0,215 USD', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('budgets.png') });
@@ -792,8 +795,8 @@ test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwec
   expect((await report()).instance?.available).toBe('0.00');
   expect((await report()).project?.available).toBe('0.00');
   await page.screenshot({ path: info.outputPath('openai-budget.png') });
-  await page.getByTitle('Atlas bearbeiten').click();
-  await expect(dialog.getByRole('option', { name: /OpenAI/ })).toBeEnabled();
+  await page.getByRole('button', { name: /Atlas Simulation .*bearbeiten/ }).click();
+  await expect(dialog.locator('option[value="openai"]')).toBeEnabled();
   await dialog.getByRole('combobox', { name: 'Modell' }).selectOption('openai');
   await dialog.getByRole('button', { name: 'Änderungen speichern' }).click();
   await expect(dialog).toHaveCount(0);
