@@ -42,7 +42,7 @@ export class ChannelFeed {
     });
   }
   private connect() {
-    const url = new URL('/api/v1/live/' + this.id, location.origin);
+    const url = new URL('api/v1/live/' + this.id, document.baseURI);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(url);
     this.socket = socket;

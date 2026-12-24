@@ -40,6 +40,9 @@ services:
       RUN_WORKERS: ${RUN_WORKERS:-2}
       DATABASE_URL: postgres://relay:${POSTGRES_PASSWORD:?}@relay-postgres:5432/relay
       PORT: ${PORT:-4316}
+      # Öffentliche Browseradresse mit optionalem Unterpfad, unabhängig vom Tunnelziel.
+      # Beispiel für eine feste Zuordnung: PUBLIC_URL: "https://relay.example.org/team"
+      # Leer lassen, um die HTTPS-Adresse mit dem Einrichtungscode zu bestätigen.
       PUBLIC_URL: ${PUBLIC_URL:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       SETUP_HASH: ${SETUP_HASH:?}

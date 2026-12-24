@@ -1,3 +1,4 @@
+import { appPath } from '../shared/path';
 import { Component, computed, effect, inject, signal, DestroyRef } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -60,7 +61,7 @@ import { Appearance } from '../shared/appearance';
 })
 export class Settings {
   protected readonly ws = inject(Workspace);
-  protected readonly membersPage = location.pathname === '/settings/members';
+  protected readonly membersPage = appPath() === '/settings/members';
   protected readonly roles = roles;
   protected readonly options = role.options;
   protected readonly sessions = signal<z.infer<typeof sessions>>([]);

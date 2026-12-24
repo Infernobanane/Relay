@@ -1,3 +1,4 @@
+import { appPath } from './path';
 import { Component, signal, effect, inject, Injectable, input } from '@angular/core';
 import { LucideSun, LucideMoon, LucideContrast } from '@lucide/angular';
 import { Workspace } from './workspace';
@@ -66,7 +67,7 @@ export class Appearance {
   protected readonly workspace = inject(Workspace);
   readonly panel = input(false);
   protected get invite() {
-    return location.pathname === '/invite';
+    return appPath() === '/invite';
   }
   protected readonly theme = inject(Theme);
 }

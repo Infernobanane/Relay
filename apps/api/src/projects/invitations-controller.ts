@@ -5,7 +5,7 @@ import { eq, and, isNull, gt, sql } from 'drizzle-orm';
 import { accept, invite, ticket } from '../../../../libs/contracts/relay.ts';
 import { invitations as links, projects, user, members } from '../../../../libs/db/schema.ts';
 import { db } from '../database.ts';
-import { env } from '../config.ts';
+import { address } from '../config.ts';
 import { openCredentials } from '../identity/credentials.ts';
 import { digest, current, createAccount, requireUser } from '../identity/auth.ts';
 import { ensureLead, one, projectRole, checkId, conflict } from '../access/permissions.ts';
@@ -36,7 +36,7 @@ export class InvitationsController {
         .where(and(eq(links.projectId, id), eq(links.email, data.email), unused()));
       await tx.insert(links).values({ ...data, projectId: id, hash: digest(token), expiresAt });
     });
-    return { url: env.PUBLIC_URL + '/invite#' + token };
+    return { url: address.url + '/invite#' + token };
   }
 
   @Delete('projects/:id/invitations/:link')

@@ -7,7 +7,13 @@ const email = z.email().max(254).toLowerCase();
 const password = z.string().min(12).max(128);
 const token = z.string().min(24).max(128);
 export const named = z.strictObject({ name: label });
-export const setup = named.extend({ instance: label, email, password, token });
+export const setup = named.extend({
+  instance: label,
+  email,
+  password,
+  token,
+  bindOrigin: z.string().max(512).optional(),
+});
 export const invite = z.strictObject({ email, role });
 export const ticket = z.strictObject({ token });
 export const accept = ticket.extend({ name: label.optional(), password: password.optional() });
@@ -23,6 +29,7 @@ export const channel = named.extend({ id, private: z.boolean() });
 export type Channel = z.infer<typeof channel>;
 export const state = z.object({
   ready: z.boolean(),
+  routing: z.object({ url: z.string(), origins: z.array(z.string()), canBind: z.boolean() }),
   user: profile.nullable(),
   instance: z.string().optional(),
   projects: z.array(project),

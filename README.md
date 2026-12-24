@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Automatik](#automatische-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Tunnel und öffentliche Adresse](#tunnel-und-öffentliche-adresse) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Automatik](#automatische-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -15,7 +15,7 @@ npm run config:init
 docker compose -f compose.yaml -f infra/local.yaml up -d --build --wait
 ```
 
-1. Kopiere den Wert von `SETUP_TOKEN` aus `.env` und öffne [die Einrichtung](http://localhost:4316/setup). Das Skript erzeugt die lokale Datei `.env` und überschreibt keine bestehende Konfiguration.
+1. Kopiere den Einrichtungscode aus dem Terminal oder den Wert von `SETUP_TOKEN` aus `.env` und öffne [die Einrichtung](http://localhost:4316/setup). Das Skript erzeugt die lokale Datei `.env` und überschreibt keine bestehende Konfiguration.
 2. Lege die Instanz und das erste Owner-Konto mit einem Passwort ab zwölf Zeichen an. Erstelle das Projekt **Roblox** und ein zweites privates Projekt.
 3. Wähle **Roblox → Mitglieder**, gib die E-Mail-Adresse ein, wähle **Entwickler** und erstelle den Link. Gib ihn persönlich weiter. Für den lokalen Test öffnest du ihn in einem zweiten Browserprofil auf demselben Rechner. Die Vorschau verbraucht die Einladung nicht.
 4. Prüfe mit dem zweiten Konto, dass nur Roblox erscheint. Schreibe eine Nachricht, teile ein Foto und erstelle einen Auftrag. Entferne das Konto unter **Mitglieder** und prüfe, dass der Zugriff im offenen Browser endet.
@@ -28,6 +28,29 @@ Zum Stoppen und erneuten Starten der lokalen Container bleiben die Volumes erhal
 docker compose -f compose.yaml -f infra/local.yaml stop
 docker compose -f compose.yaml -f infra/local.yaml up -d --wait
 ```
+
+### Tunnel und öffentliche Adresse
+
+Bei einer **neuen Instanz** darf `PUBLIC_URL=` leer bleiben. Öffne nach der Anmeldung an deinem vorgeschalteten Zugangsschutz die öffentliche HTTPS-Adresse mit `/setup`. Prüfe die angezeigte Adresse und gib den Einrichtungscode ein. Mit **Instanz erstellen** speichert Relay die HTTPS-Adresse zusammen mit dem ersten Owner-Konto. Danach gilt sie auch nach einem Neustart. Eine lokale Einrichtung über HTTP bleibt lokal.
+
+**Feste Domain, Unterpfad oder bestehende Instanz** · Setze `PUBLIC_URL` auf die vollständige Basisadresse im Browser. Sie hat Vorrang vor der bei der Ersteinrichtung gespeicherten Adresse. Eine Hauptdomain und ihre Subdomain sind verschiedene Herkünfte.
+
+| Adresse im Browser                     | Wert für `PUBLIC_URL`            | Internes Ziel eines Tunnels auf dem Host       |
+| -------------------------------------- | -------------------------------- | ---------------------------------------------- |
+| `https://relay.example.org/setup`      | `https://relay.example.org`      | `http://127.0.0.1:4316`                        |
+| `https://example.org/apps/relay/setup` | `https://example.org/apps/relay` | `http://127.0.0.1:4316` mit unverändertem Pfad |
+
+Bei **403 „Nicht zugelassene Herkunft“** hinter einem Tunnel ersetze die Beispieldomain durch die exakte Browseradresse und verwende bei einer vorhandenen `.env` diese Befehle für einen Tunnel auf dem Docker-Host.
+
+```sh
+git pull --ff-only
+npm run config:repair -- https://relay.example.org 4316
+docker compose -f compose.yaml -f infra/tunnel.yaml up -d --build --force-recreate --wait relay-app
+```
+
+Läuft der Tunnel in einem eigenen Container im gleichen Docker-Netz, nutze `http://relay-app:4316` und `docker compose up -d --build --force-recreate --wait relay-app`. Details stehen unter [Cloudflare Tunnel und Access](infra/BETRIEB.md#cloudflare-tunnel-und-access).
+
+**Einrichtungscode** · `config:init` und `config:repair` zeigen den Code im Terminal an. `npm run config:token` zeigt einen vorhandenen Code erneut an, ohne die Datei zu ändern. Im Formular blendet das Augensymbol den eingegebenen Code unabhängig vom Passwort ein und aus. Verwende für automatisierte Installationen `--no-print-token`, z. B. `npm run config:init -- https://relay.example.org --no-print-token`. Teile weder Terminalausgabe noch `.env`.
 
 ### Port ändern oder die Ersteinrichtung reparieren
 
@@ -43,7 +66,7 @@ docker compose -f compose.yaml -f infra/local.yaml up -d --build --wait
 
 Der Befehl erhält Datenbankpasswort, Sitzungsgeheimnis und Anbieter-Schlüssel. Wenn bisher nur der Hash gespeichert war, wird ein **neuer** Einrichtungscode erzeugt. Nutze den aktuellen Wert von `SETUP_TOKEN` aus `.env`. Docker erhält nur `SETUP_HASH`. Nach erfolgreicher Einrichtung kannst du die Zeile `SETUP_TOKEN` löschen. Lass `SETUP_HASH` stehen. Der Code kann kein zweites Owner-Konto anlegen.
 
-**Hinter einem HTTPS-Proxy** gehört die genaue öffentliche Browseradresse mit Protokoll und ggf. externem Port in `PUBLIC_URL`. Der interne Port ist davon unabhängig. Siehe [Cloudflare Tunnel und Access](infra/BETRIEB.md#cloudflare-tunnel-und-access) oder [Nginx Proxy Manager](infra/BETRIEB.md#port-oder-domain-ändern).
+Für ein späteres Umziehen auf einen anderen Host oder in einen Unterpfad siehe [Port oder Domain ändern](infra/BETRIEB.md#port-oder-domain-ändern).
 
 Für Einrichtung, Anmeldung und Einladungen verschlüsselt der Browser den Request-Body per JWE mit einem kurzlebigen Einmalwert. Damit stehen Passwort und Code nicht im Klartext im Netzwerk-Tab. Die Eingaben selbst bleiben am Gerät zugänglich. Außerhalb von localhost und 127.0.0.1 ist HTTPS erforderlich, auch für den sicheren Bezug des öffentlichen Schlüssels und zum Schutz der Sitzung.
 

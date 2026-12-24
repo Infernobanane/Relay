@@ -163,14 +163,14 @@
             @for (file of item.files; track file.id) {
               @if (tab() !== 'media' || file.mime.startsWith(media())) {
                 @if (file.mime.startsWith('image/')) {
-                  <a [href]="'/api/v1/attachments/' + file.id" target="_blank" rel="noopener"
-                    ><img loading="lazy" [src]="'/api/v1/attachments/' + file.id" [alt]="file.name"
+                  <a [href]="'api/v1/attachments/' + file.id" target="_blank" rel="noopener"
+                    ><img loading="lazy" [src]="'api/v1/attachments/' + file.id" [alt]="file.name"
                   /></a>
                 } @else {
                   <video
                     controls
                     preload="metadata"
-                    [src]="'/api/v1/attachments/' + file.id"
+                    [src]="'api/v1/attachments/' + file.id"
                     [attr.aria-label]="file.name"
                   ></video>
                 }

@@ -1,6 +1,6 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { trustedOrigins } from '../config.ts';
+import { address } from '../config.ts';
 import { channelAccess } from '../access/permissions.ts';
 import { requireUser } from '../identity/auth.ts';
 
@@ -54,8 +54,11 @@ async function validate(client: WebSocket, sub: Subscription, notify?: 'refresh'
 export function attachLive(server: Server) {
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   server.on('upgrade', (req, socket, head) => {
-    const channelId = /^\/api\/v1\/live\/([a-f0-9-]+)$/.exec(req.url ?? '')?.[1];
-    if (!channelId || !trustedOrigins.includes(req.headers.origin ?? '')) {
+    const path = req.url ?? '';
+    const channelId = path.startsWith(address.prefix + '/')
+      ? /^\/api\/v1\/live\/([a-f0-9-]+)$/.exec(path.slice(address.prefix.length))?.[1]
+      : undefined;
+    if (!channelId || !address.origins.includes(req.headers.origin ?? '')) {
       socket.destroy();
       return;
     }

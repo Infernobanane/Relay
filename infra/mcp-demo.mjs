@@ -1,3 +1,4 @@
+import { publicAddress } from '../libs/contracts/address.ts';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -8,7 +9,9 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 // Local smoke test. Only the ephemeral public key is printed. The matching
 // issuer is disallowed on public Relay installations.
 const issuer = 'https://demo.invalid/' + randomUUID();
-const endpoint = new URL('http://localhost:' + (process.env.PORT || 4316) + '/mcp');
+const address = publicAddress(process.env.PUBLIC_URL || '', Number(process.env.PORT || 4316));
+if (!address.local) throw new Error('Die MCP-Demo benötigt eine lokale HTTP-Adresse.');
+const endpoint = new URL(address.url + '/mcp');
 const { publicKey, privateKey } = await generateKeyPair('ES256');
 const kid = 'local';
 const keys = Buffer.from(JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid }] })).toString(

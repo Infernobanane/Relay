@@ -6,7 +6,31 @@
   </div>
   <div class="form-area">
     <div class="form-body">
-      @if (invite && invalid()) {
+      @if (mismatch) {
+        <h1>Adresse prüfen</h1>
+        <div class="routing" role="alert">
+          <p>
+            Relay ist für <strong>{{ routing.url }}</strong> konfiguriert. Du öffnest
+            <strong>{{ publicUrl }}</strong>.
+          </p>
+          @if (publicUrl.startsWith('https://')) {
+            <p>
+              Wenn die Browseradresse stimmt, übernimm diese Zeile in die Serverdatei
+              <strong>.env</strong>.
+            </p>
+            <code>PUBLIC_URL={{ publicUrl }}</code>
+            <p>
+              Erstelle anschließend den App-Container neu und lade diese Seite erneut. Der interne Port
+              des Tunnels bleibt unverändert.
+            </p>
+          } @else {
+            <p>
+              Öffne Relay über die konfigurierte HTTPS-Adresse oder prüfe den lokalen Port. Der Browser
+              benötigt eine sichere Verbindung.
+            </p>
+          }
+        </div>
+      } @else if (invite && invalid()) {
         <h1>Einladung ungültig</h1>
         <p>
           {{
@@ -14,7 +38,7 @@
               'Der Link ist abgelaufen, wurde widerrufen oder bereits eingelöst. Bitte die Projektleitung um einen neuen Link.'
           }}
         </p>
-        <a href="/login">Zur Anmeldung</a>
+        <a href="login">Zur Anmeldung</a>
       } @else if (invite && !details()) {
         <p role="status">Einladung wird geprüft …</p>
       } @else {
@@ -39,6 +63,15 @@
         } @else {
           <form (ngSubmit)="submit()" ngNativeValidate>
             @if (setup) {
+              @if (bind) {
+                <div class="binding">
+                  <strong>{{ publicUrl }}</strong>
+                  <span
+                    >Mit der Einrichtung speicherst du diese Adresse für Anmeldungen und
+                    Einladungen.</span
+                  >
+                </div>
+              }
               <label
                 >Einrichtungscode<span class="field"
                   ><svg lucideKeyRound /><input
@@ -46,8 +79,23 @@
                     autocomplete="off"
                     name="token"
                     [(ngModel)]="token"
-                    placeholder="SETUP_TOKEN aus .env"
-                    type="password" /></span
+                    placeholder="Aus Terminal oder .env"
+                    [type]="showToken() ? 'text' : 'password'"
+                  />
+                  <button
+                    class="icon"
+                    type="button"
+                    [attr.aria-label]="
+                      showToken() ? 'Einrichtungscode ausblenden' : 'Einrichtungscode anzeigen'
+                    "
+                    (click)="showToken.set(!showToken())"
+                  >
+                    @if (showToken()) {
+                      <svg lucideEyeOff />
+                    } @else {
+                      <svg lucideEye />
+                    }
+                  </button> </span
               ></label>
               <label
                 >Instanzname<span class="field"

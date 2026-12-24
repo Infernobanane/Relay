@@ -18,7 +18,8 @@ import { and, eq, gt, sql } from 'drizzle-orm';
 import { setup } from '../../../../libs/contracts/relay.ts';
 import { instance, members, projects, session } from '../../../../libs/db/schema.ts';
 import { db } from '../database.ts';
-import { env } from '../config.ts';
+import { env, address, canBind, loadAddress } from '../config.ts';
+import { secureOrigin } from '../../../../libs/contracts/address.ts';
 import { auth, createAccount, current, digest, requireUser } from './auth.ts';
 import { conflict } from '../access/permissions.ts';
 import { disconnect } from '../chat/live.ts';
@@ -29,8 +30,9 @@ export class IdentityController {
   @Get('v1/state')
   async state(@Req() req: Request) {
     const [settings] = await db.select().from(instance);
-    const person = await current(req);
-    if (!settings || !person) return { ready: !!settings, user: null, projects: [] };
+    const routing = { url: address.url, origins: address.origins, canBind };
+    const person = settings ? await current(req) : null;
+    if (!settings || !person) return { ready: !!settings, user: null, projects: [], routing };
     const list = await db
       .select({ id: projects.id, name: projects.name, role: members.role })
       .from(projects)
@@ -38,7 +40,13 @@ export class IdentityController {
       .where(eq(members.userId, person.id))
       .orderBy(projects.createdAt);
     const { id, email, name, owner } = person;
-    return { ready: true, user: { id, email, name, owner }, instance: settings.name, projects: list };
+    return {
+      ready: true,
+      routing,
+      user: { id, email, name, owner },
+      instance: settings.name,
+      projects: list,
+    };
   }
 
   @Get('v1/identity/challenge')
@@ -47,22 +55,35 @@ export class IdentityController {
   }
 
   @Post('v1/setup')
-  async setup(@Body() body: unknown) {
+  async setup(@Req() req: Request, @Body() body: unknown) {
     const input = setup.parse(await openCredentials(body, 'setup'));
+    const origin = req.headers.origin;
+    // A rewritten Origin must never silently turn a public installation into a local one.
+    const setupOrigin = input.bindOrigin ?? null;
+    if (setupOrigin !== null) {
+      if (
+        !canBind ||
+        !secureOrigin(origin) ||
+        setupOrigin !== origin ||
+        req.headers['sec-fetch-site'] !== 'same-origin'
+      )
+        throw new ForbiddenException();
+    } else if (!address.origins.includes(origin ?? '')) throw new ForbiddenException();
     if (digest(input.token) !== env.SETUP_HASH)
       throw new ForbiddenException('Einrichtungscode ungültig.');
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(431601)`);
       if ((await tx.select().from(instance)).length) conflict();
-      await tx.insert(instance).values({ name: input.instance });
+      await tx.insert(instance).values({ name: input.instance, setupOrigin });
       await createAccount(tx, input.email, input.name, input.password, true);
     });
+    loadAddress({ setupOrigin });
     return { ok: true };
   }
 
   @Post('auth/sign-in/email')
   async login(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    const result = await auth.api.signInEmail({
+    const result = await auth().api.signInEmail({
       body: credentials.parse(await openCredentials(body, 'auth/sign-in/email')),
       headers: fromNodeHeaders(req.headers),
       asResponse: true,
@@ -76,7 +97,7 @@ export class IdentityController {
   @Post('auth/sign-out')
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const person = await current(req);
-    const result = await auth.api.signOut({ headers: fromNodeHeaders(req.headers), asResponse: true });
+    const result = await auth().api.signOut({ headers: fromNodeHeaders(req.headers), asResponse: true });
     res.setHeader('Set-Cookie', result.headers.getSetCookie());
     if (person) disconnect(person.id, person.sessionId);
     return { ok: true };

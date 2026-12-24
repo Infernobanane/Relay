@@ -10,7 +10,7 @@ if (process.argv[2] !== 'reset-owner' || !process.stdout.isTTY || !process.argv[
 }
 await initialize();
 const password = randomBytes(24).toString('base64url');
-const hash = await (await auth.$context).password.hash(password);
+const hash = await (await auth().$context).password.hash(password);
 await db.transaction(async (tx) => {
   const [owner] = await tx
     .select()

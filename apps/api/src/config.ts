@@ -1,26 +1,10 @@
+import { publicAddress, secureOrigin } from '../../../libs/contracts/address.ts';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
 const config = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  PUBLIC_URL: z
-    .string()
-    .trim()
-    .default('')
-    .refine((v) => {
-      if (!v) return true;
-      if (!URL.canParse(v)) return false;
-      const u = new URL(v);
-      return (
-        !u.username &&
-        !u.password &&
-        !u.search &&
-        !u.hash &&
-        u.pathname === '/' &&
-        (u.protocol === 'https:' ||
-          (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)))
-      );
-    }),
+  PUBLIC_URL: z.string().trim().default(''),
   BETTER_AUTH_SECRET: z.string().min(32),
   SETUP_HASH: z.string().regex(/^[a-f0-9]{64}$/),
   PORT: z.coerce.number().int().positive().max(65535).default(4316),
@@ -43,13 +27,15 @@ if (!result.success)
     'Konfiguration prüfen – ' + result.error.issues.map((i) => i.path.join('.')).join(', '),
   );
 export const env = result.data;
-// The local listener and browser share a port. A TLS proxy may publish a
-// completely different origin. Never derive trusted origins from request headers.
-const origin = new URL(env.PUBLIC_URL || 'http://localhost');
-const local = origin.protocol === 'http:';
-if (local) origin.port = String(env.PORT);
-env.PUBLIC_URL = origin.origin;
-export const trustedOrigins = local
-  ? ['localhost', '127.0.0.1'].map((host) => new URL('http://' + host + ':' + env.PORT).origin)
-  : [env.PUBLIC_URL];
+// An explicit setting always wins. Only an unconfigured, empty database may
+// accept a public HTTPS origin with the owner's encrypted setup submission.
+export let address = publicAddress(env.PUBLIC_URL, env.PORT);
+export let canBind = false;
+export function loadAddress(settings?: { setupOrigin: string | null }) {
+  canBind = !settings && !env.PUBLIC_URL && !env.RELAY_MCP_ISSUER;
+  if (!env.PUBLIC_URL && settings?.setupOrigin) {
+    if (!secureOrigin(settings.setupOrigin)) throw new Error('Gespeicherte Herkunft ist ungültig.');
+    address = publicAddress(settings.setupOrigin, env.PORT);
+  }
+}
 export const mediaRoot = resolve(env.MEDIA_DIR);

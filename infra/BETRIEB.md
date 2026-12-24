@@ -35,7 +35,11 @@ Prüfe `https://relay.example.org/api/health` auf HTTP 200 und öffne `/setup`. 
 
 ## Cloudflare Tunnel und Access
 
-Am Beispiel `https://relay.example.org/setup` ist **`PUBLIC_URL=https://relay.example.org`** die öffentliche Herkunft. Der Browser spricht HTTPS mit Cloudflare. Der Tunnel kann intern über HTTP mit Relay auf **`PORT=4316`** sprechen. Der interne Port gehört nur dann zur öffentlichen Adresse, wenn er tatsächlich in der Browser-URL steht. Verwende eine eigene Subdomain für die gesamte App, einschließlich `/api` und der Live-Verbindung.
+Am Beispiel `https://relay.example.org/setup` ist **`PUBLIC_URL=https://relay.example.org`** die öffentliche Herkunft. Der Browser spricht HTTPS mit Cloudflare. Der Tunnel kann intern über HTTP mit Relay auf **`PORT=4316`** sprechen. Der interne Port gehört nur dann zur öffentlichen Adresse, wenn er tatsächlich in der Browser-URL steht. Die Subdomain gehört zur Herkunft. Eine Freigabe für `https://example.org` deckt `https://relay.example.org` nicht ab.
+
+Cloudflare Access kann vor dem Laden der Seite eine Anmeldung per E-Mail oder Biometrie verlangen und danach zu Relay zurückleiten. Relay prüft die Herkunft der anschließenden API-Anfragen und verwaltet seine eigene Sitzung. Eine Access-Anmeldung ersetzt das Relay-Konto nicht. Füge die Anmeldedomain von Access nicht als erlaubte Herkunft hinzu. Falls die Access-Sitzung abläuft, lade die Seite neu und durchlaufe die Anmeldung erneut, bevor du den Auftrag noch einmal abschickst.
+
+Bei einer **leeren Datenbank und leerer `PUBLIC_URL`** kann die erste HTTPS-Einrichtung die Adresse dauerhaft festlegen. Dazu müssen der verschlüsselt übermittelte Adresswert und der Browser-Header `Origin` exakt übereinstimmen, `Sec-Fetch-Site` muss `same-origin` sein und der Einrichtungscode muss stimmen. Die Adresse wird erst zusammen mit dem Owner-Konto gespeichert. `Host`, `X-Forwarded-Host` und Besuche der Loginseite ändern die erlaubte Adresse nicht. Für ein bestehendes System, einen Unterpfad, einen eingehenden MCP-Server oder einen Proxy ohne Fetch-Metadaten gib die Adresse ausdrücklich vor.
 
 Für eine vorhandene `.env` im Projektordner die Beispieldomain ersetzen und ausführen:
 
@@ -49,7 +53,9 @@ Für eine neue Installation verwende stattdessen `npm run config:init -- https:/
 | Wo läuft cloudflared?                   | HTTP-Ziel der Tunnelroute | Startbefehl                                                                |
 | --------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
 | Eigener Container im selben Docker-Netz | `http://relay-app:4316`   | `docker compose up -d --build --wait`                                      |
-| Dienst auf dem Docker-Host              | `http://127.0.0.1:4316`   | `docker compose -f compose.yaml -f infra/tunnel.yaml up -d --build --wait` |
+| Host-Dienst oder Host-Netzwerk          | `http://127.0.0.1:4316`   | `docker compose -f compose.yaml -f infra/tunnel.yaml up -d --build --wait` |
+
+In einem gewöhnlichen eigenen Container zeigt `127.0.0.1` auf diesen Container selbst. Bei Nutzung des Host-Netzwerks gilt die zweite Zeile. Wenn dein bisheriges Ziel bereits JSON von Relay liefert, ist der Dienst erreichbar. Behalte das funktionierende Ziel und die zugehörige Portfreigabe bei.
 
 Im ersten Fall muss das bestehende Netz des Tunnel-Containers auch Relay zur Verfügung stehen. Setze bei Bedarf `RELAY_PROXY_NETWORK` auf dessen Namen. Standard ist `proxy-net`. Im zweiten Fall veröffentlicht [infra/tunnel.yaml](tunnel.yaml) ausschließlich die App an der Loopback-Adresse. PostgreSQL bleibt intern. Wenn ein zusätzlicher Reverse Proxy zwischen Tunnel und Relay sitzt, bleibt das Tunnelziel der Proxy. Leite dort an den Relay-Dienst weiter und erhalte die ursprüngliche Herkunft.
 
@@ -57,9 +63,30 @@ Im ersten Fall muss das bestehende Netz des Tunnel-Containers auch Relay zur Ver
 - Melde dich über Access an, prüfe `/api/health` und öffne `/setup`. Der benötigte Wert ist `SETUP_TOKEN` aus der lokalen `.env`. Ein vorhandener reiner Hash wird bei der Reparatur durch einen neuen Code mit passendem Hash ersetzt. Ein Cloudflare-Tunnel-Token oder Access-Cookie gehört nicht in das Relay-Formular.
 - Bei 403 mit **„Nicht zugelassene Herkunft“** vergleiche den `Origin` der fehlgeschlagenen Anfrage mit der effektiven Konfiguration. Gib nur die benötigten beiden Werte aus, beispielsweise mit `docker compose exec relay-app node -p "JSON.stringify([process.env.PUBLIC_URL,process.env.PORT])"`. Nach einer Änderung erstelle den Container mit dem passenden Startbefehl neu. Bei einer Access-Anmeldeseite oder einem von Cloudflare erzeugten Fehler prüfe die Access-Sitzung und die Richtlinie für diesen Host.
 
+### Feste Zuordnung in Compose und Unterpfade
+
+Alternativ zur `.env` kannst du die Adresse in einer eigenen `compose.override.yaml` festlegen. So bleibt die Änderung unabhängig von Updates an `compose.yaml`.
+
+```yaml
+services:
+  relay-app:
+    environment:
+      PUBLIC_URL: 'https://example.org/apps/relay'
+```
+
+Für den Betrieb direkt unter einer Subdomain verwende z. B. `https://relay.example.org`. Bei einem Unterpfad wie `/apps/relay` leite das Präfix **unverändert** an Relay weiter, auch für statische Dateien, API und WebSockets. Die Einrichtung liegt dann unter `/apps/relay/setup`. Die Pfadsegmente dürfen Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten. Die ersten Segmente `api`, `setup`, `login`, `invite`, `settings` und `mcp` sind reserviert. Der interne Healthcheck bleibt unter `/api/health` erreichbar. Der optionale MCP-Server verwendet `/apps/relay/mcp` sowie `/.well-known/oauth-protected-resource/apps/relay/mcp`.
+
+Verwendest du `-f`, nenne die zusätzliche Override-Datei ausdrücklich. Beispiel für den Tunnel auf dem Host:
+
+```sh
+docker compose -f compose.yaml -f infra/tunnel.yaml -f compose.override.yaml up -d --build --force-recreate --wait relay-app
+```
+
+**Falls weiterhin localhost erscheint**, prüfe den tatsächlich laufenden Container. Bei leerer `PUBLIC_URL` zeigt der Startlog die gespeicherte Adresse oder den Hinweis auf die Ersteinrichtung. Ein alter Container behält seine Umgebung bei einem bloßen Neustart. Prüfe auch exportierte Shell-Variablen, die dem Wert der `.env` vorgehen können, sowie zusätzliche Compose-Dateien. Die eigene `compose.override.yaml` hat bei obigem Aufruf das letzte Wort. Gib keine ungekürzte Ausgabe von `docker compose config` weiter, da sie Zugangsdaten enthält.
+
 ## Port oder Domain ändern
 
-Bei bestehender Installation und bei HTTP 403 „Nicht zugelassene Herkunft“ aktualisiere die Konfiguration. Ersetze die Beispieldomain durch die **exakte öffentliche Adresse** aus dem Browser ohne Pfad. Auch ein abweichender externer HTTPS-Port gehört zur Adresse. 4316 ist der interne Port des Containers. Trage denselben Wert in Nginx Proxy Manager als Forward Port ein.
+Bei bestehender Installation und bei HTTP 403 „Nicht zugelassene Herkunft“ aktualisiere die Konfiguration. Ersetze die Beispieldomain durch die **exakte öffentliche Basisadresse** aus dem Browser, ggf. einschließlich eines festen Unterpfads. Lass `/setup` und `/login` weg. Auch ein abweichender externer HTTPS-Port gehört zur Adresse. 4316 ist der interne Port des Containers. Trage denselben Wert in Nginx Proxy Manager als Forward Port ein.
 
 ```sh
 git pull --ff-only
@@ -118,7 +145,7 @@ export RUN_WORKERS=0
 export COMPOSE_FILE=compose.yaml:infra/local.yaml
 backup="$HOME/relay-backups/ZEITSTEMPEL"
 (cd "$backup" && sha256sum -c db.sha256 && { test ! -s media.sha256 || sha256sum -c media.sha256; })
-npm run config:init
+npm run config:init -- http://localhost:4316 --no-print-token
 docker compose build relay-app
 docker compose up -d --wait relay-postgres
 docker compose exec -T relay-postgres pg_restore -U relay -d relay --no-owner --exit-on-error < "$backup/relay.dump"

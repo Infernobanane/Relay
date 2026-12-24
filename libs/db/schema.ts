@@ -80,6 +80,7 @@ export const verification = pgTable('verification', {
 });
 export const instance = pgTable('instance_settings', {
   id: integer().primaryKey().default(1),
+  setupOrigin: text(),
   name: text().notNull(),
 });
 export const projects = pgTable('projects', {

@@ -7,36 +7,42 @@ import { eq } from 'drizzle-orm';
 import { UnauthorizedException } from '@nestjs/common';
 import { user, session, account, verification } from '../../../../libs/db/schema.ts';
 import { db, type Transaction } from '../database.ts';
-import { env, trustedOrigins } from '../config.ts';
+import { env, address } from '../config.ts';
 
-export const auth = betterAuth({
-  database: drizzleAdapter(db, { provider: 'pg', schema: { user, session, account, verification } }),
-  baseURL: env.PUBLIC_URL,
-  secret: env.BETTER_AUTH_SECRET,
-  trustedOrigins,
-  emailAndPassword: {
-    enabled: true,
-    disableSignUp: true,
-    minPasswordLength: 12,
-    maxPasswordLength: 128,
-  },
-  advanced: {
-    useSecureCookies: env.PUBLIC_URL.startsWith('https:'),
-    defaultCookieAttributes: { httpOnly: true, sameSite: 'lax' },
-  },
-  session: { cookieCache: { enabled: false } },
-  databaseHooks: {
-    session: {
-      create: {
-        before: async (data) => {
-          const [found] = await db.select().from(user).where(eq(user.id, data.userId));
-          if (!found || found.blocked) return false;
-          return { data };
+const createAuth = () =>
+  betterAuth({
+    database: drizzleAdapter(db, { provider: 'pg', schema: { user, session, account, verification } }),
+    baseURL: address.origin,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: address.origins,
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+    },
+    advanced: {
+      useSecureCookies: !address.local,
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', path: address.prefix || '/' },
+    },
+    session: { cookieCache: { enabled: false } },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (data) => {
+            const [found] = await db.select().from(user).where(eq(user.id, data.userId));
+            if (!found || found.blocked) return false;
+            return { data };
+          },
         },
       },
     },
-  },
-});
+  });
+let active: { url: string; auth: ReturnType<typeof createAuth> } | undefined;
+export function auth() {
+  if (active?.url !== address.url) active = { url: address.url, auth: createAuth() };
+  return active.auth;
+}
 export function digest(value: string) {
   return createHash('sha256').update(value).digest('hex');
 }
@@ -47,7 +53,7 @@ export async function createAccount(
   password: string,
   owner = false,
 ) {
-  const hash = await (await auth.$context).password.hash(password);
+  const hash = await (await auth().$context).password.hash(password);
   const id = randomUUID();
   await tx.insert(user).values({ id, email, name, owner });
   await tx
@@ -56,7 +62,7 @@ export async function createAccount(
   return id;
 }
 export async function current(req: IncomingMessage) {
-  const login = await auth.api.getSession({
+  const login = await auth().api.getSession({
     headers: fromNodeHeaders(req.headers),
     query: { disableRefresh: true },
   });

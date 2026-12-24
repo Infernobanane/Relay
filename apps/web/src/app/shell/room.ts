@@ -1,3 +1,4 @@
+import { appPath } from '../shared/path';
 import { Component, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
@@ -71,11 +72,11 @@ export class Room {
   protected readonly catalog = catalog;
   protected readonly ws = inject(Workspace);
   private readonly router = inject(Router);
-  protected readonly settings = location.pathname.startsWith('/settings/');
-  protected readonly clients = location.pathname === '/settings/mcp-clients';
-  protected readonly mcp = location.pathname === '/settings/mcp';
-  protected readonly github = location.pathname === '/settings/github';
-  protected readonly billing = location.pathname === '/settings/billing';
+  protected readonly settings = appPath().startsWith('/settings/');
+  protected readonly clients = appPath() === '/settings/mcp-clients';
+  protected readonly mcp = appPath() === '/settings/mcp';
+  protected readonly github = appPath() === '/settings/github';
+  protected readonly billing = appPath() === '/settings/billing';
   protected readonly roles = roles;
   protected readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
   protected readonly modal = viewChild.required<ElementRef<HTMLDialogElement>>('modal');

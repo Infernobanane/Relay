@@ -1,8 +1,21 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import { publicAddress } from '../libs/contracts/address.ts';
 
-const args = process.argv.slice(2);
+const printToken = !process.argv.includes('--no-print-token');
+const args = process.argv.slice(2).filter((arg) => arg !== '--no-print-token');
+const hash = (code) => createHash('sha256').update(code).digest('hex');
+const show = (code) => console.log('Einrichtungscode (SETUP_TOKEN) · ' + code);
+if (args[0] === '--token') {
+  const { SETUP_TOKEN, SETUP_HASH } = parseEnv(readFileSync('.env', 'utf8'));
+  if (!SETUP_TOKEN || hash(SETUP_TOKEN) !== SETUP_HASH)
+    throw new Error(
+      'Kein passender Einrichtungscode in .env. Vor der ersten Einrichtung npm run config:repair verwenden.',
+    );
+  show(SETUP_TOKEN);
+  process.exit(0);
+}
 const repair = args[0] === '--repair';
 if (repair) args.shift();
 const old = repair ? readFileSync('.env', 'utf8') : '';
@@ -11,32 +24,24 @@ const supplied = args.find((a) => !/^\d+$/.test(a));
 const number = args.find((a) => /^\d+$/.test(a));
 if (args.length > Number(!!supplied) + Number(!!number))
   throw new Error('Erwartet werden eine Adresse und optional ein Port.');
-const raw = supplied ?? existing.PUBLIC_URL?.trim() ?? '';
-const url = new URL(raw || 'http://localhost');
-const local = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
-if (
-  (!local && url.protocol !== 'https:') ||
-  url.username ||
-  url.password ||
-  url.pathname !== '/' ||
-  url.hash ||
-  url.search
-)
-  throw new Error('Bitte gib die öffentliche HTTPS-Adresse oder eine lokale HTTP-Adresse ohne Pfad an.');
+const raw = supplied ?? existing.PUBLIC_URL?.trim() ?? process.env.PUBLIC_URL?.trim() ?? '';
+const suppliedUrl = supplied ? new URL(supplied) : undefined;
 const port = Number(
-  number ?? (supplied && local ? url.port || 80 : existing.PORT || process.env.PORT || 4316),
+  number ??
+    (suppliedUrl?.protocol === 'http:'
+      ? suppliedUrl.port || 80
+      : existing.PORT || process.env.PORT || 4316),
 );
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('PORT muss zwischen 1 und 65535 liegen.');
-if (local) url.port = String(port);
-const origin = url.origin;
+const address = publicAddress(raw, port);
 const random = () => randomBytes(32).toString('base64url');
 const code = existing.SETUP_TOKEN || random();
 const values = {
   PORT: String(port),
-  PUBLIC_URL: local ? '' : origin,
+  PUBLIC_URL: raw ? address.url : '',
   SETUP_TOKEN: code,
-  SETUP_HASH: createHash('sha256').update(code).digest('hex'),
+  SETUP_HASH: hash(code),
 };
 if (repair) {
   if (!existing.POSTGRES_PASSWORD || !existing.BETTER_AUTH_SECRET)
@@ -56,7 +61,7 @@ if (repair) {
   writeFileSync(
     '.env',
     [
-      '# Lokaler Zugriff über PORT. Hinter einem Proxy hier die öffentliche HTTPS-Adresse eintragen.',
+      '# Optional die vollständige öffentliche HTTPS-Adresse einschließlich Unterpfad eintragen.',
       ...Object.entries(values).map(([k, v]) => k + '=' + v),
       'BETTER_AUTH_SECRET=' + random(),
       'POSTGRES_PASSWORD=' + password,
@@ -76,6 +81,10 @@ if (repair) {
     { mode: 0o600, flag: 'wx' },
   );
 }
-console.log(
-  'Einrichtung unter ' + origin + '/setup · Den einmaligen Code findest du in .env unter SETUP_TOKEN.',
-);
+console.log('Einrichtung unter ' + address.url + '/setup');
+if (!values.PUBLIC_URL)
+  console.log(
+    'Bei leerer PUBLIC_URL kannst du eine neue Instanz auch über die öffentliche HTTPS-Adresse einrichten.',
+  );
+if (printToken) show(code);
+console.log('Der Code steht in .env. Behandle ihn wie ein Passwort.');

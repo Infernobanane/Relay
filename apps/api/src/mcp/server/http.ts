@@ -9,13 +9,12 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { HttpException } from '@nestjs/common';
-import { env } from '../../config.ts';
+import { address } from '../../config.ts';
 import { askRequest, resultRequest, scopes } from '../../../../../libs/contracts/clients.ts';
 import { authority } from './config.ts';
 import type { Principal } from './auth.ts';
 import { askAgent, getResult, listAgents } from './requests.ts';
 
-const metadata = '/.well-known/oauth-protected-resource/mcp';
 const uuid = { type: 'string', format: 'uuid' };
 const tools: { scope: (typeof scopes)[number]; tool: Tool }[] = [
   {
@@ -112,6 +111,7 @@ function protocol(actor: Principal) {
 // Stateless MCP is separate from the cookie-authenticated web API. The
 // authorization server handles client registration, PKCE and token issuance.
 export function attachMcp(app: Express) {
+  const metadata = '/.well-known/oauth-protected-resource' + address.prefix + '/mcp';
   const auth = authority;
   if (!auth) {
     app.all(['/mcp', metadata], (_req, res) => {
@@ -119,7 +119,7 @@ export function attachMcp(app: Express) {
     });
     return;
   }
-  const origin = new URL(env.PUBLIC_URL);
+  const origin = new URL(address.url);
   const resourceMetadata = origin.origin + metadata;
   const parse = json({ limit: 32768, inflate: false });
   app.get(metadata, (_req, res) => {
@@ -137,7 +137,7 @@ export function attachMcp(app: Express) {
     async (req: Request, res: Response) => {
       res.set('Cache-Control', 'private, no-store');
       if (
-        req.originalUrl !== '/mcp' ||
+        req.originalUrl !== address.prefix + '/mcp' ||
         req.headers.host !== origin.host ||
         req.headers.cookie !== undefined ||
         (req.headers.origin !== undefined && req.headers.origin !== origin.origin)

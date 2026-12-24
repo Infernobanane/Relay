@@ -34,6 +34,26 @@ test('Einrichtung und Anmeldung verschlüsseln die Zugangsdaten und prüfen Herk
     await page.goto('/setup');
     for (const [name, value] of Object.entries(data))
       await page.locator('input[name="' + name + '"]').fill(value);
+    const code = page.locator('input[name=token]');
+    const pass = page.locator('input[name=password]');
+    await expect(code).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Einrichtungscode anzeigen' }).click();
+    await expect(code).toHaveAttribute('type', 'text');
+    await expect(pass).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Einrichtungscode ausblenden' }).click();
+    await page.getByRole('button', { name: 'Passwort anzeigen' }).click();
+    await expect(code).toHaveAttribute('type', 'password');
+    await expect(pass).toHaveAttribute('type', 'text');
+    await page.getByRole('button', { name: 'Passwort ausblenden' }).click();
+    expect(requests.length).toBe(0);
+    await page.route(
+      '**/api/v1/identity/challenge',
+      (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html>Login</html>' }),
+      { times: 1 },
+    );
+    await page.locator('form button.submit').click();
+    await expect(page.getByRole('alert')).toContainText('Zugangsschutz');
+    expect(requests.length).toBe(0);
     await page.route(setup, (route) => route.fulfill({ response: wrong }), { times: 1 });
     await page.locator('form button.submit').click();
     await expect(page.getByText(/Nicht zugelassene Herkunft.*PUBLIC_URL/)).toBeVisible();

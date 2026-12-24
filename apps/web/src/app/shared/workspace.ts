@@ -1,3 +1,4 @@
+import { appPath } from './path';
 import { computed, inject, Injectable, signal, effect } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -74,7 +75,7 @@ export class Workspace {
       this.error.set('');
       const data = await this.api.request('state', state);
       if (ticket !== this.version) return;
-      const path = location.pathname;
+      const path = appPath();
       const invitation = path === '/invite' && data.ready;
       if (!data.user || data.user.id !== this.person()?.id) this.clear();
       this.state.set(data);

@@ -12,7 +12,10 @@ const cwd = mkdtempSync(join(tmpdir(), 'relay-compose-'));
 const file = join(cwd, '.env');
 const project = 'relay-check-' + randomUUID();
 const configure = (...args: string[]) =>
-  execFileSync(process.execPath, [resolve('infra/config.mjs'), ...args], { cwd, stdio: 'inherit' });
+  execFileSync(process.execPath, [resolve('infra/config.mjs'), ...args, '--no-print-token'], {
+    cwd,
+    stdio: 'inherit',
+  });
 const compose = (...args: string[]) =>
   execFileSync(
     'docker',

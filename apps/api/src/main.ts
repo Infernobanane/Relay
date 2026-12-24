@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { access, mkdir, constants } from 'node:fs/promises';
+import { access, mkdir, constants, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Server } from 'node:http';
 import { ExpressAdapter } from '@nestjs/platform-express';
@@ -10,7 +10,10 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { ZodError } from 'zod';
 import { sql } from 'drizzle-orm';
-import { env, mediaRoot, trustedOrigins } from './config.ts';
+import { instance } from '../../../libs/db/schema.ts';
+import { secureOrigin } from '../../../libs/contracts/address.ts';
+import { initializeAuthority } from './mcp/server/config.ts';
+import { env, mediaRoot, address, canBind, loadAddress } from './config.ts';
 import { db, initialize } from './database.ts';
 import { IdentityController } from './identity/identity-controller.ts';
 import { ProjectsController } from './projects/projects-controller.ts';
@@ -99,6 +102,15 @@ class RelayModule {}
 
 const web = resolve('dist/web/browser');
 await initialize();
+const [settings] = await db.select({ setupOrigin: instance.setupOrigin }).from(instance);
+loadAddress(settings);
+initializeAuthority();
+console.log(
+  'Relay · PORT=' +
+    env.PORT +
+    ' · ' +
+    (canBind ? 'Öffentliche HTTPS-Adresse bei der Einrichtung bestätigen' : 'PUBLIC_URL=' + address.url),
+);
 await pauseAfterRestart();
 await initializeMcp();
 await mkdir(mediaRoot, { recursive: true });
@@ -109,14 +121,37 @@ const app = await NestFactory.create(RelayModule, new ExpressAdapter(server), {
   logger: ['error', 'warn'],
 });
 server.disable('x-powered-by');
-if (env.PUBLIC_URL.startsWith('https:')) server.set('trust proxy', 1);
+server.set('trust proxy', (_ip: string, hop: number) => !address.local && hop === 0);
+const { prefix } = address;
+const indexHtml = (await readFile(resolve(web, 'index.html'), 'utf8')).replace(
+  '<base href="/"',
+  '<base href="' + prefix + '/"',
+);
+if (prefix) {
+  server.use((req: Request, res: Response, next: NextFunction) => {
+    // The reverse proxy forwards the path unchanged. Health checks and OAuth
+    // discovery have fixed root paths, independent of the application's mount.
+    if (
+      req.path === '/api/health' ||
+      req.path === '/.well-known/oauth-protected-resource' + prefix + '/mcp'
+    )
+      return next();
+    if (req.path === prefix && req.method === 'GET') return res.redirect(308, prefix + '/');
+    if (!req.path.startsWith(prefix + '/')) return res.sendStatus(404);
+    req.url = req.url.slice(prefix.length);
+    return next();
+  });
+}
 server.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
         'default-src': ["'self'"],
         'style-src': ["'self'", "'unsafe-inline'"],
-        'connect-src': ["'self'", ...trustedOrigins.map((origin) => origin.replace(/^http/, 'ws'))],
+        'connect-src': [
+          "'self'",
+          () => address.origins.map((origin) => origin.replace(/^http/, 'ws')).join(' '),
+        ],
         'upgrade-insecure-requests': null,
       },
     },
@@ -126,13 +161,26 @@ server.use(
 attachMcp(server);
 server.use('/api', (req: Request, res: Response, next: NextFunction) => {
   res.set('Cache-Control', 'private, no-store');
-  if (!['GET', 'HEAD'].includes(req.method) && !trustedOrigins.includes(req.headers.origin ?? '')) {
+  const origin = req.headers.origin;
+  const setupCandidate =
+    canBind &&
+    req.method === 'POST' &&
+    req.path === '/v1/setup' &&
+    secureOrigin(origin) &&
+    req.headers['sec-fetch-site'] === 'same-origin';
+  if (
+    !['GET', 'HEAD'].includes(req.method) &&
+    !address.origins.includes(origin ?? '') &&
+    !setupCandidate
+  ) {
     res.status(403).json({
       code: 'ORIGIN_MISMATCH',
       message:
-        'Nicht zugelassene Herkunft. Öffne ' +
-        env.PUBLIC_URL +
-        ' oder prüfe PUBLIC_URL und PORT in der .env sowie die Origin-Weiterleitung des Proxys.',
+        !origin || origin === 'null'
+          ? 'Nicht zugelassene Herkunft. Der Origin-Header fehlt oder ist ungültig. Prüfe, ob der Proxy ihn unverändert weiterleitet.'
+          : 'Nicht zugelassene Herkunft. Für Relay gilt ' +
+            address.url +
+            '. Prüfe PUBLIC_URL und die Weiterleitung des Origin-Headers. Erstelle den Container nach Änderungen neu.',
     });
     return;
   }
@@ -153,8 +201,11 @@ server.get('/api/health', async (_req, res) => {
   await access(mediaRoot, constants.W_OK);
   res.json({ ok: true });
 });
+const sendApp = (_req: Request, res: Response) =>
+  res.set('Cache-Control', 'no-store').type('html').send(indexHtml);
+server.get('/index.html', sendApp);
 server.use(express.static(web, { index: false, redirect: false }));
-server.get(/^(?!\/api(?:\/|$))[^.]*$/, (_req, res) => res.sendFile(resolve(web, 'index.html')));
+server.get(/^(?!\/api(?:\/|$))[^.]*$/, sendApp);
 app.useGlobalFilters(new ApiErrors());
 const http: Server = app.getHttpServer();
 attachLive(http);
