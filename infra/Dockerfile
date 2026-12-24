@@ -11,8 +11,9 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit \
 
 FROM node:24-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production
+ARG PORT=4316
+ENV NODE_ENV=production PORT=${PORT}
 COPY --from=build --chown=node:node /out/ ./
 USER node
-EXPOSE 4316
+EXPOSE ${PORT}
 CMD ["node", "dist/server/apps/api/src/main.js"]

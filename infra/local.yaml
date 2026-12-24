@@ -1,6 +1,6 @@
 services:
   relay-app:
-    ports: ['127.0.0.1:4316:4316']
+    ports: ['127.0.0.1:${PORT:-4316}:${PORT:-4316}']
   relay-postgres:
     ports: ['127.0.0.1:5437:5432']
     networks: [local]

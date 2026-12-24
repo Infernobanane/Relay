@@ -16,7 +16,7 @@ docker compose up -d --build --wait
 docker compose ps
 ```
 
-Ersetze die Beispieldomain vor dem Aufruf durch deine öffentliche Adresse ohne abschließenden Schrägstrich. Bewahre den Einrichtungscode nur bis zum erfolgreichen Setup auf. Das Skript schreibt Datenbankpasswort, Sitzungsgeheimnis und Code-Hash in eine neue `.env` mit eingeschränkten Dateirechten. Die Datei enthält vertrauliche Daten. Bewahre sie außerhalb von Git sicher auf. In Compose verwendet die App den Dienstnamen von PostgreSQL. Die Adresse mit Port 5437 dient nur der lokalen Node-Entwicklung.
+Ersetze die Beispieldomain vor dem Aufruf durch deine öffentliche Adresse ohne abschließenden Schrägstrich. Bewahre den Einrichtungscode nur bis zum erfolgreichen Setup auf. Das Skript schreibt Datenbankpasswort, Sitzungsgeheimnis, Einrichtungscode (`SETUP_TOKEN`) und dessen Hash (`SETUP_HASH`) in eine neue `.env` mit eingeschränkten Dateirechten. Die Datei enthält vertrauliche Daten. Bewahre sie außerhalb von Git sicher auf. In Compose verwendet die App den Dienstnamen von PostgreSQL. Die Adresse mit Port 5437 dient nur der lokalen Node-Entwicklung.
 
 Im Nginx Proxy Manager einen Proxy Host für die Domain anlegen.
 
@@ -24,7 +24,7 @@ Im Nginx Proxy Manager einen Proxy Host für die Domain anlegen.
 | ------------------ | --------------------------------- |
 | Scheme             | http                              |
 | Forward Hostname   | relay-app                         |
-| Forward Port       | 4316                              |
+| Forward Port       | `PORT` aus `.env` (Standard 4316) |
 | Websockets Support | aktiv                             |
 | SSL                | gültiges Zertifikat und Force SSL |
 | Advanced           | `client_max_body_size 66m;`       |
@@ -32,6 +32,18 @@ Im Nginx Proxy Manager einen Proxy Host für die Domain anlegen.
 Der Proxy muss Host, Origin und Cookies korrekt weitergeben und die Client-IP für den letzten Hop setzen. API-Antworten dürfen nicht zwischengespeichert werden. Die produktive Compose-Datei veröffentlicht keine Hostports. PostgreSQL ist nur über das interne Netz erreichbar. Verwende die lokale Override-Datei ausschließlich auf deinem Entwicklungsrechner.
 
 Prüfe `https://relay.example.org/api/health` auf HTTP 200 und öffne `/setup`. Nach erfolgreicher Einrichtung ist der Code verbraucht. Im Browser gibt es keine öffentliche Registrierung. Weder SMTP noch Modellschlüssel sind erforderlich. Einladungslinks sind vertraulich und sollten ausschließlich an die vorgesehene Person gehen.
+
+## Port oder Domain ändern
+
+Bei bestehender Installation und bei HTTP 403 „Nicht zugelassene Herkunft“ aktualisiere die Konfiguration. Ersetze die Beispieldomain durch die **exakte öffentliche Adresse** aus dem Browser ohne Pfad. Auch ein abweichender externer HTTPS-Port gehört zur Adresse. 4316 ist der interne Port des Containers. Trage denselben Wert in Nginx Proxy Manager als Forward Port ein.
+
+```sh
+git pull --ff-only
+npm run config:repair -- https://relay.example.org 4316
+docker compose up -d --build --wait
+```
+
+Der Befehl erhält die übrigen Zugangsdaten und schreibt die Datei mit Modus 0600. Wenn bisher nur der Hash vorhanden war, gilt für die Ersteinrichtung jetzt der neue Wert aus `SETUP_TOKEN`. Lösche nach erfolgreichem Setup nur die Zeile `SETUP_TOKEN` aus der Datei. Für spätere Portänderungen reicht es, `PORT` zu ändern, den Proxy anzupassen und Compose erneut wie oben zu starten. Prüfe bei anhaltendem Fehler, ob der Proxy den ursprünglichen `Origin` unverändert weitergibt. Ersetze ihn nie durch einen festen Wert.
 
 ## Owner-Zugang lokal wiederherstellen
 

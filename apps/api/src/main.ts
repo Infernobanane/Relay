@@ -10,7 +10,7 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { ZodError } from 'zod';
 import { sql } from 'drizzle-orm';
-import { env, mediaRoot } from './config.ts';
+import { env, mediaRoot, trustedOrigins } from './config.ts';
 import { db, initialize } from './database.ts';
 import { IdentityController } from './identity/identity-controller.ts';
 import { ProjectsController } from './projects/projects-controller.ts';
@@ -114,7 +114,7 @@ server.use(
       directives: {
         'default-src': ["'self'"],
         'style-src': ["'self'", "'unsafe-inline'"],
-        'connect-src': ["'self'", env.PUBLIC_URL.replace(/^http/, 'ws')],
+        'connect-src': ["'self'", ...trustedOrigins.map((origin) => origin.replace(/^http/, 'ws'))],
         'upgrade-insecure-requests': null,
       },
     },
@@ -124,8 +124,14 @@ server.use(
 attachMcp(server);
 server.use('/api', (req: Request, res: Response, next: NextFunction) => {
   res.set('Cache-Control', 'private, no-store');
-  if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin !== env.PUBLIC_URL) {
-    res.status(403).json({ message: 'Nicht zugelassene Herkunft.' });
+  if (!['GET', 'HEAD'].includes(req.method) && !trustedOrigins.includes(req.headers.origin ?? '')) {
+    res.status(403).json({
+      code: 'ORIGIN_MISMATCH',
+      message:
+        'Nicht zugelassene Herkunft. Öffne ' +
+        env.PUBLIC_URL +
+        ' oder prüfe PUBLIC_URL und PORT in der .env sowie die Origin-Weiterleitung des Proxys.',
+    });
     return;
   }
   next();
@@ -138,6 +144,7 @@ server.use(
     message: { message: 'Zu viele Versuche. Bitte warte eine Minute.' },
   }),
 );
+server.use('/api/v1/identity/challenge', rateLimit({ windowMs: 60000, limit: 100 }));
 server.use('/api', express.json({ limit: '80kb' }));
 server.get('/api/health', async (_req, res) => {
   await db.execute(sql`SELECT 1`);

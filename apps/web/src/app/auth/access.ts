@@ -17,7 +17,7 @@ import {
 import * as z from 'zod/v4';
 import { preview, id } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
-import { failure } from '../shared/api';
+import { failure, accessProblem } from '../shared/api';
 import { Landscape } from './landscape';
 
 @Component({
@@ -64,7 +64,10 @@ export class Access {
           this.email = info.email;
           this.details.set(info);
         })
-        .catch(() => this.invalid.set(true));
+        .catch((e: unknown) => {
+          this.error.set(accessProblem(e) ?? '');
+          this.invalid.set(true);
+        });
   }
   protected async submit() {
     if (this.busy()) return;
@@ -99,11 +102,12 @@ export class Access {
       await this.workspace.load(projectId);
     } catch (error) {
       this.error.set(
-        this.setup
-          ? 'Einrichtung fehlgeschlagen. Prüfe den Code und deine Angaben.'
-          : this.invite
-            ? 'Einladung oder Anmeldung ungültig. Bitte prüfe deine Angaben.'
-            : 'Anmeldung fehlgeschlagen. ' + failure(error),
+        accessProblem(error) ??
+          (this.setup
+            ? 'Einrichtung fehlgeschlagen. Prüfe den Code und deine Angaben.'
+            : this.invite
+              ? 'Einladung oder Anmeldung ungültig. Bitte prüfe deine Angaben.'
+              : 'Anmeldung fehlgeschlagen. ' + failure(error)),
       );
     } finally {
       this.busy.set(false);

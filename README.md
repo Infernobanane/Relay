@@ -15,7 +15,7 @@ npm run config:init
 docker compose -f compose.yaml -f infra/local.yaml up -d --build --wait
 ```
 
-1. Kopiere den einmalig im Terminal ausgegebenen Code und öffne [die Einrichtung](http://localhost:4316/setup). Das Skript erzeugt die lokale Datei `.env` und überschreibt keine bestehende Konfiguration.
+1. Kopiere den Wert von `SETUP_TOKEN` aus `.env` und öffne [die Einrichtung](http://localhost:4316/setup). Das Skript erzeugt die lokale Datei `.env` und überschreibt keine bestehende Konfiguration.
 2. Lege die Instanz und das erste Owner-Konto mit einem Passwort ab zwölf Zeichen an. Erstelle das Projekt **Roblox** und ein zweites privates Projekt.
 3. Wähle **Roblox → Mitglieder**, gib die E-Mail-Adresse ein, wähle **Entwickler** und erstelle den Link. Gib ihn persönlich weiter. Für den lokalen Test öffnest du ihn in einem zweiten Browserprofil auf demselben Rechner. Die Vorschau verbraucht die Einladung nicht.
 4. Prüfe mit dem zweiten Konto, dass nur Roblox erscheint. Schreibe eine Nachricht, teile ein Foto und erstelle einen Auftrag. Entferne das Konto unter **Mitglieder** und prüfe, dass der Zugriff im offenen Browser endet.
@@ -28,6 +28,24 @@ Zum Stoppen und erneuten Starten der lokalen Container bleiben die Volumes erhal
 docker compose -f compose.yaml -f infra/local.yaml stop
 docker compose -f compose.yaml -f infra/local.yaml up -d --wait
 ```
+
+### Port ändern oder die Ersteinrichtung reparieren
+
+`PORT=4316` in der lokalen `.env` steuert App, Docker-Port und Healthcheck. Für eine neue Installation mit Wunschport genügt z. B. `npm run config:init -- 4500`. Bei lokalem HTTP bleibt `PUBLIC_URL=` leer. Öffne Relay auf `http://localhost:4500/setup` oder `http://127.0.0.1:4500/setup`. Verwende für die Sitzung immer denselben Hostnamen.
+
+Bei einem Update mit bestehender `.env` und dem Fehler **403 „Nicht zugelassene Herkunft“** führe im Projektordner für lokalen Zugriff aus:
+
+```sh
+git pull --ff-only
+npm run config:repair -- http://localhost:4316
+docker compose -f compose.yaml -f infra/local.yaml up -d --build --wait
+```
+
+Der Befehl erhält Datenbankpasswort, Sitzungsgeheimnis und Anbieter-Schlüssel. Wenn bisher nur der Hash gespeichert war, wird ein **neuer** Einrichtungscode erzeugt. Nutze den aktuellen Wert von `SETUP_TOKEN` aus `.env`. Docker erhält nur `SETUP_HASH`. Nach erfolgreicher Einrichtung kannst du die Zeile `SETUP_TOKEN` löschen. Lass `SETUP_HASH` stehen. Der Code kann kein zweites Owner-Konto anlegen.
+
+**Hinter einem HTTPS-Proxy** gehört die genaue öffentliche Browseradresse mit Protokoll und ggf. externem Port in `PUBLIC_URL`. Der interne Port ist davon unabhängig. Verwende dafür die [Anleitung für den VPS](infra/BETRIEB.md#port-oder-domain-ändern).
+
+Für Einrichtung, Anmeldung und Einladungen verschlüsselt der Browser den Request-Body per JWE mit einem kurzlebigen Einmalwert. Damit stehen Passwort und Code nicht im Klartext im Netzwerk-Tab. Die Eingaben selbst bleiben am Gerät zugänglich. Außerhalb von localhost und 127.0.0.1 ist HTTPS erforderlich, auch für den sicheren Bezug des öffentlichen Schlüssels und zum Schutz der Sitzung.
 
 ## Funktionen und Grenzen
 

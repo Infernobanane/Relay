@@ -7,22 +7,27 @@ import { z } from 'zod';
 import { channel, feed, project, state, id } from '../../libs/contracts/relay.ts';
 import { agentProfile, agentPreview } from '../../libs/contracts/agents.ts';
 import { runPlan, receipt, runRecord, type RunPlan } from '../../libs/contracts/runs.ts';
-import { Instance, origin } from './instance.ts';
+import { Instance, origin, payload } from './instance.ts';
 import { planData, knowledgeHits } from '../../libs/contracts/plans.ts';
 import { usage, units } from '../../libs/contracts/billing.ts';
 
 let instance: Instance;
 const api = origin + '/api/v1/';
 const headers = { Origin: origin };
-function post(client: APIRequestContext, path: string, data: unknown, key?: string) {
+async function post(client: APIRequestContext, path: string, data: unknown, key?: string) {
   return client.post(api + path, {
-    data,
+    data: await payload(client, path, data),
     headers: key ? { ...headers, 'Idempotency-Key': key } : headers,
   });
 }
 async function login(client: APIRequestContext, email: string, password: string) {
   expect(
-    (await client.post(origin + '/api/auth/sign-in/email', { data: { email, password }, headers })).ok(),
+    (
+      await client.post(origin + '/api/auth/sign-in/email', {
+        data: await payload(client, 'auth/sign-in/email', { email, password }),
+        headers,
+      })
+    ).ok(),
   ).toBe(true);
 }
 async function setup(

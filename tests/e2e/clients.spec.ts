@@ -9,7 +9,7 @@ import { agentProfile } from '../../libs/contracts/agents.ts';
 import { channel, project, feed } from '../../libs/contracts/relay.ts';
 import { usage } from '../../libs/contracts/billing.ts';
 import { issuer, signingFixture } from '../mcp-fixture.ts';
-import { Instance, origin } from './instance.ts';
+import { Instance, origin, payload } from './instance.ts';
 
 let instance: Instance;
 const sdk: Client[] = [];
@@ -50,7 +50,8 @@ async function setup(page: Page, workers: number) {
   instance.mockOpenAI = 'mock-openai-only';
   await instance.start(workers);
   const web = page.request;
-  const post = (path: string, data: object) => web.post(api + path, { data, headers });
+  const post = async (path: string, data: object) =>
+    web.post(api + path, { data: await payload(web, path, data), headers });
   const patch = (path: string, data: object) => web.patch(api + path, { data, headers });
   const credentials = { email: 'mira@example.org', password: randomUUID() };
   expect(
@@ -63,9 +64,14 @@ async function setup(page: Page, workers: number) {
       })
     ).ok(),
   ).toBe(true);
-  expect((await web.post(origin + '/api/auth/sign-in/email', { data: credentials, headers })).ok()).toBe(
-    true,
-  );
+  expect(
+    (
+      await web.post(origin + '/api/auth/sign-in/email', {
+        data: await payload(web, 'auth/sign-in/email', credentials),
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
   async function room(name: string) {
     const p = project.parse(await (await post('projects', { name })).json());
     const base = 'projects/' + p.id;

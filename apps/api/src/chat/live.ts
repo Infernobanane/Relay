@@ -1,6 +1,6 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { env } from '../config.ts';
+import { trustedOrigins } from '../config.ts';
 import { channelAccess } from '../access/permissions.ts';
 import { requireUser } from '../identity/auth.ts';
 
@@ -55,7 +55,7 @@ export function attachLive(server: Server) {
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   server.on('upgrade', (req, socket, head) => {
     const channelId = /^\/api\/v1\/live\/([a-f0-9-]+)$/.exec(req.url ?? '')?.[1];
-    if (!channelId || req.headers.origin !== env.PUBLIC_URL) {
+    if (!channelId || !trustedOrigins.includes(req.headers.origin ?? '')) {
       socket.destroy();
       return;
     }

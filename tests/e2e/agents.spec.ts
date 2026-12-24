@@ -4,17 +4,24 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { channel, id, feed, project, state } from '../../libs/contracts/relay.ts';
 import { agentProfile, agentPreview, testConnection } from '../../libs/contracts/agents.ts';
-import { Instance, origin } from './instance.ts';
+import { Instance, origin, payload } from './instance.ts';
 
 const instance = new Instance();
 const headers = { Origin: origin };
 const api = origin + '/api/v1/';
 const owner = { name: 'Mira', email: 'mira@example.org', password: randomUUID() };
 const dev = { name: 'Alex', email: 'alex@example.org', password: randomUUID() };
-const post = (client: APIRequestContext, path: string, data: unknown) =>
-  client.post(api + path, { data, headers });
+const post = async (client: APIRequestContext, path: string, data: unknown) =>
+  client.post(api + path, { data: await payload(client, path, data), headers });
 const login = async (client: APIRequestContext, data: typeof owner) => {
-  expect((await client.post(origin + '/api/auth/sign-in/email', { data, headers })).ok()).toBe(true);
+  expect(
+    (
+      await client.post(origin + '/api/auth/sign-in/email', {
+        data: await payload(client, 'auth/sign-in/email', data),
+        headers,
+      })
+    ).ok(),
+  ).toBe(true);
 };
 const read = async <T>(client: APIRequestContext, path: string, schema: z.ZodType<T>) =>
   schema.parse(await (await client.get(api + path)).json());

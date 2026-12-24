@@ -11,6 +11,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { issueChallenge, openCredentials } from './credentials.ts';
 import { fromNodeHeaders } from 'better-auth/node';
 import { z } from 'zod';
 import { and, eq, gt, sql } from 'drizzle-orm';
@@ -40,9 +41,14 @@ export class IdentityController {
     return { ready: true, user: { id, email, name, owner }, instance: settings.name, projects: list };
   }
 
+  @Get('v1/identity/challenge')
+  challenge() {
+    return issueChallenge();
+  }
+
   @Post('v1/setup')
   async setup(@Body() body: unknown) {
-    const input = setup.parse(body);
+    const input = setup.parse(await openCredentials(body, 'setup'));
     if (digest(input.token) !== env.SETUP_HASH)
       throw new ForbiddenException('Einrichtungscode ungültig.');
     await db.transaction(async (tx) => {
@@ -57,7 +63,7 @@ export class IdentityController {
   @Post('auth/sign-in/email')
   async login(@Req() req: Request, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const result = await auth.api.signInEmail({
-      body: credentials.parse(body),
+      body: credentials.parse(await openCredentials(body, 'auth/sign-in/email')),
       headers: fromNodeHeaders(req.headers),
       asResponse: true,
     });

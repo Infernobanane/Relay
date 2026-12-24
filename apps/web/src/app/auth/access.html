@@ -9,8 +9,10 @@
       @if (invite && invalid()) {
         <h1>Einladung ungültig</h1>
         <p>
-          Der Link ist abgelaufen, wurde widerrufen oder bereits eingelöst. Bitte die Projektleitung um
-          einen neuen Link.
+          {{
+            error() ||
+              'Der Link ist abgelaufen, wurde widerrufen oder bereits eingelöst. Bitte die Projektleitung um einen neuen Link.'
+          }}
         </p>
         <a href="/login">Zur Anmeldung</a>
       } @else if (invite && !details()) {
@@ -44,7 +46,7 @@
                     autocomplete="off"
                     name="token"
                     [(ngModel)]="token"
-                    placeholder="Code aus dem Terminal"
+                    placeholder="SETUP_TOKEN aus .env"
                     type="password" /></span
               ></label>
               <label

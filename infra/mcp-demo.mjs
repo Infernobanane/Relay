@@ -8,7 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 // Local smoke test. Only the ephemeral public key is printed. The matching
 // issuer is disallowed on public Relay installations.
 const issuer = 'https://demo.invalid/' + randomUUID();
-const endpoint = new URL('http://localhost:4316/mcp');
+const endpoint = new URL('http://localhost:' + (process.env.PORT || 4316) + '/mcp');
 const { publicKey, privateKey } = await generateKeyPair('ES256');
 const kid = 'local';
 const keys = Buffer.from(JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid }] })).toString(

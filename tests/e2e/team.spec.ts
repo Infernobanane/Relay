@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
 import { state, channel, feed, attachment, id, team } from '../../libs/contracts/relay.ts';
-import { Instance, origin } from './instance.ts';
+import { Instance, origin, payload } from './instance.ts';
 const instance = new Instance();
 const headers = { Origin: origin };
 const password = randomUUID();
@@ -21,8 +21,8 @@ const read = async <T>(client: APIRequestContext, path: string, schema: z.ZodTyp
   expect(response.ok()).toBeTruthy();
   return schema.parse(await response.json());
 };
-const post = (client: APIRequestContext, path: string, data: unknown) =>
-  client.post(api + path, { data, headers });
+const post = async (client: APIRequestContext, path: string, data: unknown) =>
+  client.post(api + path, { data: await payload(client, path, data), headers });
 async function login(page: Page, person: typeof owner) {
   await page.goto('/login');
   await page.getByLabel('E-Mail-Adresse').fill(person.email);

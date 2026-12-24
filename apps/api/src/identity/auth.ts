@@ -7,13 +7,13 @@ import { eq } from 'drizzle-orm';
 import { UnauthorizedException } from '@nestjs/common';
 import { user, session, account, verification } from '../../../../libs/db/schema.ts';
 import { db, type Transaction } from '../database.ts';
-import { env } from '../config.ts';
+import { env, trustedOrigins } from '../config.ts';
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: 'pg', schema: { user, session, account, verification } }),
   baseURL: env.PUBLIC_URL,
   secret: env.BETTER_AUTH_SECRET,
-  trustedOrigins: [env.PUBLIC_URL],
+  trustedOrigins,
   emailAndPassword: {
     enabled: true,
     disableSignUp: true,

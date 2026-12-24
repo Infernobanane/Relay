@@ -6,6 +6,7 @@ import { accept, invite, ticket } from '../../../../libs/contracts/relay.ts';
 import { invitations as links, projects, user, members } from '../../../../libs/db/schema.ts';
 import { db } from '../database.ts';
 import { env } from '../config.ts';
+import { openCredentials } from '../identity/credentials.ts';
 import { digest, current, createAccount, requireUser } from '../identity/auth.ts';
 import { ensureLead, one, projectRole, checkId, conflict } from '../access/permissions.ts';
 
@@ -53,7 +54,7 @@ export class InvitationsController {
 
   @Post('invitations/preview')
   async preview(@Body() body: unknown) {
-    const { token } = ticket.parse(body);
+    const { token } = ticket.parse(await openCredentials(body, 'invitations/preview'));
     const link = one(
       await db
         .select({
@@ -72,7 +73,7 @@ export class InvitationsController {
 
   @Post('invitations/accept')
   async accept(@Req() req: Request, @Body() body: unknown) {
-    const data = accept.parse(body);
+    const data = accept.parse(await openCredentials(body, 'invitations/accept'));
     const person = await current(req);
     const projectId = await db.transaction(async (tx) => {
       const link = one(await tx.select().from(links).where(valid(data.token)));

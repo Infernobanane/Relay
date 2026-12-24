@@ -4,6 +4,14 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Pool } from 'pg';
+import type { APIRequestContext } from '@playwright/test';
+import { credentialPath, challenge, sealCredentials } from '../../libs/contracts/credentials.ts';
+export async function payload(client: APIRequestContext, path: string, data: unknown) {
+  const purpose = credentialPath.safeParse(path);
+  if (!purpose.success) return data;
+  const ticket = challenge.parse(await (await client.get(origin + '/api/v1/identity/challenge')).json());
+  return sealCredentials(ticket, purpose.data, data);
+}
 export const origin = 'http://localhost:4399';
 const secret = () => randomBytes(32).toString('hex');
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();

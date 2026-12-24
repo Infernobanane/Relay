@@ -18,6 +18,8 @@ services:
     build:
       context: .
       dockerfile: infra/Dockerfile
+      args:
+        PORT: ${PORT:-4316}
     restart: unless-stopped
     depends_on:
       relay-postgres:
@@ -37,7 +39,8 @@ services:
       RELAY_GITHUB_PRIVATE_KEY_BASE64: ${RELAY_GITHUB_PRIVATE_KEY_BASE64:-}
       RUN_WORKERS: ${RUN_WORKERS:-2}
       DATABASE_URL: postgres://relay:${POSTGRES_PASSWORD:?}@relay-postgres:5432/relay
-      PUBLIC_URL: ${PUBLIC_URL:?}
+      PORT: ${PORT:-4316}
+      PUBLIC_URL: ${PUBLIC_URL:-}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       SETUP_HASH: ${SETUP_HASH:?}
     volumes:
@@ -48,7 +51,7 @@ services:
           'CMD',
           'node',
           '-e',
-          "fetch('http://127.0.0.1:4316/api/health').then(r=>process.exit(r.ok?0:1))",
+          "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1))",
         ]
       interval: 10s
       timeout: 4s

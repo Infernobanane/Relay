@@ -3,14 +3,24 @@ import { z } from 'zod';
 
 const config = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  PUBLIC_URL: z.url().refine((value) => {
-    const url = new URL(value);
-    return (
-      url.origin === value &&
-      (url.protocol === 'https:' ||
-        (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))
-    );
-  }),
+  PUBLIC_URL: z
+    .string()
+    .trim()
+    .default('')
+    .refine((v) => {
+      if (!v) return true;
+      if (!URL.canParse(v)) return false;
+      const u = new URL(v);
+      return (
+        !u.username &&
+        !u.password &&
+        !u.search &&
+        !u.hash &&
+        u.pathname === '/' &&
+        (u.protocol === 'https:' ||
+          (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)))
+      );
+    }),
   BETTER_AUTH_SECRET: z.string().min(32),
   SETUP_HASH: z.string().regex(/^[a-f0-9]{64}$/),
   PORT: z.coerce.number().int().positive().max(65535).default(4316),
@@ -33,4 +43,13 @@ if (!result.success)
     'Konfiguration prüfen – ' + result.error.issues.map((i) => i.path.join('.')).join(', '),
   );
 export const env = result.data;
+// The local listener and browser share a port. A TLS proxy may publish a
+// completely different origin. Never derive trusted origins from request headers.
+const origin = new URL(env.PUBLIC_URL || 'http://localhost');
+const local = origin.protocol === 'http:';
+if (local) origin.port = String(env.PORT);
+env.PUBLIC_URL = origin.origin;
+export const trustedOrigins = local
+  ? ['localhost', '127.0.0.1'].map((host) => new URL('http://' + host + ':' + env.PORT).origin)
+  : [env.PUBLIC_URL];
 export const mediaRoot = resolve(env.MEDIA_DIR);
