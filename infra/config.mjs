@@ -1,8 +1,8 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-const origin = process.argv[2] ?? 'http://localhost:4317';
+const origin = process.argv[2] ?? 'http://localhost:4316';
 const url = new URL(origin);
-if (url.origin !== origin || (url.protocol !== 'https:' && origin !== 'http://localhost:4317'))
+if (url.origin !== origin || (url.protocol !== 'https:' && origin !== 'http://localhost:4316'))
   throw new Error('Bitte gib die HTTPS-Adresse ohne abschließenden Schrägstrich an.');
 const random = () => randomBytes(32).toString('base64url');
 const password = random(),
