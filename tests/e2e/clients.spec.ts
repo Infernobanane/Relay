@@ -1,0 +1,352 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, type Page } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { z } from 'zod';
+import { clientsStatus } from '../../libs/contracts/clients.ts';
+import { agentProfile } from '../../libs/contracts/agents.ts';
+import { channel, project, feed } from '../../libs/contracts/relay.ts';
+import { usage } from '../../libs/contracts/billing.ts';
+import { issuer, signingFixture } from '../mcp-fixture.ts';
+import { Instance, origin } from './instance.ts';
+
+let instance: Instance;
+const sdk: Client[] = [];
+const resource = origin + '/mcp',
+  api = origin + '/api/v1/',
+  headers = { Origin: origin };
+test.afterEach(async () => {
+  for (const client of sdk.splice(0)) await client.close();
+  await instance.dispose();
+});
+async function connect(token: string) {
+  const client = new Client({ name: 'relay-test', version: '1' });
+  sdk.push(client);
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { Authorization: 'Bearer ' + token } },
+    }),
+  );
+  const call = (name: string, args: Record<string, unknown> = {}) =>
+    client.callTool({ name, arguments: args });
+  const agents = async () =>
+    z
+      .object({
+        agents: z.array(z.object({ name: z.string(), agentId: z.uuid(), canInvoke: z.boolean() })),
+      })
+      .parse((await call('list_agents')).structuredContent).agents;
+  const ask = (agentId: string, requestId: string, text = 'Ein privater Auftrag.') =>
+    call('ask_agent', { agentId, requestId, text });
+  const result = async (requestId: string) =>
+    (await call('get_result', { requestId })).structuredContent;
+  return { client, call, agents, ask, result };
+}
+async function setup(page: Page, workers: number) {
+  const { jwks, sign } = await signingFixture(resource);
+  instance = new Instance();
+  instance.mcpIssuer = issuer;
+  instance.mcpKeys = jwks;
+  instance.mockOpenAI = 'mock-openai-only';
+  await instance.start(workers);
+  const web = page.request;
+  const post = (path: string, data: object) => web.post(api + path, { data, headers });
+  const patch = (path: string, data: object) => web.patch(api + path, { data, headers });
+  const credentials = { email: 'mira@example.org', password: randomUUID() };
+  expect(
+    (
+      await post('setup', {
+        ...credentials,
+        name: 'Mira',
+        instance: 'Studio Nord',
+        token: instance.code,
+      })
+    ).ok(),
+  ).toBe(true);
+  expect((await web.post(origin + '/api/auth/sign-in/email', { data: credentials, headers })).ok()).toBe(
+    true,
+  );
+  async function room(name: string) {
+    const p = project.parse(await (await post('projects', { name })).json());
+    const base = 'projects/' + p.id;
+    const [main] = channel.array().parse(await (await web.get(api + base + '/channels')).json());
+    const chat = 'channels/' + main!.id,
+      path = chat + '/mcp-clients';
+    const read = async () => clientsStatus.parse(await (await web.get(api + path)).json());
+    const profile = async (name: string, provider = 'simulation') =>
+      agentProfile.parse(
+        await (
+          await post(base + '/agents', {
+            name,
+            instructions: 'Prüfe die Anforderungen.',
+            lead: provider === 'simulation',
+            provider,
+          })
+        ).json(),
+      );
+    const share = async (profileId: string, extra: object = {}) =>
+      post(path, {
+        issuer,
+        resource,
+        profileId,
+        version: 1,
+        clientId: 'north',
+        subject: 'pat',
+        invoke: true,
+        confirm: true,
+        dailyLimit: 3,
+        budget: '0',
+        perCall: '0',
+        ...extra,
+      });
+    const revoke = (id: string) => patch(path + '/' + id, { revoke: true });
+    const ledger = async (book = 'simulation') =>
+      usage.parse(
+        await (await web.get(api + base + '/usage?book=' + book + '&channelId=' + main!.id)).json(),
+      );
+    return { base, chat, path, read, profile, share, revoke, ledger };
+  }
+  return { web, post, patch, sign, room };
+}
+test('MCP-Server · Authentifizierung, getrennte Projekte und private Ergebnisse', async ({
+  page,
+  request,
+}, info) => {
+  const { web, room, sign } = await setup(page, 2);
+  const a = await room('Roblox');
+  await a.profile('Atlas');
+  const first = await request.get(resource);
+  expect(first.status()).toBe(401);
+  const metadata = origin + '/.well-known/oauth-protected-resource/mcp';
+  expect(first.headers()['www-authenticate']).toContain(metadata);
+  expect(await (await request.get(metadata)).json()).toMatchObject({
+    resource,
+    authorization_servers: [issuer],
+  });
+  const bearer = { Authorization: 'Bearer ' + (await sign()) };
+  expect((await web.get(resource, { headers: bearer })).status()).toBe(403);
+  expect(
+    (
+      await request.get(resource, { headers: { ...bearer, Origin: 'https://other.example.org' } })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await request.get(resource, {
+        headers: { Authorization: 'Bearer ' + (await sign({ aud: origin })) },
+      })
+    ).status(),
+  ).toBe(401);
+  expect((await request.get(resource, { headers: bearer })).status()).toBe(405);
+  const north = await connect(await sign());
+  expect(await north.agents()).toEqual([]);
+  await page.setViewportSize({ width: 1400, height: 1090 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'MCP-Clients' }).click();
+  const save = page.getByRole('button', { name: 'Client freigeben' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Client-ID').fill('north');
+  await page.getByLabel('Subjekt').fill('pat');
+  await page.getByRole('checkbox', { name: /Aufträge stellen/ }).check();
+  await page.getByRole('checkbox', { name: /Ich bestätige/ }).check();
+  await page.screenshot({ path: info.outputPath('clients.png') });
+  await save.click();
+  await expect(page.getByText('Aufträge erlaubt', { exact: true })).toBeVisible();
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(
+      await page.locator('relay-client-settings').evaluate((el) => el.clientWidth >= el.scrollWidth),
+    ).toBe(true);
+  }
+  await page.screenshot({ path: info.outputPath('clients-mobile.png') });
+  const b = await room('Privat');
+  const iris = await b.profile('Iris');
+  expect((await b.share(iris.id, { clientId: 'south' })).ok()).toBe(true);
+  const south = await connect(await sign({ client_id: 'south' }));
+  const other = await connect(await sign({ sub: 'other' }));
+  expect(await other.agents()).toEqual([]);
+  const [atlas] = await north.agents(),
+    [allowed] = await south.agents();
+  expect((await north.agents()).map((a) => a.name)).toEqual(['Atlas']);
+  expect((await south.agents()).map((a) => a.name)).toEqual(['Iris']);
+  const reader = await connect(await sign({ scope: 'agents:read' }));
+  expect((await reader.client.listTools()).tools.map((t) => t.name)).toEqual(['list_agents']);
+  const id = randomUUID(),
+    agentId = atlas!.agentId;
+  const message = {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'ask_agent', arguments: { agentId, requestId: id, text: 'Test' } },
+  };
+  const insufficient = await request.post(resource, {
+    headers: { Authorization: 'Bearer ' + (await sign({ scope: 'agents:read' })) },
+    data: message,
+  });
+  expect(insufficient.status()).toBe(403);
+  expect(insufficient.headers()['www-authenticate']).toContain('agents:invoke');
+  expect((await request.post(resource, { headers: bearer, data: [message, message] })).status()).toBe(
+    400,
+  );
+  expect(
+    (
+      await request.post(resource, { headers: bearer, data: { ...message, extra: 'a'.repeat(32768) } })
+    ).status(),
+  ).toBe(413);
+  expect((await south.ask(agentId, id)).isError).toBe(true);
+  expect((await north.ask(allowed!.agentId, id)).isError).toBe(true);
+  expect(
+    (
+      await north.call('ask_agent', {
+        agentId,
+        requestId: id,
+        text: 'Privat',
+        sourceIds: [randomUUID()],
+      })
+    ).isError,
+  ).toBe(true);
+  const responses = await Promise.all([north.ask(agentId, id), north.ask(agentId, id)]);
+  expect(responses.map((r) => r.structuredContent)).toEqual([
+    { requestId: id, accepted: true },
+    { requestId: id, accepted: true },
+  ]);
+  expect((await north.ask(agentId, id, 'Geänderter Auftrag')).isError).toBe(true);
+  expect((await south.call('get_result', { requestId: id })).isError).toBe(true);
+  expect((await other.call('get_result', { requestId: id })).isError).toBe(true);
+  await expect
+    .poll(() => north.result(id), { timeout: 15000 })
+    .toMatchObject({ state: 'succeeded', text: expect.stringContaining('Testantwort von Atlas') });
+  expect((await a.ledger()).calls).toHaveLength(1);
+  expect((await a.read()).grants[0]?.used).toBe(1);
+  expect(await (await web.get(api + a.chat + '/runs')).json()).toEqual([]);
+  expect(feed.parse(await (await web.get(api + a.chat + '/messages')).json()).entries).toEqual([]);
+  expect(JSON.stringify(await a.read())).not.toContain('Ein privater Auftrag');
+  await page.setViewportSize({ width: 1400, height: 1090 });
+  await page.getByRole('button', { name: 'Clientzugriff widerrufen' }).click();
+  await page.getByRole('button', { name: 'Widerruf bestätigen' }).click();
+  await expect(page.getByText('Aufträge erlaubt', { exact: true })).toHaveCount(0);
+  expect(await north.agents()).toEqual([]);
+  expect((await north.call('get_result', { requestId: id })).isError).toBe(true);
+  expect((await north.ask(agentId, randomUUID())).isError).toBe(true);
+  // A change of profile version invalidates the grant before another lookup.
+  expect(
+    (
+      await web.patch(api + b.base + '/agents/' + iris.id, {
+        headers,
+        data: { version: 1, active: true, name: iris.name, lead: true, instructions: 'Neue Version.' },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(await south.agents()).toEqual([]);
+  expect((await south.ask(allowed!.agentId, randomUUID())).isError).toBe(true);
+});
+test('MCP-Server · Leserechte, Warteschlange und persönliche Freigabe mit Budget', async ({
+  page,
+}, info) => {
+  const { room, sign, web, patch, post } = await setup(page, 0);
+  const a = await room('Roblox');
+  const atlas = await a.profile('Atlas');
+  const north = await connect(await sign());
+  expect((await a.share(atlas.id, { invoke: false })).ok()).toBe(true);
+  const [readonly] = await north.agents();
+  expect(readonly?.canInvoke).toBe(false);
+  expect((await north.ask(readonly!.agentId, randomUUID())).isError).toBe(true);
+  expect((await a.revoke(readonly!.agentId)).ok()).toBe(true);
+  expect((await a.share(atlas.id, { dailyLimit: 1 })).ok()).toBe(true);
+  const id = (await north.agents())[0]!.agentId,
+    requestId = randomUUID();
+  expect((await north.ask(id, requestId)).structuredContent).toMatchObject({ accepted: true });
+  expect((await north.ask(id, randomUUID())).content).toEqual([{ type: 'text', text: 'DAILY_LIMIT' }]);
+  expect(await north.result(requestId)).toMatchObject({ state: 'queued' });
+  expect((await a.revoke(id)).ok()).toBe(true);
+  expect((await a.ledger()).calls[0]?.state).toBe('released');
+  expect((await north.call('get_result', { requestId })).isError).toBe(true);
+  const prices = {
+    validUntil: new Date(Date.now() + 86400000).toISOString(),
+    inputRate: '2',
+    cachedRate: '1',
+    outputRate: '8',
+  };
+  expect((await patch('billing/providers/openai', prices)).ok()).toBe(true);
+  expect((await patch(a.base + '/providers/openai', { enabled: true })).ok()).toBe(true);
+  const live = await a.profile('Nova', 'openai');
+  expect((await a.share(live.id)).ok()).toBe(true);
+  const disabled = (await north.agents())[0]!.agentId;
+  expect((await north.ask(disabled, randomUUID())).content).toEqual([
+    { type: 'text', text: 'BUDGET_OR_PRICE' },
+  ]);
+  expect((await a.revoke(disabled)).ok()).toBe(true);
+  expect((await a.share(live.id, { budget: '0.01', perCall: '0.01' })).ok()).toBe(true);
+  const agent = (await north.agents())[0]!.agentId;
+  const text = 'Entwirf das Inventar mit 30 Plätzen.';
+  const ask = async () => {
+    const key = randomUUID();
+    expect((await north.ask(agent, key, text)).structuredContent).toMatchObject({ accepted: true });
+    return key;
+  };
+  const denied = await ask();
+  expect(await north.result(denied)).toMatchObject({ state: 'awaiting_approval' });
+  expect((await a.ledger('live')).calls).toHaveLength(0);
+  const [draft] = (await a.read()).pending;
+  const decide = a.path + '/requests/' + draft!.id;
+  const details = {
+    action: 'approve',
+    confirm: true,
+    confirmProvider: 'openai',
+    maximum: draft!.maximum,
+    priceId: draft!.priceId,
+  };
+  expect((await post(decide, { ...details, confirmProvider: 'gemini' })).status()).toBe(409);
+  expect((await post(decide, details)).status()).toBe(422);
+  expect((await post(decide, { action: 'deny' })).ok()).toBe(true);
+  expect(await north.result(denied)).toMatchObject({ state: 'denied' });
+  expect((await post(decide, details)).status()).toBe(404);
+  for (const scope of ['instance', 'project']) {
+    expect(
+      (
+        await patch(a.base + '/budgets', {
+          scope,
+          book: 'live',
+          month: new Date().toISOString().slice(0, 7),
+          limit: '1',
+          perCall: '0.03',
+        })
+      ).ok(),
+    ).toBe(true);
+  }
+  const job = await ask();
+  await page.setViewportSize({ width: 1360, height: 1110 });
+  await page.goto('/settings/mcp-clients');
+  const send = page.getByRole('button', { name: 'An OpenAI senden' });
+  await expect(send).toBeVisible();
+  await expect(page.getByText(text, { exact: true })).toBeVisible();
+  await expect(page.getByText('Prüfe die Anforderungen.', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('clients-approve.png') });
+  await send.click();
+  await expect(send).toHaveCount(0);
+  expect(await north.result(job)).toMatchObject({ state: 'queued' });
+  expect((await a.ledger('live')).calls).toHaveLength(1);
+  expect((await north.ask(agent, randomUUID(), text)).content).toEqual([
+    { type: 'text', text: 'BUDGET_OR_PRICE' },
+  ]);
+  expect((await north.ask(agent, job, text)).structuredContent).toMatchObject({ accepted: true });
+  await instance.restart(2);
+  await expect
+    .poll(() => north.result(job), { timeout: 15000 })
+    .toMatchObject({ state: 'succeeded', text: 'Fasse gleiche Gegenstände in einem Platz zusammen.' });
+  const ledger = await a.ledger('live');
+  expect(ledger.calls).toHaveLength(1);
+  expect(ledger.calls[0]?.state).toBe('settled');
+  expect((await a.read()).grants[0]?.balance?.spent).toEqual(ledger.calls[0]?.actual);
+  instance.mcpIssuer = '';
+  instance.mcpKeys = '';
+  await instance.restart(0);
+  expect((await web.get(resource)).status()).toBe(404);
+  expect((await web.get(origin + '/.well-known/oauth-protected-resource/mcp')).status()).toBe(404);
+  expect((await a.read()).grants[0]?.active).toBe(false);
+  expect(await (await web.get(api + a.chat + '/runs')).json()).toEqual([]);
+});

@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R09 sind implementiert. Offen sind der Test mit einer echten GitHub App, die kostenpflichtigen Abnahmetests mit den Modellanbietern und R10 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R10 sind implementiert. Offen sind der Test mit einer echten GitHub App, die Anbindung eines produktiven OAuth-Ausstellers samt Zielclient, die kostenpflichtigen Abnahmetests mit den Modellanbietern und R11 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -192,9 +192,13 @@ MCP steht für Model Context Protocol. Der Relay-Server verbindet sich über das
 
 ### Externe MCP-Clients dürfen Relay gezielt anfragen
 
-**Geplant.** Für eine [Bearbeitung mit dem Modell eines externen Clients](../README.md#relay-und-mcp) wäre neben den unten genannten Werkzeugen eine weitere Freigabe nötig. Ein Client könnte einen einzelnen freigegebenen Planschritt mit seiner Revision lesen und einen Ergebnisvorschlag zurückgeben. Relay müsste Zuordnung, Revision und Berechtigung erneut prüfen. Kanalveröffentlichung, Abnahme und Wissensbestätigung blieben menschliche Entscheidungen. Ein Aufruf von `ask_agent` verwendet weiterhin den in Relay konfigurierten Anbieter.
+**Umgesetzt und lokal geprüft.** [Testclient](../README.md#relay-als-mcp-server) · [OAuth und HTTP](../infra/BETRIEB.md#eingehende-mcp-clients) · [Verträge](../libs/contracts/clients.ts) · [Migration](../libs/db/migrations/0011_mcp_clients.sql) · [Tokentests](../tests/unit/clients.spec.ts) · [Ende-zu-Ende-Tests](../tests/e2e/clients.spec.ts)
 
-Den MCP-Endpunkt getrennt von der Browser-API führen. Vor externer Freigabe die [MCP-Autorisierung für HTTP](https://modelcontextprotocol.io/specification/latest/basic/authorization) implementieren und die unterstützte Protokollversion mit dem Zielclient testen. Zugriffstokens auf Zielressource, Aussteller, Gültigkeit und Berechtigungen prüfen. Der Server akzeptiert weder Sitzungscookies noch Schlüssel anderer Dienste als MCP-Zugang.
+Der MCP-Endpunkt verwendet Streamable HTTP mit dem offiziellen TypeScript-SDK. `mcp_client_grants` bindet eine externe Identität an eine Profilversion, Kanal, Projekt und den freigebenden Owner. `mcp_requests` trennt Clienttexte und Freigabeentscheidungen von Chat-Aufträgen. Der Datenbank-Check `job_origin` erlaubt genau eine Herkunft. Externe Aufträge haben keine Browsersitzung, keine Chatvorschau und kein Veröffentlichungsrecht. Der Worker prüft die Freigabe vor dem Versand und vor der Speicherung erneut.
+
+**Spätere Option.** Für eine [Bearbeitung mit dem Modell eines externen Clients](../README.md#relay-als-mcp-server) wäre neben den unten genannten Werkzeugen eine weitere Freigabe nötig. Ein Client könnte einen einzelnen freigegebenen Planschritt mit seiner Revision lesen und einen Ergebnisvorschlag zurückgeben. Relay müsste Zuordnung, Revision und Berechtigung erneut prüfen. Kanalveröffentlichung, Abnahme und Wissensbestätigung blieben menschliche Entscheidungen. Ein Aufruf von `ask_agent` verwendet weiterhin den in Relay konfigurierten Anbieter.
+
+Die [MCP-Autorisierung für HTTP](https://modelcontextprotocol.io/specification/latest/basic/authorization) ist von der Browser-API getrennt. Relay prüft signierte Zugriffstokens auf Zielressource, Aussteller, Gültigkeit und Berechtigungen. Vor dem produktiven Einsatz ist der tatsächliche Zielclient mit seinem OAuth-Aussteller zu prüfen. Der Server akzeptiert weder Sitzungscookies noch Schlüssel anderer Dienste als MCP-Zugang.
 
 | Werkzeug      | Erforderliche Rechte | Verhalten                                                                                             |
 | ------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -234,7 +238,7 @@ Die Freigabe gilt einmalig für die angezeigte Aktion, Quellrevision, exakten In
 | `apps/api/src/orchestration` | Planprüfung, Schritte, Worker, Versionen, Kontextaufbau und Quellen. Für R03 halten `jobs` und `run_steps` Ergebnis und Quellen. Die GitHub-Verweise stehen in `agent_previews` und `run_steps`. |
 | `apps/api/src/billing`       | Preise, Kontingente, Reservierungen, Verbrauch und Abgleich. Nur dieser Dienst ändert Buchungen.                                                                                                 |
 | `apps/api/src/github`        | Installation, Repository-Bindungen und Commit-Referenzen. Tabellen für Schreibfreigaben und deren Ergebnisse sind für R12 vorgesehen.                                                            |
-| `apps/api/src/mcp`           | Ausgehender Client mit `mcp_servers`, `tool_grants` und `tool_calls`. R10 sieht getrennte `mcp_client_grants` für eingehende Clients vor.                                                        |
+| `apps/api/src/mcp`           | Ausgehender Client mit `mcp_servers`, `tool_grants` und `tool_calls`. Eingehende Zugriffe stehen in `mcp_client_grants` und `mcp_requests`.                                                      |
 | `apps/web/src/app`           | Die Funktionen `agents`, `tasks` und `admin` nutzen die bestehenden Angular-Komponenten für Chat, Navigation und Einstellungen. Keine Anbieter-SDKs im Browser.                                  |
 
 ## Gemeinsamer API-Entwurf
@@ -244,6 +248,10 @@ Die Übersicht enthält vorhandene und geplante Routen unter `/api/v1`. Die aktu
 | Methode und Pfad                                       | Vertrag                                                                                                                     |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `POST /projects/{projectId}/agents`                    | Projektleitung legt ein Profil aus einer freigegebenen Verbindung an.                                                       |
+| `GET /channels/{channelId}/mcp-clients`                | Leitung sieht Freigaben und Limits. Der freigebende Owner kann anstehende Texte prüfen.                                     |
+| `POST /channels/{channelId}/mcp-clients`               | Owner mit Projektleitung erlaubt Lesen oder zusätzlich Aufträge und eigene Ergebnisse.                                      |
+| `PATCH /channels/{channelId}/mcp-clients/{id}`         | Leitung widerruft den Clientzugriff samt offenen Anfragen.                                                                  |
+| `POST /channels/{channelId}/mcp-clients/requests/{id}` | Owner lehnt ab oder bestätigt Anbieter, unveränderlichen Text, Preisversion und Höchstbetrag.                               |
 | `GET /channels/{channelId}/mcp`                        | Freigaben und Tagesverbrauch zeigen. Nur die Projektleitung sieht die letzten Aufrufe.                                      |
 | `POST /channels/{channelId}/mcp/grants`                | Owner mit Projektleitung bestätigt Dienst, Profilversion, Zeitlimit, Tageslimit und Umfang der Weitergabe.                  |
 | `PATCH /channels/{channelId}/mcp/grants/{id}`          | Projektleitung widerruft mit `revoke: true` und entfernt gespeicherte Werkzeugtexte.                                        |

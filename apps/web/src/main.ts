@@ -17,6 +17,7 @@ const routes: Routes = [
     'settings/billing',
     'settings/github',
     'settings/mcp',
+    'settings/mcp-clients',
   ].map((path) => ({
     path,
     loadComponent: room,

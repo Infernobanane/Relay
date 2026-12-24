@@ -28,6 +28,7 @@ import type { Job } from '../orchestration/job-state.ts';
 
 export const utcMonth = (now = new Date()) => now.toISOString().slice(0, 7);
 export const projectScope = (id: string) => 'project:' + id;
+export const clientScope = (id: string) => 'mcp:' + id;
 export const taskScope = (id: string) => 'task:' + id;
 type Period = typeof periods.$inferSelect;
 type Reservation = typeof reservations.$inferSelect;
@@ -160,10 +161,11 @@ export async function lockPeriod(tx: Transaction, book: Book, month: string, sco
 }
 async function lockBudgets(
   tx: Transaction,
-  ref: Pick<Reservation, 'book' | 'month' | 'projectId' | 'entryId'>,
+  ref: Pick<Reservation, 'book' | 'month' | 'projectId' | 'entryId' | 'clientGrantId'>,
 ) {
   const rows: Period[] = [];
-  for (const scope of ['instance', projectScope(ref.projectId), taskScope(ref.entryId)]) {
+  const target = ref.clientGrantId ? clientScope(ref.clientGrantId) : taskScope(ref.entryId!);
+  for (const scope of ['instance', projectScope(ref.projectId), target]) {
     rows.push(await lockPeriod(tx, ref.book, ref.month, scope));
   }
   return rows;
@@ -177,7 +179,14 @@ function ensureCapacity(row: Period, maximum: string, held: boolean) {
     throw new BillingError('BUDGET_EXCEEDED');
 }
 
-export async function reserve(tx: Transaction, job: Job, input: AgentContext, approved: Quote | null) {
+export async function reserve(
+  tx: Transaction,
+  job: Job,
+  input: AgentContext,
+  approved: Quote | null,
+  clientGrantId: string | null = null,
+) {
+  if (!!clientGrantId !== !!job.clientRequestId) conflict();
   if (!approved) throw new BillingError('PRICE_CHANGED');
   const { book } = approved;
   if ((await lockBook(tx, book)).paused) throw new BillingError('BILLING_PAUSED');
@@ -192,7 +201,13 @@ export async function reserve(tx: Transaction, job: Job, input: AgentContext, ap
   )
     throw new BillingError('PRICE_CHANGED');
   const month = utcMonth();
-  const ref = { book, month, projectId: job.projectId, entryId: input.entryId };
+  const ref = {
+    book,
+    month,
+    projectId: job.projectId,
+    entryId: clientGrantId ? null : input.entryId,
+    clientGrantId,
+  };
   const rows = await lockBudgets(tx, ref);
   for (const row of rows) ensureCapacity(row, q.maximumCost, false);
   for (const row of rows)

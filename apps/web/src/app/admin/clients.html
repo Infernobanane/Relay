@@ -1,0 +1,237 @@
+<header>
+  <p class="small">{{ ws.active()?.name }} · Einstellungen</p>
+  <h1 class="inline-row"><svg lucideServer />MCP-Clients</h1>
+  <p class="small">
+    Externe Clients können freigegebene Agenten mit eigenen Texten beauftragen. Der Chat bleibt privat.
+    Antworten gehen nur an den jeweiligen Client.
+  </p>
+</header>
+<div class="inline-row">
+  <label class="flex-1"
+    >Kanal<select #channel [disabled]="busy()" (change)="pick(channel.value)">
+      @for (c of ws.channels(); track c.id) {
+        <option [value]="c.id" [selected]="c.id === ws.selected()?.id">
+          #{{ c.name }}{{ c.private ? ' · Privat' : '' }}
+        </option>
+      }
+    </select></label
+  >
+  <button
+    class="secondary self-end"
+    (click)="load()"
+    [disabled]="busy()"
+    aria-label="Clientanfragen aktualisieren"
+  >
+    <svg lucideRefreshCw />Aktualisieren
+  </button>
+</div>
+@if (busy()) {
+  <p role="status">Freigaben werden geprüft …</p>
+}
+@if (data(); as info) {
+  @if (info.server; as server) {
+    <section class="notice">
+      <h2 class="inline-row"><svg lucideShieldCheck />OAuth-Zugriff</h2>
+      <p class="small">
+        Endpunkt <code>{{ server.resource }}</code>
+      </p>
+      <p class="small">
+        Aussteller <code>{{ server.issuer }}</code>
+      </p>
+    </section>
+  } @else {
+    <section class="notice">
+      <h2>MCP-Server ist ausgeschaltet</h2>
+      <p>
+        Hinterlege den OAuth-Aussteller und seine öffentlichen Schlüssel auf dem Relay-Server. Die README
+        beschreibt den lokalen Test.
+      </p>
+    </section>
+  }
+  @if (info.pending.length) {
+    <h2>Versand prüfen · {{ info.pending.length }}</h2>
+  }
+  @for (r of info.pending; track r.id) {
+    <section class="panel stack">
+      @for (g of info.grants; track g.id) {
+        @if (g.id === r.grantId) {
+          <h2>{{ g.clientId }} → {{ g.name }}</h2>
+          <p class="small">
+            Subjekt <code>{{ g.subject }}</code> · Profilversion {{ g.version }}
+          </p>
+        }
+      }
+      <div>
+        <strong>Text des Clients</strong>
+        <p class="payload">{{ r.text }}</p>
+      </div>
+      <div>
+        <strong>Profilanweisungen</strong>
+        <p class="payload">{{ r.instructions }}</p>
+      </div>
+      <p class="small">
+        {{ r.model }} · Höchstens {{ money(r.maximum) }} · Gültig bis
+        {{ r.expiresAt | date: 'HH:mm:ss' }}
+      </p>
+      <p>
+        Prüfe beide Texte. Die Antwort kann die Anweisungen wiedergeben und wird für den Client abrufbar.
+      </p>
+      <div class="inline-row flex-wrap">
+        <button class="primary" [disabled]="busy()" (click)="review(r, true)">
+          An {{ catalog[r.provider].name }} senden
+        </button>
+        <button class="secondary danger" [disabled]="busy()" (click)="review(r, false)">Ablehnen</button>
+      </div>
+    </section>
+  }
+  @for (g of info.grants; track g.id) {
+    <section class="panel stack">
+      <div class="between flex-wrap gap-2">
+        <h2>{{ g.clientId }} · {{ g.name }}</h2>
+        <strong [class.danger]="!g.active">{{
+          g.active ? (g.invoke ? 'Aufträge erlaubt' : 'Nur lesen') : 'Gesperrt'
+        }}</strong>
+      </div>
+      <p class="small">
+        Subjekt <code>{{ g.subject }}</code> · Version {{ g.version }} · {{ catalog[g.provider].name }}
+      </p>
+      @if (g.invoke) {
+        <div class="pair">
+          <div>
+            <strong>{{ g.used }} von {{ g.dailyLimit }} Anfragen</strong>
+            <p class="small">Heute · UTC</p>
+          </div>
+          @if (g.provider === 'simulation') {
+            <div>
+              <strong>Lokale Simulation</strong>
+              <p class="small">Kostenlos</p>
+            </div>
+          } @else if (g.balance; as b) {
+            <div>
+              <strong>{{ money(b.available ?? '0') }} verfügbar</strong>
+              <p class="small">{{ money(b.reserved) }} reserviert · {{ money(b.spent) }} verbraucht</p>
+              <p class="small">Pro Aufruf bis {{ money(b.perCall ?? '0') }}</p>
+            </div>
+          }
+        </div>
+      }
+      <p class="small">Endet am {{ g.expiresAt | date: 'dd.MM.yyyy, HH:mm' : 'UTC' }} UTC</p>
+      @if (confirm() === g.id) {
+        <p>
+          Offene Aufträge werden gesperrt. Der Client verliert auch den Zugriff auf frühere Antworten.
+        </p>
+        <div class="inline-row flex-wrap">
+          <button class="secondary danger" [disabled]="busy()" (click)="revoke(g.id)">
+            Widerruf bestätigen
+          </button>
+          <button (click)="confirm.set('')">Abbrechen</button>
+        </div>
+      } @else {
+        <button
+          class="secondary danger justify-self-start"
+          [disabled]="busy()"
+          (click)="confirm.set(g.id)"
+        >
+          Clientzugriff widerrufen
+        </button>
+      }
+    </section>
+  }
+  @if (ws.person()?.owner && info.server) {
+    @if (profile(); as current) {
+      <form class="panel stack" (ngSubmit)="save()" #form="ngForm">
+        <h2>Neue Freigabe für #{{ ws.selected()?.name }}</h2>
+        <p class="small">
+          Übernimm die Werte aus der OAuth-Konfiguration. Gib hier keine Schlüssel oder Tokens ein.
+        </p>
+        <div class="pair">
+          <label
+            >Client-ID<input
+              required
+              maxlength="160"
+              name="client"
+              placeholder="client_id"
+              [(ngModel)]="clientId"
+              (ngModelChange)="checked = false"
+          /></label>
+          <label
+            >Subjekt<input
+              required
+              maxlength="160"
+              name="subject"
+              placeholder="sub"
+              [(ngModel)]="subject"
+              (ngModelChange)="checked = false"
+          /></label>
+        </div>
+        <label
+          >Agentenprofil<select #picker (change)="selected.set(picker.value); reset()">
+            @for (a of ws.activeAgents(); track a.id) {
+              <option [value]="a.id" [selected]="current.id === a.id">
+                {{ a.name }} · Version {{ a.version }} · {{ a.connection.model }}
+              </option>
+            }
+          </select></label
+        >
+        <label class="inline-row"
+          ><input
+            type="checkbox"
+            name="invoke"
+            [(ngModel)]="invoke"
+            (ngModelChange)="checked = false"
+          />Aufträge stellen und eigene Ergebnisse abrufen</label
+        >
+        @if (invoke) {
+          <label
+            >Anfragen pro Tag<input
+              name="dailyLimit"
+              type="number"
+              min="1"
+              max="50"
+              required
+              [(ngModel)]="dailyLimit"
+              (ngModelChange)="checked = false"
+          /></label>
+          @if (current.connection.key === 'simulation') {
+            <p class="small">Die Simulation startet sofort. Sie kostet 0 USD.</p>
+          } @else {
+            <div class="pair">
+              <label
+                >Clientbudget in USD<input
+                  name="budget"
+                  inputmode="decimal"
+                  required
+                  [(ngModel)]="budget"
+                  (ngModelChange)="checked = false"
+              /></label>
+              <label
+                >Pro Aufruf in USD<input
+                  name="perCall"
+                  inputmode="decimal"
+                  required
+                  [(ngModel)]="perCall"
+                  (ngModelChange)="checked = false"
+              /></label>
+            </div>
+            <p class="small">
+              Bei 0 USD sind Modellaufrufe gesperrt. Prüfe neue Anfragen über „Aktualisieren“. Jeder
+              Versand braucht deine Bestätigung.
+            </p>
+          }
+        } @else {
+          <p class="small">Der Client sieht nur den Namen, die Version und das Modell dieses Profils.</p>
+        }
+        <label class="inline-row"
+          ><input type="checkbox" name="confirm" [(ngModel)]="checked" />Ich bestätige diesen Zugriff bis
+          zum Monatsende (UTC).</label
+        >
+        <button class="primary" [disabled]="busy() || !checked || form.invalid">Client freigeben</button>
+      </form>
+    } @else {
+      <p>Lege zuerst ein aktives Agentenprofil an.</p>
+    }
+  }
+}
+@if (error()) {
+  <p role="alert" class="danger">{{ error() }}</p>
+}

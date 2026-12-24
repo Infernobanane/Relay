@@ -19,8 +19,10 @@ import {
   LucideWallet,
   LucideGitBranch,
   LucidePlug,
+  LucideServer,
 } from '@lucide/angular';
 import { catalog } from '../../../../../libs/contracts/providers';
+import { ClientSettings } from '../admin/clients';
 import { McpSettings } from '../admin/mcp';
 import { GithubSettings } from '../admin/github';
 import { Billing } from '../admin/billing';
@@ -40,9 +42,11 @@ import { failure } from '../shared/api';
     LucideWallet,
     LucideGitBranch,
     LucidePlug,
+    LucideServer,
     Billing,
     GithubSettings,
     McpSettings,
+    ClientSettings,
     Settings,
     AgentEditor,
     LucideCrown,
@@ -68,6 +72,7 @@ export class Room {
   protected readonly ws = inject(Workspace);
   private readonly router = inject(Router);
   protected readonly settings = location.pathname.startsWith('/settings/');
+  protected readonly clients = location.pathname === '/settings/mcp-clients';
   protected readonly mcp = location.pathname === '/settings/mcp';
   protected readonly github = location.pathname === '/settings/github';
   protected readonly billing = location.pathname === '/settings/billing';

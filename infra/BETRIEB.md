@@ -73,6 +73,8 @@ export RELAY_ANTHROPIC_API_KEY=
 export RELAY_GEMINI_API_KEY=
 export RELAY_GITHUB_APP_ID=
 export RELAY_GITHUB_PRIVATE_KEY_BASE64=
+export RELAY_MCP_ISSUER=
+export RELAY_MCP_JWKS_BASE64=
 export RELAY_MCP_DEMO=false
 export RELAY_MCP_URL=
 export RELAY_MCP_TOKEN=
@@ -145,6 +147,47 @@ Der ausgehende [MCP-Client](../README.md#relay-und-mcp) ist standardmäßig aus.
 - Pro Anfrage gelten 4 KiB, pro Antwort 32 KiB und für den Regeltext 4 KiB UTF-8. Die gesamte Verbindung einschließlich Prüfung und Abruf hat ein Zeitlimit von 1 bis 8 Sekunden. Im Kanal sind je Profil täglich 1 bis 30 Abrufe möglich. Fehlversuche zählen mit. Eine erneute Freigabe setzt das Tageskontingent nicht zurück. Der Tageswechsel ist um 00:00 UTC.
 - Beim Wechsel von URL, Token oder Authentifizierungsgeheimnis passen bestehende Freigaben nicht mehr zur Konfiguration. Widerrufe vor einem Wechsel oder vor dem Abschalten die betroffenen Freigaben unter **MCP-Werkzeuge**, damit sie auch bei Rückkehr zur alten Konfiguration gesperrt bleiben. Bei Verdacht auf Missbrauch sperre zusätzlich das Token beim Dienst.
 - Die Datenbank enthält die Aufrufreferenz, Zuordnungen, Thema, Status, Laufzeit und Revision. Regeltexte sind höchstens 15 Minuten nutzbar. Relay entfernt abgelaufene Texte beim Start und anschließend minütlich. Der Widerruf entfernt die Texte der Freigabe sofort. Behandle Sicherungen und veröffentlichte Antworten als vertraulich, da sie Inhalte der Regeln enthalten können.
+
+## Eingehende MCP-Clients
+
+Relay ist ein OAuth-Ressourcenserver. Ein eigener vertrauenswürdiger Autorisierungsserver übernimmt die Anmeldung, Registrierung der Clients, PKCE und Tokenausgabe. Der ausgehende Werkzeugdienst aus R09 ist unabhängig davon. Beide Richtungen sind standardmäßig ausgeschaltet. Für den [lokalen Testclient](../README.md#lokal-mit-dem-testclient-ausprobieren) ist kein externer Dienst nötig.
+
+### OAuth einrichten
+
+1. Registriere beim Aussteller die vollständige Ressourcen-URL, z. B. `https://relay.example.org/mcp`, und erlaube die Scopes aus der Tabelle unten. Registriere den Zielclient mit seiner exakten Rücksprungadresse. Für interaktive Clients verwende den Authorization Code Flow mit PKCE S256 und dem Ressourcenparameter nach RFC 8707. Die Metadaten des Autorisierungsservers müssen für den Client erreichbar sein.
+2. Prüfe den Aussteller und exportiere seine **öffentlichen Signaturschlüssel** im JWKS-Format aus einer vertrauenswürdigen Quelle. Verwende pro Schlüssel ein eigenes `kid`. Der Pilot unterstützt RS256 oder ES256 mit P-256. Bewahre private Schlüssel ausschließlich beim Aussteller auf. Konfiguriere in Relay weder das Clientgeheimnis noch ein Zugriffstoken.
+3. Setze auf dem Server `RELAY_MCP_ISSUER` auf die exakte HTTPS-Kennung des Ausstellers und `RELAY_MCP_JWKS_BASE64` auf den einzeilig Base64-kodierten öffentlichen JWKS. Stelle beide Werte bei jeder Containererstellung bereit. Beispiel für eine Shell mit den Compose-Dateien der bestehenden Installation
+
+   ```sh
+   export RELAY_MCP_ISSUER=https://auth.example.org
+   export RELAY_MCP_JWKS_BASE64="$(base64 < "$HOME/relay-config/public-jwks.json" | tr -d '\n')"
+   docker compose up -d --build --wait relay-app
+   ```
+
+4. Leite den ursprünglichen Host, das Autorisierungsheaderfeld und die beiden Pfade `/mcp` und `/.well-known/oauth-protected-resource/mcp` per HTTPS durch den Proxy. Deaktiviere das Protokollieren von Autorisierungsheadern, Texten und Antworten. Der Host muss zu `PUBLIC_URL` passen. Relay weist Cookies, fremde Origin-Header und Query-Parameter am MCP-Endpunkt ab. Der Pilot unterstützt serverseitige Clients mit zustandslosem Streamable HTTP. Es gibt keine SSE-Verbindung und keinen Browserzugriff über fremde Origins.
+5. Prüfe, dass die öffentlichen Ressourcenmetadaten nach RFC 9728 die korrekte `resource` und `authorization_servers` ausweisen. Ohne Token muss `/mcp` mit HTTP 401 und einem `WWW-Authenticate`-Verweis auf die Metadaten antworten. Ohne Konfiguration liefern beide Pfade HTTP 404. Eine einseitige Konfiguration verhindert den Start.
+6. Öffne als Owner mit Projektleitung **MCP-Clients**. Vergleiche Endpunkt und Aussteller, wähle Kanal und Profilversion aus und übernimm `client_id` und `sub` aus dem Identitätsmanagement. Die Werte müssen exakt stimmen. Teste zuerst die Profilauflistung, dann mit einer gesonderten Freigabe die Simulation. Widerrufe eine alte oder abgelaufene Freigabe vor der Neuanlage.
+
+### Token und Werkzeuge
+
+[Relay](../apps/api/src/mcp/server/auth.ts) prüft lokal signierte JWT-Zugriffstokens mit `typ=at+jwt`, bekanntem `kid`, passendem `iss`, genau einem `aud` als Zeichenkette mit der Ressourcen-URL, `client_id`, `sub`, `jti`, `iat`, `exp` und durch Leerzeichen getrennten `scope`-Werten. Die Gültigkeitsdauer beträgt maximal eine Stunde. Synchronisiere die Systemzeit. Der Client übergibt das Token bei jedem Aufruf im Authorization-Header als Bearer-Token. Relay akzeptiert keine ID-Tokens, Browser-Sitzungen oder API-Schlüssel anderer Dienste.
+
+| Scope           | Werkzeug      | Argumente                                                                   |
+| --------------- | ------------- | --------------------------------------------------------------------------- |
+| `agents:read`   | `list_agents` | Leeres Objekt. Die zurückgegebene `agentId` bezeichnet genau eine Freigabe. |
+| `agents:invoke` | `ask_agent`   | `agentId`, neue UUID als `requestId` und eigener `text` bis 4.000 Zeichen   |
+| `results:read`  | `get_result`  | `requestId` aus der eigenen Anfrage                                         |
+
+Für einen vollständigen Ablauf braucht der Client alle drei Scopes und eine passende Relay-Freigabe mit Auftragsrecht. Ein identischer erneuter Aufruf mit derselben UUID liefert die ursprüngliche Annahmebestätigung. Eine geänderte Nutzlast erzeugt einen Konflikt. Neue UUIDs begründen neue Aufträge. Pro Freigabe gelten 1 bis 50 angenommene Anfragen je UTC-Tag. Pro IP-Adresse sind 180 HTTP-Anfragen pro Minute zulässig. Relay akzeptiert pro POST eine JSON-RPC-Nachricht von maximal 32 KiB. Bei fehlendem Scope liefert der Server HTTP 403 mit einem Bearer-Hinweis auf die benötigte Berechtigung. Verwende für die Ergebnisabfrage einen Abstand von mehreren Sekunden.
+
+Bei einem externen Modell bedeutet `awaiting_approval`, dass der Owner den konkreten Versand prüfen muss. Erst mit dieser Entscheidung reserviert Relay die maximalen Kosten für Instanz, Projekt und Clientfreigabe. Eine Ablehnung hat den Status `denied`. Freigabe und Ausführung müssen binnen 15 Minuten und vor Ablauf des ursprünglichen Tokens und der Freigabe erfolgen. Nur `succeeded` liefert eine Antwort. Bei `uncertain` zuerst die Kosten prüfen. Behandle jede Antwort als ungeprüften Text.
+
+### Widerruf und Aufbewahrung
+
+- Die Freigabe endet zum UTC-Monatswechsel. Beim Widerruf sperrt Relay neue Aufträge und Ergebnisabrufe, löscht gespeicherte Texte dieser Freigabe und gibt Reservierungen für wartende Aufträge frei. Bereits versandte Modellanfragen können weiterhin Kosten verursachen.
+- Relay entfernt angenommene Eingabetexte bei Abschluss, Ablehnung oder in der minütlichen Bereinigung nach Ablauf. Antworten sind höchstens 24 Stunden ab Anfrage mit einem gültigen Token derselben Identität abrufbar. Die Bereinigung entfernt danach den Antworttext. Identitäten, Anfrageprüfsummen, Status, Prüfprotokoll und Buchungen bleiben erhalten. Schütze Datenbank und Sicherungen entsprechend.
+- Schlüssel werden lokal geprüft. Es gibt keine automatische Nachladung und keine Live-Abfrage zur Tokensperre. Bei einem Sicherheitsvorfall sofort die betroffenen Freigaben in Relay widerrufen und Tokens beim Aussteller sperren. Zum Schlüsselwechsel den geprüften JWKS aktualisieren und den Container neu erstellen. Verwende bei einem planmäßigen Wechsel übergangsweise beide öffentlichen Schlüssel.
+- Zum Abschalten die Freigaben widerrufen, beide Variablen leeren und den Container neu erstellen. Beim Test einer Wiederherstellung bleiben die Variablen leer und die Worker pausiert.
 
 ## Laufender Betrieb
 

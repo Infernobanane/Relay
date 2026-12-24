@@ -580,15 +580,78 @@ export const jobState = pgEnum('job_state', [
   'failed',
   'uncertain',
 ]);
+export const clientGrants = pgTable(
+  'mcp_client_grants',
+  {
+    id: id(),
+    ...location(),
+    userId: userRef(),
+    issuer: text().notNull(),
+    resource: text().notNull(),
+    clientId: text().notNull(),
+    subject: text().notNull(),
+    profileId: uuid().notNull(),
+    version: integer().notNull(),
+    invoke: boolean().notNull(),
+    dailyLimit: integer().notNull(),
+    createdAt: created(),
+    expiresAt: instant().notNull(),
+    revokedAt: instant(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'client_channel_fk',
+      columns: [t.projectId, t.channelId],
+      foreignColumns: [channels.projectId, channels.id],
+    }),
+    foreignKey({
+      name: 'client_profile_fk',
+      columns: [t.projectId, t.profileId, t.version],
+      foreignColumns: [agentVersions.projectId, agentVersions.profileId, agentVersions.version],
+    }),
+    unique().on(t.channelId, t.id),
+    uniqueIndex('mcp_active_client')
+      .on(t.channelId, t.clientId, t.subject, t.profileId)
+      .where(sql`${t.revokedAt} is null`),
+    index().on(t.clientId, t.subject),
+  ],
+);
+export const clientRequests = pgTable(
+  'mcp_requests',
+  {
+    id: id(),
+    channelId: uuid().notNull(),
+    clientGrantId: uuid().notNull(),
+    requestKey: text().notNull().unique(),
+    fingerprint: text().notNull(),
+    prompt: text(),
+    quote: jsonb().$type<Quote>().notNull(),
+    createdAt: created(),
+    expiresAt: instant().notNull(),
+    deniedAt: instant(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'mcp_request_grant_fk',
+      columns: [t.channelId, t.clientGrantId],
+      foreignColumns: [clientGrants.channelId, clientGrants.id],
+    }),
+    unique().on(t.channelId, t.id),
+    index().on(t.clientGrantId, t.createdAt),
+    index().on(t.expiresAt),
+  ],
+);
 export const jobs = pgTable(
   'jobs',
   {
     id: id(),
-    ...runRef(),
-    stepId: uuid().notNull(),
+    ...location(),
+    runId: uuid(),
+    stepId: uuid(),
     attempt: integer().notNull(),
-    sessionId: text().notNull(), // Retained after logout so the worker can detect revocation.
-    previewId: uuid().notNull(),
+    sessionId: text(), // Retained after logout so the worker can detect revocation.
+    previewId: uuid(),
+    clientRequestId: uuid().unique(),
     publishToChannel: boolean().notNull().default(false),
     state: jobState().notNull().default('queued'),
     leaseId: uuid(),
@@ -601,6 +664,16 @@ export const jobs = pgTable(
     inputCharacters: integer(),
   },
   (t) => [
+    check(
+      'job_origin',
+      sql`(${t.clientRequestId} is null and ${t.runId} is not null and ${t.stepId} is not null and ${t.sessionId} is not null and ${t.previewId} is not null) or
+     (${t.clientRequestId} is not null and ${t.runId} is null and ${t.stepId} is null and ${t.sessionId} is null and ${t.previewId} is null and not ${t.publishToChannel})`,
+    ),
+    foreignKey({
+      name: 'job_client_request_fk',
+      columns: [t.channelId, t.clientRequestId],
+      foreignColumns: [clientRequests.channelId, clientRequests.id],
+    }),
     unique().on(t.stepId, t.attempt),
     unique().on(t.channelId, t.id),
     index().on(t.state, t.leaseUntil, t.createdAt),
@@ -751,9 +824,8 @@ export const reservations = pgTable(
       .notNull()
       .references(() => priceVersions.id),
     projectId: projectRef(),
-    entryId: uuid()
-      .notNull()
-      .references(() => entries.id),
+    entryId: uuid().references(() => entries.id),
+    clientGrantId: uuid().references(() => clientGrants.id),
     book: ledger(),
     month: text().notNull(),
     state: text({ enum: ['held', 'unknown', 'settled', 'released'] }).notNull(),
@@ -767,7 +839,11 @@ export const reservations = pgTable(
     providerId: text(),
     createdAt: created(),
   },
-  (t) => [index().on(t.book, t.month, t.projectId), index().on(t.entryId)],
+  (t) => [
+    check('reservation_origin', sql`num_nonnulls(${t.entryId},${t.clientGrantId}) = 1`),
+    index().on(t.book, t.month, t.projectId),
+    index().on(t.entryId),
+  ],
 );
 export const usageEvents = pgTable(
   'usage_events',

@@ -26,6 +26,8 @@ import { PlansController } from './orchestration/plans-controller.ts';
 import { RunsController } from './orchestration/runs-controller.ts';
 import { startWorkers } from './orchestration/worker.ts';
 import { BillingError } from './billing/ledger.ts';
+import { attachMcp } from './mcp/server/http.ts';
+import { ClientController } from './mcp/server/controller.ts';
 import { McpController } from './mcp/controller.ts';
 import { McpError, initializeMcp } from './mcp/access.ts';
 import { GithubController } from './github/controller.ts';
@@ -89,6 +91,7 @@ class ApiErrors implements ExceptionFilter {
     BillingController,
     GithubController,
     McpController,
+    ClientController,
   ],
 })
 class RelayModule {}
@@ -118,6 +121,7 @@ server.use(
     referrerPolicy: { policy: 'no-referrer' },
   }),
 );
+attachMcp(server);
 server.use('/api', (req: Request, res: Response, next: NextFunction) => {
   res.set('Cache-Control', 'private, no-store');
   if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin !== env.PUBLIC_URL) {

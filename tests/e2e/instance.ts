@@ -12,6 +12,8 @@ export class Instance {
   mockOpenAI = '';
   mockGithub = false;
   mcpDemo = false;
+  mcpIssuer = '';
+  mcpKeys = '';
   githubState(state: 'ok' | 'revoked' | 'offline' | 'changed') {
     writeFileSync(this.media + '/github-state', state);
   }
@@ -62,6 +64,8 @@ export class Instance {
         env: {
           ...process.env,
           RELAY_OPENAI_API_KEY: this.mockOpenAI,
+          RELAY_MCP_ISSUER: this.mcpIssuer,
+          RELAY_MCP_JWKS_BASE64: this.mcpKeys,
           RELAY_MCP_DEMO: this.mcpDemo ? 'true' : 'false',
           RELAY_MCP_URL: '',
           RELAY_MCP_TOKEN: '',

@@ -1,0 +1,124 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { LucideServer, LucideRefreshCw, LucideShieldCheck } from '@lucide/angular';
+import { clientsStatus, grantRequest, type ClientsStatus } from '../../../../../libs/contracts/clients';
+import { money, units } from '../../../../../libs/contracts/billing';
+import { catalog } from '../../../../../libs/contracts/providers';
+import { Workspace } from '../shared/workspace';
+import { failure } from '../shared/api';
+
+@Component({
+  selector: 'relay-client-settings',
+  imports: [FormsModule, DatePipe, LucideServer, LucideShieldCheck, LucideRefreshCw],
+  templateUrl: './clients.html',
+  styleUrls: ['./source-settings.css', './clients.css'],
+})
+export class ClientSettings {
+  protected readonly ws = inject(Workspace);
+  private readonly url = 'channels/' + this.ws.selected()!.id + '/mcp-clients';
+  protected readonly data = signal<ClientsStatus | undefined>(undefined);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly confirm = signal('');
+  protected readonly catalog = catalog;
+  protected readonly money = money;
+  protected readonly selected = signal('');
+  protected readonly profile = computed(
+    () => this.ws.activeAgents().find((a) => a.id === this.selected()) ?? this.ws.activeAgents()[0],
+  );
+  protected clientId = '';
+  protected subject = '';
+  protected invoke = false;
+  protected dailyLimit = 5;
+  protected budget = '0';
+  protected perCall = '0';
+  protected checked = false;
+  constructor() {
+    void this.load();
+  }
+  protected pick(id: string) {
+    const channel = this.ws.channels().find((c) => c.id === id);
+    if (channel) this.ws.pick(channel);
+  }
+  protected reset() {
+    this.checked = false;
+    this.invoke = false;
+    this.budget = '0';
+    this.perCall = '0';
+    this.dailyLimit = 5;
+  }
+  protected async load() {
+    this.busy.set(true);
+    this.error.set('');
+    this.confirm.set('');
+    this.reset();
+    try {
+      this.data.set(await this.ws.api.request(this.url, clientsStatus));
+    } catch (e) {
+      this.error.set(failure(e));
+      this.data.set(undefined);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  private async change(path: string, body: object, verb = 'POST') {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.ws.api.action(this.url + path, body, verb);
+      this.clientId = '';
+      this.subject = '';
+      await this.load();
+    } catch (e) {
+      this.error.set(failure(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  protected async save() {
+    const agent = this.profile(),
+      server = this.data()?.server;
+    if (!this.checked || !agent || !server) return;
+    const live = this.invoke && agent.connection.key !== 'simulation';
+    const result = grantRequest.safeParse({
+      ...server,
+      clientId: this.clientId.trim(),
+      subject: this.subject.trim(),
+      profileId: agent.id,
+      version: agent.version,
+      invoke: this.invoke,
+      dailyLimit: this.dailyLimit,
+      budget: live ? this.budget.trim().replace(',', '.') : '0',
+      perCall: live ? this.perCall.trim().replace(',', '.') : '0',
+      confirm: this.checked,
+    });
+    if (!result.success) {
+      this.error.set('Prüfe Client-ID, Subjekt, Tageslimit und Beträge.');
+      return;
+    }
+    if (units(result.data.perCall) > units(result.data.budget)) {
+      this.error.set('Das Limit pro Aufruf darf das Budget der Freigabe nicht übersteigen.');
+      return;
+    }
+    await this.change('', result.data);
+  }
+  protected revoke(id: string) {
+    return this.change('/' + id, { revoke: true }, 'PATCH');
+  }
+  protected review(r: ClientsStatus['pending'][number], approve: boolean) {
+    return this.change(
+      '/requests/' + r.id,
+      approve
+        ? {
+            action: 'approve',
+            confirm: true,
+            confirmProvider: r.provider,
+            priceId: r.priceId,
+            maximum: r.maximum,
+          }
+        : { action: 'deny' },
+    );
+  }
+}

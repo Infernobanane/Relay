@@ -18,6 +18,8 @@ const config = z.object({
   RELAY_OPENAI_API_KEY: z.string().trim().default(''),
   RELAY_ANTHROPIC_API_KEY: z.string().trim().default(''),
   RELAY_GEMINI_API_KEY: z.string().trim().default(''),
+  RELAY_MCP_ISSUER: z.string().trim().default(''),
+  RELAY_MCP_JWKS_BASE64: z.string().trim().default(''),
   RELAY_MCP_DEMO: z.enum(['true', 'false']).default('false'),
   RELAY_MCP_URL: z.string().trim().default(''),
   RELAY_MCP_TOKEN: z.string().trim().default(''),

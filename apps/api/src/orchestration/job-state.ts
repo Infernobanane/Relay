@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { JobState } from '../../../../libs/contracts/runs.ts';
-import { auditEvents, jobs } from '../../../../libs/db/schema.ts';
+import { auditEvents, jobs, clientRequests } from '../../../../libs/db/schema.ts';
 import type { Transaction } from '../database.ts';
 import { one } from '../access/permissions.ts';
 import { settle, type Outcome } from '../billing/ledger.ts';
@@ -24,6 +24,11 @@ export async function finish(
   outcome: Outcome = job.dispatchedAt ? 'unknown' : 'release',
 ) {
   await settle(tx, job.id, outcome);
+  if (job.clientRequestId)
+    await tx
+      .update(clientRequests)
+      .set({ prompt: null })
+      .where(eq(clientRequests.id, job.clientRequestId));
   const saved = one(
     await tx
       .update(jobs)

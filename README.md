@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP](#relay-und-mcp) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -152,19 +152,45 @@ Relay kann als Client über das **Model Context Protocol (MCP)** eine Spielregel
 
 **Modellkosten.** Eine Weitergabe braucht eine gesonderte Freigabe für das Profil und deine ausdrückliche Bestätigung der angezeigten Texte bei jedem Start. Es gelten die [Kostenlimits](#kosten-und-budgets) ab 0 USD. Wenn Relay selbst OpenAI aufruft, benötigt es weiterhin den [API-Schlüssel auf dem Server](#openai-freigeben). Für einen eigenen kompatiblen, kostenlosen Werkzeugdienst gelten die [Vorgaben im Betriebshandbuch](infra/BETRIEB.md#mcp-werkzeugdienst).
 
-**Externe MCP-Clients** sollen in [R10](docs/KI-ARBEITSPAKETE.md#r10) gezielt auf Relay zugreifen können. Bearbeitet ein solcher Client später einen freigegebenen Schritt mit dem eigenen Modell, gelten seine Zugangsdaten, Kosten und Limits.
+## Relay als MCP-Server
+
+Über `/mcp` kann ein externer Client mit eigenem Text einen freigegebenen Agenten anfragen. Der Client sieht nur die für seine Identität freigegebenen Profile und seine eigenen Ergebnisse. Er kann weder Chatverläufe noch interne Quellen, Werkzeuge oder Arbeitspläne abrufen. Relay veröffentlicht die Antworten nicht im Kanal.
+
+| Werkzeug      | Funktion                                                                         |
+| ------------- | -------------------------------------------------------------------------------- |
+| `list_agents` | Freigegebene Agenten mit Kennung, Name, Version, Modell und Zugriffsart anzeigen |
+| `ask_agent`   | Eigenen Text mit bis zu 4.000 Zeichen und eindeutiger Anfrage-ID einreichen      |
+| `get_result`  | Status und nach Abschluss die eigene Antwort mit derselben Anfrage-ID abrufen    |
+
+### Lokal mit dem Testclient ausprobieren
+
+Der Server ist standardmäßig ausgeschaltet. Für den Test brauchst du die [lokale Docker-Instanz](#lokal-mit-docker-starten) auf `http://localhost:4317`, ein Simulationsprofil und zwei Terminals im Projektordner. Die Demo nutzt vorübergehend einen lokalen Testaussteller und den offiziellen MCP-Client. Es entstehen keine Modellkosten.
+
+1. Führe im ersten Terminal `npm ci` und dann `npm run mcp:demo` aus. Lass das Programm geöffnet. Es erzeugt ein temporäres Schlüsselpaar. Der private Schlüssel bleibt im Arbeitsspeicher.
+2. Führe den ausgegebenen Compose-Befehl im zweiten Terminal aus. Er verwendet nur den öffentlichen Schlüssel und die Testkennung. Die lokale `.env` bleibt unverändert.
+3. Öffne als Owner mit Projektleitung **Einstellungen → MCP-Clients**. Wähle den Kanal sowie ein Simulationsprofil, z. B. Atlas. Trage als **Client-ID** `relay-demo` und als **Subjekt** `local` ein. Aktiviere **Aufträge stellen und eigene Ergebnisse abrufen**, bestätige die Freigabe und klicke auf **Client freigeben**.
+4. Drücke im ersten Terminal die Eingabetaste. Der Client fragt nach einem Inventartest und ruft anschließend die private Testantwort ab. In Relay zeigt **Aktualisieren** den Verbrauch.
+5. Wähle **Clientzugriff widerrufen → Widerruf bestätigen**. Führe anschließend den letzten Compose-Befehl des Testprogramms im zweiten Terminal aus. Damit startest du wieder mit der ursprünglichen Konfiguration.
+
+### Einen eigenen Client anbinden
+
+Für den regulären Betrieb brauchst du einen [OAuth-Aussteller und einen kompatiblen Client](infra/BETRIEB.md#eingehende-mcp-clients). Gib dem Client zunächst nur Leserechte. Der Owner mit Projektleitung bindet die Freigabe an Client-ID, Subjekt, Kanal und Profilversion. Die Freigabe endet zum Monatswechsel in UTC. Die Projektleitung kann sie früher widerrufen. Änderungen am Agentenprofil erfordern eine neue Freigabe.
+
+**Kosten und Bestätigung.** Die Simulation kann sofort starten. Für externe Anbieter beginnen Clientbudget und Limit pro Aufruf bei **0 USD**. Zusätzlich gelten die Instanz- und Projektbudgets sowie die Anbieterfreigabe. Unter **MCP-Clients → Aktualisieren** sieht der Owner anstehende Anfragen mit Text, Profilanweisungen, Modell und Höchstbetrag. Erst **An OpenAI senden** oder die entsprechende Schaltfläche für den gewählten Anbieter bestätigt den Versand. Lege keine Geheimnisse in den Profilanweisungen ab. Ein Modell kann sie in seiner Antwort wiedergeben.
+
+**Wo läuft das Modell?** `ask_agent` verwendet den in Relay konfigurierten Anbieter. Für OpenAI benötigt Relay also weiterhin den API-Schlüssel auf dem Server. Einen Arbeitsschritt mit dem eigenen Modell eines Clients zu bearbeiten und zurückzugeben, ist eine separate spätere Erweiterung.
 
 ## Geplanter KI-Ausbau
 
-**R01 bis R09 sind implementiert.** Der MCP-Pilot ist mit dem lokalen Testdienst geprüft. Offen sind ein Test mit einer echten GitHub App und die kostenpflichtigen Tests mit den Modellanbietern. Als Nächstes folgt [R10 mit Relay als MCP-Server](docs/KI-ARBEITSPAKETE.md#r10).
+**R01 bis R10 sind implementiert.** Beide MCP-Richtungen sind lokal geprüft. Offen sind Tests mit einem produktiven OAuth-Aussteller und Zielclient, einer echten GitHub App und kostenpflichtigen Modellanbietern. Als Nächstes folgt [R11 mit begrenzten automatischen Übergaben](docs/KI-ARBEITSPAKETE.md#r11).
 
-| Stufe                       | Geplantes Ergebnis                                                                                                      | Arbeitspakete                           | Personentage |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -----------: |
-| 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen.         | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
-| 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                                | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
-| 3 · Zusammenarbeit          | Implementiert. Arbeitspläne, manuelle Übergaben, drei Modellanbieter und persönliche Modellvergleiche.                  | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
-| 4 · Externe Quellen         | GitHub liefert Code mit Commit und Zeilen. Der MCP-Pilot liefert freigegebene Spielregeln mit Revision.                 | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
-| 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen. | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
+| Stufe                       | Geplantes Ergebnis                                                                                              | Arbeitspakete                           | Personentage |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -----------: |
+| 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen. | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
+| 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                        | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
+| 3 · Zusammenarbeit          | Implementiert. Arbeitspläne, manuelle Übergaben, drei Modellanbieter und persönliche Modellvergleiche.          | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
+| 4 · Externe Quellen         | GitHub liefert Code mit Commit und Zeilen. Der MCP-Pilot liefert freigegebene Spielregeln mit Revision.         | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
+| 5 · Optionale Erweiterungen | MCP-Clients können Agenten anfragen. Automatische Übergaben und freigegebene GitHub-Pull-Requests folgen.       | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
 Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich der abgeschlossenen Pakete R01 bis R03 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
 
@@ -224,4 +250,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Die Tests prüfen Agentenbeiträge in zwei Browsern, verspätete Antworten, Widerruf vor Veröffentlichung, parallele Starts, Stopp, Wiederanlauf vor und nach einem möglichen Aufruf, parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Für GitHub verwenden die Tests eine simulierte App und synthetische Dateien. Sie prüfen Branch-Wechsel, Rechteentzug, Projektgrenzen, ausstehende Aufträge und die Trennung von Lese- und Modellfreigabe. Für MCP prüfen ein lokaler SDK-Dienst und Testserver unter anderem Schemawechsel, Antwortgrößen, Zeitlimits, Weiterleitungen, eingebettete Anweisungen, parallele Abrufe, Widerruf und den getrennten Modellversand. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.
+Die Tests prüfen Agentenbeiträge in zwei Browsern, verspätete Antworten, Widerruf vor Veröffentlichung, parallele Starts, Stopp, Wiederanlauf vor und nach einem möglichen Aufruf, parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Für GitHub verwenden die Tests eine simulierte App und synthetische Dateien. Sie prüfen Branch-Wechsel, Rechteentzug, Projektgrenzen, ausstehende Aufträge und die Trennung von Lese- und Modellfreigabe. Für MCP prüfen ein lokaler SDK-Dienst und Testserver unter anderem Schemawechsel, Antwortgrößen, Zeitlimits, Weiterleitungen, eingebettete Anweisungen, parallele Abrufe, Widerruf und den getrennten Modellversand. Für eingehende MCP-Anfragen prüfen signierte Testtokens und der SDK-Client getrennte Projektfreigaben, doppelte Anfragen, Budgets, Freigabe, Neustart und private Antworten. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.

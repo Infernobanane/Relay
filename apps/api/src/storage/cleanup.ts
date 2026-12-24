@@ -1,3 +1,4 @@
+import { expireRequests } from '../mcp/server/controller.ts';
 import { cleanupTools } from '../mcp/calls.ts';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -28,7 +29,9 @@ export function scheduleCleanup() {
       .catch(() => console.warn('Bereinigung der Vorschauen fehlgeschlagen.'));
   };
   const expire = () =>
-    void cleanupTools().catch(() => console.warn('Bereinigung der Werkzeugaufrufe fehlgeschlagen.'));
+    void Promise.all([cleanupTools(), expireRequests()]).catch(() =>
+      console.warn('Bereinigung der Werkzeugaufrufe fehlgeschlagen.'),
+    );
   expire();
   setInterval(expire, 60000).unref();
   run();

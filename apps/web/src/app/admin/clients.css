@@ -1,0 +1,26 @@
+.payload {
+  white-space: pre-wrap;
+  max-height: 14rem;
+  overflow: auto;
+  line-height: 1.55;
+  border-left: 2px solid var(--accent);
+  padding-inline-start: 0.9rem;
+  unicode-bidi: plaintext;
+}
+input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+}
+.inline-row label,
+.pair > * {
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  :host > div.inline-row {
+    flex-wrap: wrap;
+  }
+  :host > div.inline-row label {
+    flex-basis: 100%;
+  }
+}

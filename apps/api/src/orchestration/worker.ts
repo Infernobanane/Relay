@@ -1,3 +1,4 @@
+import { clientInput } from '../mcp/server/access.ts';
 import { jobFiles, refresh, type Verified } from '../github/access.ts';
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
@@ -70,6 +71,13 @@ async function authorizedInput(
   phase: 'start' | 'publish',
   verified: Verified,
 ) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${job.projectId}))`);
+  if (job.clientRequestId) {
+    const input = await clientInput(tx, job.clientRequestId, job.channelId);
+    if (phase === 'publish') await checkProvider(tx, job, input);
+    return { input, channel: null };
+  }
+  if (!job.runId || !job.stepId || !job.sessionId) throw new HttpException('Invalid job', 403);
   const { run, step } = one(
     await tx
       .select({ run: runs, step: runSteps })
@@ -79,7 +87,6 @@ async function authorizedInput(
   );
   // Serialize against project membership and profile changes. A deleted session
   // is a revocation, not a reason to run as the project owner.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${job.projectId}))`);
   one(
     await tx
       .select({ id: session.id })
@@ -120,7 +127,11 @@ async function authorizedInput(
     phase,
     verified,
   );
-  if (phase === 'publish' && input.profile.connection.key !== 'simulation') {
+  if (phase === 'publish') await checkProvider(tx, job, input);
+  return { input, channel };
+}
+async function checkProvider(tx: Transaction, job: Job, input: AgentContext) {
+  if (input.profile.connection.key !== 'simulation') {
     const record = one(
       await tx
         .select({ id: reservations.grantId })
@@ -130,7 +141,6 @@ async function authorizedInput(
     if (!record.id || record.id !== (await grant(tx, job.projectId, input.profile.connection.key)))
       throw new HttpException('Revoked', 403);
   }
-  return { input, channel };
 }
 
 async function markDispatch(jobId: string, leaseId: string, verified: Verified) {
@@ -257,7 +267,7 @@ async function complete(
       },
       outcome,
     );
-    if (!job.publishToChannel) return;
+    if (!job.publishToChannel || !authorized.channel) return;
     // Saving the result and publishing it are one commit. No composer commands
     // or user-supplied author fields are processed for provider output.
     await appendMessage(tx, authorized.channel, { origin: 'agent', jobId }, text);
@@ -315,7 +325,7 @@ async function work() {
     const dispatch = await markDispatch(job.id, leaseId, verified);
     if (!dispatch) return true;
     const { input, quote } = dispatch;
-    notifyRuns(job.channelId);
+    if (!job.clientRequestId) notifyRuns(job.channelId);
     // Never hold a PostgreSQL transaction across a provider call.
     const key = input.profile.connection.key;
     const generate = { openai: generateOpenAI, anthropic: generateAnthropic, gemini: generateGemini };
@@ -329,7 +339,7 @@ async function work() {
     return true;
   } finally {
     if (running.get(job.id) === controller) running.delete(job.id);
-    notifyRuns(job.channelId);
+    if (!job.clientRequestId) notifyRuns(job.channelId);
   }
 }
 

@@ -68,11 +68,13 @@ globalThis.fetch = async (target, init) => {
       body.input !==
         JSON.stringify({
           task: 'Entwirf das Inventar mit 30 Plätzen.',
-          sources: process.env.RELAY_GITHUB_APP_ID
-            ? ['local slots = 30']
-            : process.env.RELAY_MCP_DEMO === 'true'
-              ? ['Speichere pro Stapel die Gegenstands-ID und die Anzahl. Prüfe beides beim Laden.']
-              : ['Gleiche Gegenstände stapeln.'],
+          sources: process.env.RELAY_MCP_ISSUER
+            ? []
+            : process.env.RELAY_GITHUB_APP_ID
+              ? ['local slots = 30']
+              : process.env.RELAY_MCP_DEMO === 'true'
+                ? ['Speichere pro Stapel die Gegenstands-ID und die Anzahl. Prüfe beides beim Laden.']
+                : ['Gleiche Gegenstände stapeln.'],
         }))
   )
     throw new Error('Nicht freigegebene Eingabe');

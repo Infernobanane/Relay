@@ -205,6 +205,7 @@ export async function previewFiles(
   return record ? loadFiles(person.id, record.channelId, record) : undefined;
 }
 export async function jobFiles(job: typeof jobs.$inferSelect) {
+  if (!job.sessionId || !job.stepId) return;
   const [record] = await db
     .select({ step: runSteps, userId: runs.userId })
     .from(runSteps)
