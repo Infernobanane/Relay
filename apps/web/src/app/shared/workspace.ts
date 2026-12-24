@@ -1,7 +1,7 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal, effect } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import type * as z from 'zod/v4';
+import * as z from 'zod/v4';
 import {
   state,
   team,
@@ -37,6 +37,26 @@ export class Workspace {
   readonly lead = computed(() => this.active()?.role === 'lead');
   readonly writable = computed(() => this.active()?.role !== 'guest');
   private version = 0;
+  readonly billingPaused = signal(false);
+  constructor() {
+    effect((onCleanup) => {
+      if (!this.person()?.owner) {
+        this.billingPaused.set(false);
+        return;
+      }
+      const check = () => void this.checkBilling();
+      check();
+      const timer = window.setInterval(check, 30000);
+      onCleanup(() => window.clearInterval(timer));
+    });
+  }
+  async checkBilling() {
+    if (!this.person()?.owner) return;
+    const alerts = await this.api
+      .request('billing/alerts', z.array(z.object({ book: z.string() })))
+      .catch(() => null);
+    if (alerts && this.person()?.owner) this.billingPaused.set(alerts.length > 0);
+  }
 
   async attempt(work: () => Promise<unknown>) {
     this.error.set('');

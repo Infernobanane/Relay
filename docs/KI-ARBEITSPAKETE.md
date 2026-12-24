@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R03 sind umgesetzt. R04 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R04 sind umgesetzt. R05 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -90,6 +90,10 @@ Die [Integrationstests](../tests/e2e/runs.spec.ts) prüfen parallele Starts, kon
 ## R04
 
 ### Geld vor dem Versand reservieren
+
+**Umgesetzt.** Die [Kostenverwaltung](../README.md#kosten-und-budgets) hat getrennte Abrechnungen für lokale und echte Aufrufe. Die [Migration](../libs/db/migrations/0004_billing.sql) führt Beträge mit zwölf Nachkommastellen ein. Die [Abrechnung](../apps/api/src/billing/ledger.ts) sperrt je Abrechnung zuerst die Steuerung und dann Instanz, Projekt und Auftrag. Die Vorschau bindet den Tarif und die Obergrenzen. Alte Vorschauen und noch nicht versandte Jobs ohne Reservierung brauchen eine neue Freigabe. Eine unbekannte Nutzung bleibt reserviert. Die Aufruf-ID und ein eindeutiger Buchungsschlüssel schützen vor doppelten Buchungen.
+
+Über `GET /api/v1/projects/{projectId}/usage?channelId=…&book=simulation&month=YYYY-MM` erhält die Oberfläche die zulässigen Summen. Der Monat ist optional. `PATCH /projects/{projectId}/budgets` ändert die Grenzen im laufenden UTC-Monat. Nur der Owner verwaltet Testtarife, Abgleich und Freigabe nach einer Sperre. Die [Integrationstests](../tests/e2e/runs.spec.ts) prüfen das Rechenbeispiel, Ablauf, Stopp, doppelte Nachbelastung und die Zuordnung zum ursprünglichen Monat.
 
 `price_versions` speichert je Anbieter und Modell die Gültigkeit, Währung, Preisquelle und Abrechnungseinheiten. `budget_periods`, `budget_reservations` und `usage_events` bilden Limits, offene Beträge und tatsächliche Buchungen ab. Geldbeträge als präzise PostgreSQL-Dezimalwerte und im API-Vertrag als Dezimalstrings übertragen. Rundung für die Anzeige getrennt von der Buchung behandeln.
 

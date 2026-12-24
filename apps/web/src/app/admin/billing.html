@@ -1,0 +1,301 @@
+<header class="between flex-wrap">
+  <h1>Kosten &amp; Budgets</h1>
+  <button class="icon" aria-label="Kosten aktualisieren" [disabled]="busy()" (click)="load()">
+    <svg lucideRefreshCw />
+  </button>
+</header>
+<div class="filters">
+  <label
+    >Abrechnung<select [(ngModel)]="book" (change)="load()" [disabled]="busy()">
+      <option value="simulation">Simulation</option>
+      <option value="live">Echte Kosten</option>
+    </select></label
+  >
+  <label
+    >Monat · UTC<input type="month" [(ngModel)]="month" (change)="load()" [disabled]="busy()"
+  /></label>
+</div>
+@if (busy()) {
+  <p role="status">Aktualisierung …</p>
+}
+@if (error() && !dialog.open) {
+  <p class="danger" role="alert">{{ error() }}</p>
+}
+@if (report(); as data) {
+  @if (data.paused) {
+    <div role="alert" class="notice danger">
+      Ein Betrag hat seine Reservierung überschritten. Neue Aufrufe sind gesperrt.
+      @if (ws.person()?.owner) {
+        <button class="secondary" (click)="open('resume', 'Sperre aufheben')">Sperre prüfen</button>
+      }
+    </div>
+  }
+  @if (book === 'simulation') {
+    <p class="notice">
+      Lokale Simulation · Alle Beträge sind fiktiv. Es entstehen keine externen Kosten.
+    </p>
+  } @else if (!data.price) {
+    <p class="notice">Externe Aufrufe sind gesperrt. Kein aktiver Modelltarif.</p>
+  }
+  @if (month !== data.current) {
+    <p class="small">Monatsarchiv · Änderungen an Limits sind nur im aktuellen Monat möglich.</p>
+  }
+  <ng-template
+    #budget
+    let-available="available"
+    let-row
+    let-name="name"
+    let-scope="scope"
+    let-entry="entry"
+  >
+    <section class="panel">
+      <div class="between">
+        <h2>{{ name }}</h2>
+        @if (ws.lead() && month === data.current) {
+          <button
+            class="icon"
+            [attr.aria-label]="name + ' bearbeiten'"
+            (click)="edit(scope, name, row, entry)"
+          >
+            <svg lucidePencil />
+          </button>
+        }
+      </div>
+      @if (ws.lead()) {
+        <p class="small">
+          Limit {{ row.limit === null ? 'nicht gesetzt' : money(row.limit) }} · Pro Aufruf
+          {{ row.perCall === null ? 'kein Zusatzlimit' : money(row.perCall) }}
+        </p>
+        @if (row.limit && percentage(row) > 0) {
+          <progress
+            [value]="percentage(row)"
+            max="100"
+            [attr.aria-label]="name + ' ausgeschöpft'"
+          ></progress>
+        }
+        <div class="metrics">
+          <div>
+            <small>Verbraucht</small><strong>{{ money(row.spent) }}</strong>
+          </div>
+          <div>
+            <small>Reserviert</small><strong>{{ money(row.reserved) }}</strong>
+          </div>
+          <div>
+            <small>Verfügbar</small
+            ><strong class="accent">{{
+              row.available === null ? 'Übergeordnetes Limit' : money(row.available)
+            }}</strong>
+          </div>
+        </div>
+        @if (row.exhausted) {
+          <p class="danger small">Kein Restbudget für weitere Kosten.</p>
+        } @else if (row.warning) {
+          <p class="danger small">Mindestens 80 % des Budgets gebunden.</p>
+        }
+      } @else {
+        <p class="small">
+          Restbudget des Auftrags ·
+          {{ available === null ? 'Kein eigenes Limit' : money(available) }}
+        </p>
+      }
+    </section>
+  </ng-template>
+  @if (data.project; as project) {
+    <ng-container
+      *ngTemplateOutlet="
+        budget;
+        context: { $implicit: project, name: 'Projekt ' + ws.active()?.name, scope: 'project' }
+      "
+    />
+  }
+  @if (data.instance; as instance) {
+    <ng-container
+      *ngTemplateOutlet="
+        budget;
+        context: { $implicit: instance, name: 'Gesamte Instanz', scope: 'instance' }
+      "
+    />
+  }
+  @if (ws.lead()) {
+    <section>
+      <div class="between flex-wrap">
+        <h2>Aktueller Tarif</h2>
+        @if (ws.person()?.owner && book === 'simulation' && month === data.current) {
+          <button class="secondary" (click)="changePrice(data)">Testtarif ändern</button>
+        }
+      </div>
+      @if (data.price; as price) {
+        <strong>{{ price.model }}</strong>
+        <p class="small">
+          Je Million Tokens · Eingabe {{ money(price.inputRate) }} · Ausgabe
+          {{ money(price.outputRate) }}
+        </p>
+        <p class="small">
+          {{ price.source }} ·
+          {{
+            price.validUntil
+              ? 'Gültig bis ' + (price.validUntil | date: 'dd.MM.yyyy, HH:mm' : 'UTC') + ' UTC'
+              : 'Unbefristet'
+          }}
+        </p>
+      } @else {
+        <p class="small">Kein gültiger Tarif</p>
+      }
+    </section>
+    <section>
+      <h2>Verbrauch nach Modell</h2>
+      <p class="small">{{ data.instance ? 'Gesamte Instanz' : 'Aktuelles Projekt' }} · {{ month }}</p>
+      @for (p of data.providers; track p.provider + p.model) {
+        <div class="item">
+          <strong>{{ p.provider }} · {{ p.model }}</strong>
+          <p>
+            {{ p.calls }} Aufrufe · {{ money(p.spent) }} gebucht · {{ money(p.reserved) }} reserviert
+          </p>
+          @if (p.unknown) {
+            <p class="danger">{{ p.unknown }} ungeklärt</p>
+          }
+        </div>
+      } @empty {
+        <p class="small">Noch keine Aufrufe in diesem Monat.</p>
+      }
+    </section>
+  }
+  <section class="tasks">
+    <div class="between flex-wrap">
+      <h2>Aufträge</h2>
+      <select aria-label="Kanal für Kosten" [(ngModel)]="channel" (change)="load()" [disabled]="busy()">
+        @for (item of ws.channels(); track item.id) {
+          <option [value]="item.id">#{{ item.name }}</option>
+        }
+      </select>
+    </div>
+    @for (task of data.tasks; track task.id) {
+      <ng-container
+        *ngTemplateOutlet="
+          budget;
+          context: {
+            $implicit: task.balance,
+            name: task.title,
+            scope: 'task',
+            entry: task.id,
+            available: task.available,
+          }
+        "
+      />
+      <p class="small">Eigener Verbrauch · {{ money(task.own) }}</p>
+    } @empty {
+      <p class="small">In diesem Kanal gibt es keine Aufträge.</p>
+    }
+  </section>
+  @if (data.instance && data.calls.length) {
+    <section>
+      <h2>Abgleich der Instanz</h2>
+      @for (call of data.calls; track call.jobId) {
+        <details class="item">
+          <summary>
+            {{ labels[call.state] }} · {{ money(call.actual ?? call.maximum) }} ·
+            {{ call.createdAt | date: 'dd.MM., HH:mm' }}
+          </summary>
+          <p class="small">{{ call.model }} · Aufruf-ID {{ call.jobId }}</p>
+          @if (call.providerId) {
+            <p class="small">Anbieter-ID {{ call.providerId }}</p>
+          }
+          <p class="small">
+            Obergrenze {{ money(call.maximum) }} · Eingabe {{ call.inputTokens ?? 'unbekannt' }} ·
+            Ausgabe {{ call.outputTokens ?? 'unbekannt' }}
+          </p>
+          @if (call.state === 'settled' || call.state === 'unknown') {
+            <button class="secondary" (click)="adjust(call)">
+              {{ call.state === 'unknown' ? 'Abgleichen' : 'Nachbelastung' }}
+            </button>
+          }
+        </details>
+      }
+    </section>
+  }
+}
+<dialog #dialog aria-labelledby="billing-title" (cancel)="busy() ? $event.preventDefault() : undefined">
+  <div class="between">
+    <h2 id="billing-title">{{ title }}</h2>
+    <button
+      class="icon"
+      aria-label="Schließen"
+      [disabled]="busy()"
+      (click)="dialog.close(); error.set('')"
+    >
+      <svg lucideX />
+    </button>
+  </div>
+  <form class="stack" (ngSubmit)="save()" ngNativeValidate>
+    <p class="small">
+      {{ book === 'simulation' ? 'Fiktive Testbeträge' : 'Echte Kosten' }} · USD · {{ month }}
+    </p>
+    @switch (mode) {
+      @case ('price') {
+        <p class="small">
+          Je Million Tokens. Der neue Tarif gilt ab sofort und entwertet offene Vorschauen.
+        </p>
+        <label
+          >Eingabepreis<input required inputmode="decimal" name="inputRate" [(ngModel)]="first"
+        /></label>
+        <label
+          >Ausgabepreis<input required inputmode="decimal" name="outputRate" [(ngModel)]="second"
+        /></label>
+        <label
+          >Gültig bis einschließlich (UTC)<input
+            required
+            type="date"
+            name="expiration"
+            [(ngModel)]="expiry"
+        /></label>
+      }
+      @case ('adjust') {
+        <p class="small">
+          Aufruf {{ selected?.jobId }} · Prüfe den Nachweis vor der Buchung. Die Buchung bleibt im
+          ursprünglichen Monat.
+        </p>
+        <label>Betrag<input required inputmode="decimal" name="amount" [(ngModel)]="first" /></label>
+        <label
+          >Begründung oder Belegnummer<input
+            required
+            minlength="4"
+            maxlength="240"
+            name="reason"
+            [(ngModel)]="reason"
+        /></label>
+      }
+      @case ('resume') {
+        <p>
+          Abweichungen geprüft? Mit der Freigabe sind neue Aufrufe innerhalb der Limits wieder möglich.
+        </p>
+      }
+      @default {
+        <label
+          >Monatslimit<input
+            [required]="mode !== 'task'"
+            inputmode="decimal"
+            name="limit"
+            [(ngModel)]="first"
+            placeholder="Kein zusätzliches Limit"
+        /></label>
+        <label
+          >Limit pro Aufruf<input
+            inputmode="decimal"
+            name="perCall"
+            [(ngModel)]="second"
+            placeholder="Kein zusätzliches Limit"
+        /></label>
+        <p class="small">
+          Null sperrt kostenpflichtige Aufrufe. Offene Reservierungen bleiben erhalten. Zum Monatswechsel
+          starten Instanz und Projekte mit 0 USD.
+        </p>
+      }
+    }
+    @if (error()) {
+      <p class="danger" role="alert">{{ error() }}</p>
+    }
+    <button class="primary" [disabled]="busy()">
+      {{ mode === 'adjust' ? 'Verbindlich buchen' : mode === 'resume' ? 'Freigeben' : 'Speichern' }}
+    </button>
+  </form>
+</dialog>

@@ -3,6 +3,7 @@ import type { JobState } from '../../../../libs/contracts/runs.ts';
 import { auditEvents, jobs } from '../../../../libs/db/schema.ts';
 import type { Transaction } from '../database.ts';
 import { one } from '../access/permissions.ts';
+import { settle, type Outcome } from '../billing/ledger.ts';
 
 export type Job = typeof jobs.$inferSelect;
 export function receiptFor(job: Job) {
@@ -20,7 +21,9 @@ export async function finish(
   reason: string,
   actorId?: string,
   output?: { result?: string; inputCharacters: number | null },
+  outcome: Outcome = job.dispatchedAt ? 'unknown' : 'release',
 ) {
+  await settle(tx, job.id, outcome);
   const saved = one(
     await tx
       .update(jobs)

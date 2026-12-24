@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import { numeric, jsonb } from 'drizzle-orm/pg-core';
+import type { Quote } from '../contracts/billing.ts';
 import {
   check,
   type PgTableExtraConfigValue,
@@ -308,6 +310,7 @@ export const agentPreviews = pgTable(
     version: integer().notNull(),
     sourceIds: uuid().array().notNull(),
     expiresAt: instant().notNull(),
+    quote: jsonb().$type<Quote>(),
   },
   (t) => [
     index().on(t.expiresAt),
@@ -491,4 +494,92 @@ export const auditEvents = pgTable(
     reason: text().notNull(),
   },
   (t) => [index().on(t.jobId, t.createdAt)],
+);
+
+const money = () => numeric({ precision: 32, scale: 12 });
+const ledger = () => text({ enum: ['simulation', 'live'] }).notNull();
+export const billingControls = pgTable('billing_controls', {
+  book: ledger().primaryKey(),
+  paused: boolean().notNull().default(false),
+  updatedAt: created(),
+});
+export const priceVersions = pgTable(
+  'price_versions',
+  {
+    id: id(),
+    book: ledger(),
+    provider: text().notNull(),
+    model: text().notNull(),
+    currency: text().notNull().default('USD'),
+    source: text().notNull(),
+    inputRate: numeric({ precision: 12, scale: 6 }).notNull(),
+    outputRate: numeric({ precision: 12, scale: 6 }).notNull(),
+    maxOutput: integer().notNull(),
+    keyVersion: text().notNull(),
+    validFrom: created(),
+    validUntil: instant(),
+    retiredAt: instant(),
+  },
+  (t) => [index().on(t.book, t.validFrom)],
+);
+export const budgetPeriods = pgTable(
+  'budget_periods',
+  {
+    book: ledger(),
+    month: text().notNull(),
+    scope: text().notNull(),
+    limit: money(),
+    perCall: money(),
+    spent: money().notNull().default('0'),
+    reserved: money().notNull().default('0'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.book, t.month, t.scope] }),
+    check(
+      'nonnegative_budgets',
+      sql`${t.spent} >= 0 and ${t.reserved} >= 0 and ${t.limit} >= 0 and ${t.perCall} >= 0`,
+    ),
+  ],
+);
+export const reservations = pgTable(
+  'budget_reservations',
+  {
+    jobId: uuid()
+      .primaryKey()
+      .references(() => jobs.id),
+    priceId: uuid()
+      .notNull()
+      .references(() => priceVersions.id),
+    projectId: projectRef(),
+    entryId: uuid()
+      .notNull()
+      .references(() => entries.id),
+    book: ledger(),
+    month: text().notNull(),
+    state: text({ enum: ['held', 'unknown', 'settled', 'released'] }).notNull(),
+    maximum: money().notNull(),
+    maxInput: integer().notNull(),
+    actual: money(),
+    inputTokens: integer(),
+    outputTokens: integer(),
+    providerId: text(),
+    createdAt: created(),
+  },
+  (t) => [index().on(t.book, t.month, t.projectId), index().on(t.entryId)],
+);
+export const usageEvents = pgTable(
+  'usage_events',
+  {
+    id: id(),
+    jobId: uuid()
+      .notNull()
+      .references(() => reservations.jobId),
+    kind: text().notNull(),
+    eventKey: text().notNull(),
+    amount: money().notNull(),
+    actorId: text().references(() => user.id),
+    reason: text(),
+    createdAt: created(),
+  },
+  (t) => [unique().on(t.jobId, t.eventKey)],
 );

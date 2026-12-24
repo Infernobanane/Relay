@@ -10,6 +10,7 @@ import { db, type Transaction } from '../database.ts';
 import { simulate } from '../providers/simulation.ts';
 import { agentInput } from './context.ts';
 import { audit, finish, type Job } from './job-state.ts';
+import { checkDispatch, inputBytes, BillingError, type Outcome } from '../billing/ledger.ts';
 
 const running = new Map<string, AbortController>();
 export function abortLocal(jobId: string) {
@@ -99,7 +100,7 @@ async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publ
     },
     phase,
   );
-  // Only the zero-cost simulator may run until R04 provides a real budget gate.
+  // Only explicitly supported text connections can pass the budget gate.
   if (
     input.profile.connection.key !== testConnection.key ||
     input.profile.connection.model !== testConnection.model
@@ -126,13 +127,18 @@ async function markDispatch(jobId: string, leaseId: string) {
     let input: AgentContext;
     try {
       input = (await authorizedInput(tx, job, 'start')).input;
+      await checkDispatch(tx, job, input);
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
       await finish(
         tx,
         job,
         'blocked',
-        error.getStatus() === 409 ? 'stale_revision_or_profile' : 'access_or_source_revoked',
+        error instanceof BillingError
+          ? error.code
+          : error.getStatus() === 409
+            ? 'stale_revision_or_profile'
+            : 'access_or_source_revoked',
       );
       return;
     }
@@ -156,6 +162,7 @@ async function complete(
   jobId: string,
   leaseId: string,
   output: Awaited<ReturnType<typeof simulate>> | undefined,
+  outcome: Outcome,
 ) {
   const published = await db.transaction(async (tx) => {
     const [job] = await tx
@@ -165,12 +172,12 @@ async function complete(
       .for('update');
     if (!job) return;
     if (job.state === 'stopping') {
-      await finish(tx, job, 'cancelled', 'local_simulation_stopped');
+      await finish(tx, job, 'cancelled', 'local_simulation_stopped', undefined, undefined, outcome);
       return;
     }
     if (job.state !== 'dispatching') return;
     if (!output) {
-      await finish(tx, job, 'failed', 'simulation_failed');
+      await finish(tx, job, 'failed', 'simulation_failed', undefined, undefined, outcome);
       return;
     }
 
@@ -181,13 +188,21 @@ async function complete(
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
       // Discard the text even from the private history after a revocation.
-      await finish(tx, job, 'blocked', 'publication_revoked', undefined, { inputCharacters });
+      await finish(tx, job, 'blocked', 'publication_revoked', undefined, { inputCharacters }, outcome);
       return;
     }
-    const saved = await finish(tx, job, 'succeeded', 'simulation_completed', undefined, {
-      result: output.text,
-      inputCharacters,
-    });
+    const saved = await finish(
+      tx,
+      job,
+      'succeeded',
+      'simulation_completed',
+      undefined,
+      {
+        result: output.text,
+        inputCharacters,
+      },
+      outcome,
+    );
     if (!job.publishToChannel) return;
     // Saving the result and publishing it are one commit. No composer commands
     // or user-supplied author fields are processed for provider output.
@@ -210,7 +225,12 @@ async function work() {
     notifyRuns(job.channelId);
     // Never hold a PostgreSQL transaction across a provider call.
     const output = await simulate(input, 'queued', controller.signal).catch(() => undefined);
-    await complete(job.id, job.leaseId, output);
+    const outcome = !output
+      ? 'release'
+      : output.usage
+        ? { input: Math.max(6000, inputBytes(input)), output: 1000 }
+        : 'unknown';
+    await complete(job.id, job.leaseId, output, outcome);
     return true;
   } finally {
     if (running.get(job.id) === controller) running.delete(job.id);

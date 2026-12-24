@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { id, revision } from './relay.ts';
+import { amount, book, bookingState } from './billing.ts';
 
 export const jobState = z.enum([
   'queued',
@@ -33,6 +34,9 @@ export const runPlan = z.strictObject({
 });
 export type RunPlan = z.infer<typeof runPlan>;
 export const runRecord = receipt.extend({
+  billing: z
+    .object({ book, state: bookingState, maximum: amount, actual: amount.nullable() })
+    .nullable(),
   messageId: id.nullable(),
   withheld: z.boolean(),
   runId: id,

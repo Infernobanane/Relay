@@ -10,7 +10,10 @@ import { inject } from '@angular/core';
 const room = () => import('./app/shell/room').then((m) => m.Room);
 const routes: Routes = [
   ...['setup', 'login', 'invite'].map((path) => ({ path, component: Access })),
-  ...['', 'settings/members', 'settings/sessions'].map((path) => ({ path, loadComponent: room })),
+  ...['', 'settings/members', 'settings/sessions', 'settings/billing'].map((path) => ({
+    path,
+    loadComponent: room,
+  })),
   { path: '**', redirectTo: '' },
 ];
 @Component({

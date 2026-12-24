@@ -100,6 +100,14 @@
       <a class="row" routerLink="/settings/members" (click)="drawer.close()"
         ><svg lucideUsers />Mitglieder</a
       >
+      @if (ws.writable()) {
+        <a class="row" [class.active]="billing" routerLink="/settings/billing" (click)="drawer.close()">
+          <svg lucideWallet />Kosten &amp; Budgets
+          @if (ws.billingPaused()) {
+            <span class="danger">Gesperrt</span>
+          }
+        </a>
+      }
     }
     <a class="row" routerLink="/settings/sessions" (click)="drawer.close()"
       ><svg lucideMonitor />Sitzungen & Ansicht</a
@@ -128,7 +136,17 @@
         <div class="scroll">
           <div class="settings">
             <a class="inline-row mb-6" routerLink="/"><svg lucideArrowLeft />Zurück zum Projekt</a>
-            <relay-settings />
+            @if (billing) {
+              @if (ws.writable() && ws.active()) {
+                @for (project of [ws.active()!]; track project.id) {
+                  <relay-billing />
+                }
+              } @else {
+                <p>Kein Zugriff auf die Kostenverwaltung.</p>
+              }
+            } @else {
+              <relay-settings />
+            }
           </div>
         </div>
       } @else if (!ws.state()?.projects?.length) {

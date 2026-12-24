@@ -55,9 +55,19 @@ Entwickler sehen und stoppen ihre eigenen Läufe. Die Projektleitung kann alle L
 
 Verliert der Auftraggeber während der Ausführung die Freigabe, verwirft Relay den Antworttext und zeigt **Zurückgehalten** an. Beim Upgrade bleiben bisherige Testantworten am Auftrag unter **Testantwort und Details**. Relay veröffentlicht sie auch nach einem Neustart nicht nachträglich.
 
+## Kosten und Budgets
+
+Unter **Einstellungen → Kosten & Budgets** wählst du den UTC-Monat, den Kanal und entweder **Simulation** oder **Echte Kosten**. Die beiden Abrechnungen sind getrennt. Alle Limits für Instanz und Projekte starten jeden Monat bei **0 USD**. Der lokale Testtarif kostet anfangs 0 USD.
+
+1. Lege als Owner über das Stiftsymbol die Monatslimits der Instanz und des Projekts fest. Ein zusätzliches Feld begrenzt jeden einzelnen Aufruf. Ein leeres Zusatzlimit lässt die übergeordneten Grenzen gelten. Die Projektleitung kann das Projektlimit senken und eigene Grenzen pro Auftrag setzen.
+2. Für eine lokale Kostenprobe wählst du **Simulation → Testtarif ändern**. Trage beispielsweise 2 USD für Eingabe und 8 USD für Ausgabe je Million Tokens und ein Ablaufdatum ein. Das verändert ausschließlich fiktive Testbeträge.
+3. Prüfe vor dem Start die Obergrenze im Vorschaufenster. Ein kurzer Test reserviert mit diesem Tarif 0,032 USD. Die Simulation meldet 6.000 Eingabe- und 1.000 Ausgabetokens. Damit bucht Relay 0,020 USD und gibt 0,012 USD frei. Bei längeren Eingaben wächst die Obergrenze mit der Textmenge.
+4. Über **Kosten aktualisieren** siehst du die neuen Werte. Ab 80 % warnt Relay. Ein abgelaufener Tarif oder eine zu kleine Obergrenze sperrt den Aufruf. Bei unklarem Ausgang bleibt der Betrag im ursprünglichen Monat reserviert.
+5. Als Owner kannst du unter **Abgleich der Instanz** den belegten Endbetrag bestätigen oder eine Nachbelastung mit Begründung erfassen. Übersteigt der Gesamtbetrag die Reservierung, pausiert Relay die betroffene Abrechnung bis zur Prüfung und manuellen Freigabe. Maßgeblich ist die Anbieterrechnung.
+
 ## Geplanter KI-Ausbau
 
-**Stufe 1 ist abgeschlossen.** [Profile und lokale Vorschau](docs/KI-ARBEITSPAKETE.md#r01), [Warteschlange](docs/KI-ARBEITSPAKETE.md#r02) und [Agentenbeiträge im Chat](docs/KI-ARBEITSPAKETE.md#r03) sind umgesetzt. Als Nächstes folgen [Preise und Budgetgrenzen](docs/KI-ARBEITSPAKETE.md#r04) vor dem [ersten echten Modellaufruf](docs/KI-ARBEITSPAKETE.md#r05).
+**Stufe 1 ist abgeschlossen.** [Profile und lokale Vorschau](docs/KI-ARBEITSPAKETE.md#r01), [Warteschlange](docs/KI-ARBEITSPAKETE.md#r02) und [Agentenbeiträge im Chat](docs/KI-ARBEITSPAKETE.md#r03) sind umgesetzt. [Preise und Budgetgrenzen](docs/KI-ARBEITSPAKETE.md#r04) sind umgesetzt. Als Nächstes folgt der [erste echte Modellaufruf](docs/KI-ARBEITSPAKETE.md#r05).
 
 | Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |

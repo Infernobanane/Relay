@@ -70,6 +70,19 @@ export class Instance {
   async expirePreview(id: string) {
     await this.pool?.query('update agent_previews set "expiresAt"=now() where id=$1', [id]);
   }
+  async seedSpend(amount: string) {
+    await this.pool?.query(
+      "update budget_periods set spent=$1 where book='simulation' and scope not like 'task:%'",
+      [amount],
+    );
+  }
+  async expirePrice() {
+    await this.pool?.query('update price_versions set "validUntil"=now() where book=\'simulation\'');
+  }
+  async moveBillingMonth(month: string) {
+    await this.pool?.query("update budget_periods set month=$1 where book='simulation'", [month]);
+    await this.pool?.query("update budget_reservations set month=$1 where book='simulation'", [month]);
+  }
   private async halt() {
     if (this.process?.exitCode === null && this.process.signalCode === null) {
       const exited = once(this.process, 'exit');

@@ -72,9 +72,13 @@
           </div>
           <div>
             <small>Maximale Kosten</small>
-            <p class="font-semibold">{{ info.maximumCost.replace('.', ',') }}</p>
+            <p class="font-semibold">{{ info.maximumCost.replace('.', ',') }} USD</p>
           </div>
         </div>
+        <p class="small">
+          Testbudget · {{ info.quote.maxInput }} Eingabe- und höchstens
+          {{ info.quote.maxOutput }} Ausgabetokens. Der Testtarif ist fiktiv.
+        </p>
         <section>
           <h3>Auftrag · Revision {{ info.revision }}</h3>
           <p>{{ info.task }}</p>

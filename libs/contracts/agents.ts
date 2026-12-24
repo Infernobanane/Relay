@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { id, revision } from './relay.ts';
+import { amount, quote } from './billing.ts';
 
 export const testConnection = {
   key: 'simulation',
@@ -67,7 +68,8 @@ export type AgentContext = z.infer<typeof agentContext>;
 export const agentPreview = agentContext.extend({
   id,
   expiresAt: z.iso.datetime(),
-  maximumCost: z.literal('0.00'),
+  maximumCost: amount,
+  quote,
 });
 export type AgentPreview = z.infer<typeof agentPreview>;
 export const simulationResult = z.strictObject({

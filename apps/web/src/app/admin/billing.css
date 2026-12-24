@@ -1,0 +1,109 @@
+:host {
+  display: grid;
+  gap: 1.45rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+:host > * {
+  min-width: 0;
+}
+.filters,
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 1rem;
+}
+.metrics strong {
+  display: block;
+  font-size: 1.12rem;
+}
+h2 {
+  font-size: 1.08rem;
+}
+.accent {
+  color: var(--accent);
+}
+.panel,
+.notice {
+  padding: 1.1rem 1.25rem;
+  border-radius: 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.notice {
+  background: var(--tint);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+p {
+  margin-top: 0.4rem;
+}
+progress {
+  appearance: none;
+  border: 0;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--line);
+  width: 100%;
+  margin-top: 0.9rem;
+  height: 0.55rem;
+  accent-color: var(--accent);
+}
+progress::-webkit-progress-bar {
+  background: var(--line);
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 1rem;
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 1rem;
+}
+input,
+select {
+  margin-top: 0.35rem;
+}
+.tasks select {
+  width: auto;
+  max-width: 100%;
+}
+.tasks .panel {
+  margin-top: 1rem;
+}
+.item {
+  border-bottom: 1px solid var(--line);
+  padding: 0.8rem 0;
+}
+summary {
+  cursor: pointer;
+}
+details button,
+.notice button {
+  margin-top: 0.65rem;
+}
+@media (max-width: 600px) {
+  .filters,
+  .metrics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+  .metrics div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .metrics strong {
+    font-size: 0.98rem;
+  }
+  .panel,
+  .notice {
+    padding: 0.85rem;
+  }
+}

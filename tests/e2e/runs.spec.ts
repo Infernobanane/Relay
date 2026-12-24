@@ -6,6 +6,7 @@ import { channel, feed, project, state, id } from '../../libs/contracts/relay.ts
 import { agentProfile, agentPreview } from '../../libs/contracts/agents.ts';
 import { runPlan, receipt, runRecord, type RunPlan } from '../../libs/contracts/runs.ts';
 import { Instance, origin } from './instance.ts';
+import { usage, units } from '../../libs/contracts/billing.ts';
 
 let instance: Instance;
 const api = origin + '/api/v1/';
@@ -158,6 +159,24 @@ test('Zwei Tabs, Rollenwechsel und Wiederanlauf mit zwei konkurrierenden Workern
   expect((await start(request, plan, first, randomUUID())).status()).toBe(404);
   expect((await stop(request, plan, jobId)).status()).toBe(403);
   expect(await history(request)).toEqual([]);
+  const usageUrl = api + base + '/usage?book=simulation&channelId=' + chat.split('/')[1];
+  const limited = usage.parse(await (await request.get(usageUrl)).json());
+  expect(limited).toMatchObject({ project: null, instance: null, calls: [], providers: [] });
+  expect(limited.tasks[0]?.balance).toBeNull();
+  expect(
+    (
+      await request.patch(api + base + '/budgets', {
+        headers,
+        data: {
+          scope: 'project',
+          month: limited.current,
+          book: 'simulation',
+          limit: '100',
+          perCall: null,
+        },
+      })
+    ).status(),
+  ).toBe(403);
   for (let i = 0; i < 2; i++) {
     expect(receipt.parse(await (await stop(lead, plan, jobId)).json()).state).toBe('cancelled');
   }
@@ -204,6 +223,7 @@ test('Zwei Tabs, Rollenwechsel und Wiederanlauf mit zwei konkurrierenden Workern
     (await lead.patch(api + base + '/members/' + member.id, { headers, data: { role: 'guest' } })).ok(),
   ).toBe(true);
   expect((await request.get(api + chat + '/runs')).status()).toBe(403);
+  expect((await request.get(usageUrl)).status()).toBe(403);
   expect((await stop(request, devPlan, devJob)).status()).toBe(403);
 
   await instance.restart(2);
@@ -568,4 +588,154 @@ test('Alte Startanfragen bleiben privat, Widerruf während des Aufrufs verwirft 
   expect((await find(legacy))?.result).toContain('Testantwort');
   const visible = feed.parse(await (await lead.get(api + chat + '/messages')).json());
   expect(visible.messages.map((m) => m.origin)).toEqual(['human', 'human']);
+});
+
+async function billingSetup(page: Page) {
+  const room = await setup(page, 0);
+  const { lead, base, chat, task } = room;
+  const month = new Date().toISOString().slice(0, 7);
+  const edit = (path: string, data: object) => lead.patch(api + path, { headers, data });
+  const price = () =>
+    edit('billing/simulation', {
+      inputRate: '2',
+      outputRate: '8',
+      validUntil: new Date(Date.now() + 86400000).toISOString(),
+    });
+  const budget = (scope: string, limit: string, perCall: string | null = null) =>
+    edit(base + '/budgets', {
+      book: 'simulation',
+      scope,
+      limit,
+      month,
+      perCall,
+      entryId: scope === 'task' ? task.id : undefined,
+    });
+  const report = async (period = month) =>
+    usage.parse(
+      await (
+        await lead.get(
+          api + base + '/usage?book=simulation&month=' + period + '&channelId=' + chat.split('/')[1],
+        )
+      ).json(),
+    );
+  return { ...room, price, budget, report, edit };
+}
+
+test('Budgets · Zwei Reservierungen konkurrieren um 0,05 USD, nur eine startet', async ({
+  page,
+}, info) => {
+  const { lead, price, budget, report, preview, prepare, message, history, edit } =
+    await billingSetup(page);
+  const old = await preview();
+  const prior = await prepare(old);
+  expect((await price()).ok()).toBe(true);
+  expect((await start(lead, prior, old, randomUUID())).status()).toBe(409);
+  const source = await message('Testquelle');
+  const first = await preview();
+  const second = await preview(lead, [source]);
+  const [a, b] = await Promise.all([prepare(first), prepare(second)]);
+  expect((await start(lead, a, first, randomUUID())).status()).toBe(422);
+  expect(await history()).toEqual([]);
+  expect((await budget('instance', '10')).ok()).toBe(true);
+  expect((await budget('project', '1')).ok()).toBe(true);
+  expect((await budget('task', '0.5', '0.030')).ok()).toBe(true);
+  expect((await start(lead, a, first, randomUUID())).status()).toBe(422);
+  expect((await budget('task', '0.5', '0.04')).ok()).toBe(true);
+  await instance.seedSpend('0.950');
+  const requests = await Promise.all([
+    start(lead, a, first, randomUUID()),
+    start(lead, b, second, randomUUID()),
+  ]);
+  expect(requests.map((r) => r.status()).sort()).toEqual([202, 422]);
+  const before = await report();
+  expect(before.project?.available).toBe('0.018');
+  expect(units(before.project!.reserved)).toBe(units('0.032'));
+  expect(before.calls).toHaveLength(1);
+  expect(before.project?.warning).toBe(true);
+  expect(await history()).toHaveLength(1);
+  await instance.restart(2);
+  await expect.poll(async () => (await report()).project?.available, { timeout: 10000 }).toBe('0.03');
+  const after = await report();
+  expect(units(after.project!.spent)).toBe(units('0.970'));
+  expect(units(after.instance!.reserved)).toBe(0n);
+  expect(after.tasks[0]?.own).toBe('0.02');
+  expect(after.calls[0]).toMatchObject({ inputTokens: 6000, outputTokens: 1000, state: 'settled' });
+  const surcharge = {
+    kind: 'surcharge',
+    jobId: after.calls[0]?.jobId,
+    requestId: randomUUID(),
+    amount: '0.015',
+    reason: 'Rechnungsabgleich',
+  };
+  const results = await Promise.all([
+    post(lead, 'billing/reconcile', surcharge),
+    post(lead, 'billing/reconcile', surcharge),
+  ]);
+  expect(results.every((r) => r.ok())).toBe(true);
+  const paused = await report();
+  expect(paused.project?.available).toBe('0.015');
+  expect(paused.paused).toBe(true);
+  expect((await post(lead, 'billing/reconcile', { ...surcharge, amount: '1' })).status()).toBe(409);
+  expect((await edit('billing/resume', { book: 'simulation', confirm: true })).ok()).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Kosten & Budgets' }).click();
+  await expect(page.getByText('0,015 USD', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Projekt Roblox bearbeiten' }).click();
+  await page.getByLabel('Monatslimit').fill('1,2');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('0,215 USD', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('budgets.png') });
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+  for (const width of [320, 768, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({ path: info.outputPath('budgets-mobil.png') });
+});
+
+test('Budgets · Stopp, Tarifablauf, ungeklärte Kosten und Monatswechsel', async ({ page }) => {
+  const { lead, price, budget, report, preview, prepare, history } = await billingSetup(page);
+  await price();
+  await budget('instance', '1');
+  await budget('project', '1');
+  const draft = await preview();
+  const plan = await prepare(draft);
+  const cancelled = await accepted(await start(lead, plan, draft, randomUUID()));
+  await stop(lead, plan, cancelled);
+  expect((await report()).project?.available).toBe('1.00');
+  const expired = await accepted(await start(lead, plan, draft, randomUUID(), 2));
+  await instance.expirePrice();
+  expect((await report()).price).toBeNull();
+  await instance.restart(2);
+  await expect.poll(async () => (await history())[0]?.state).toBe('blocked');
+  expect(await instance.events(expired)).toContain('PRICE_UNKNOWN');
+  expect((await report()).project?.available).toBe('1.00');
+  await price();
+  const fresh = await preview();
+  const interrupted = await accepted(await start(lead, plan, fresh, randomUUID(), 3));
+  await expect.poll(async () => (await history())[0]?.state).toBe('dispatching');
+  await instance.restart(0);
+  await instance.expireLease(interrupted);
+  await instance.moveBillingMonth('2020-03');
+  await instance.restart(2);
+  await expect.poll(async () => (await report('2020-03')).calls[0]?.state).toBe('unknown');
+  expect((await report('2020-03')).project?.available).toBe('0.968');
+  expect((await report()).calls).toHaveLength(0);
+  const resolve = {
+    kind: 'resolve',
+    requestId: randomUUID(),
+    jobId: interrupted,
+    amount: '0.02',
+    reason: 'Späte Anbieterrechnung',
+  };
+  expect((await post(lead, 'billing/reconcile', resolve)).ok()).toBe(true);
+  expect((await post(lead, 'billing/reconcile', { ...resolve, requestId: randomUUID() })).status()).toBe(
+    409,
+  );
+  expect((await report('2020-03')).project?.available).toBe('0.98');
+  expect(units((await report()).project!.spent)).toBe(0n);
 });

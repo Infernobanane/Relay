@@ -24,12 +24,18 @@ import { AgentsController } from './orchestration/agents-controller.ts';
 import { PreviewController } from './orchestration/preview-controller.ts';
 import { RunsController } from './orchestration/runs-controller.ts';
 import { startWorkers } from './orchestration/worker.ts';
+import { BillingError } from './billing/ledger.ts';
+import { BillingController } from './billing/controller.ts';
 
 @Catch()
 class ApiErrors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
     if (res.headersSent) return;
+    if (error instanceof BillingError) {
+      res.status(error.getStatus()).json({ message: error.message, code: error.code });
+      return;
+    }
     const duplicate =
       error instanceof Error &&
       error.cause instanceof Error &&
@@ -70,6 +76,7 @@ class ApiErrors implements ExceptionFilter {
     AgentsController,
     PreviewController,
     RunsController,
+    BillingController,
   ],
 })
 class RelayModule {}

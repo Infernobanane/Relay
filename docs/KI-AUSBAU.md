@@ -112,4 +112,4 @@ Eine Lesefreigabe für Code oder Werkzeugausgaben erlaubt die Weitergabe an eine
 | Vor dem ersten MCP-Aufruf   | Richtung, vertrauenswürdiger Dienst oder Client, freigegebene Werkzeuge und Daten | Lokaler Testdienst ohne produktive Berechtigungen                                                  |
 | Vor automatischen Abläufen  | Wer darf welchen Plan bis zu welchem Betrag starten und stoppen?                  | Jeder Schritt wird einzeln gestartet. GitHub-Schreibaktionen benötigen immer eine eigene Freigabe. |
 
-Für den Start der Entwicklung sind weder Live-Schlüssel noch eine GitHub-App erforderlich. Zugangsdaten gehören ausschließlich in die Serverkonfiguration. Als Nächstes folgen [Preise, Budgetgrenzen und Abrechnung](KI-ARBEITSPAKETE.md#r04).
+Für den Start der Entwicklung sind weder Live-Schlüssel noch eine GitHub-App erforderlich. Zugangsdaten gehören ausschließlich in die Serverkonfiguration. [Preise, Budgetgrenzen und Abrechnung](KI-ARBEITSPAKETE.md#r04) sind umgesetzt.

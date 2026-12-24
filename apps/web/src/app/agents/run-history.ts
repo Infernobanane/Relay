@@ -4,6 +4,7 @@ import { LucideCircleStop, LucideActivity } from '@lucide/angular';
 import { isPending, receipt, type JobState, type RunRecord } from '../../../../../libs/contracts/runs';
 import { ChannelFeed } from '../chat/channel-feed';
 import { Workspace } from '../shared/workspace';
+import { money } from '../../../../../libs/contracts/billing';
 
 @Component({
   selector: 'relay-run-history',
@@ -15,6 +16,13 @@ export class RunHistory {
   readonly records = input.required<RunRecord[]>();
   readonly showReply = output<string>();
   protected readonly pending = isPending;
+  protected readonly money = money;
+  protected readonly bookings = {
+    held: 'Reserviert',
+    unknown: 'Ungeklärt',
+    released: 'Freigegeben',
+    settled: 'Gebucht',
+  };
   protected readonly labels: Record<JobState, string> = {
     queued: 'Wartet',
     claimed: 'Wird geprüft',

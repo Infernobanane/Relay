@@ -16,7 +16,9 @@ import {
   LucideSettings,
   LucideCrown,
   LucideBot,
+  LucideWallet,
 } from '@lucide/angular';
+import { Billing } from '../admin/billing';
 import { channel, type Channel } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
 import { Chat } from '../chat/chat';
@@ -30,6 +32,8 @@ import { failure } from '../shared/api';
     NgTemplateOutlet,
     RouterLink,
     FormsModule,
+    LucideWallet,
+    Billing,
     Settings,
     AgentEditor,
     LucideCrown,
@@ -54,6 +58,7 @@ export class Room {
   protected readonly ws = inject(Workspace);
   private readonly router = inject(Router);
   protected readonly settings = location.pathname.startsWith('/settings/');
+  protected readonly billing = location.pathname === '/settings/billing';
   protected readonly roles = roles;
   protected readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
   protected readonly modal = viewChild.required<ElementRef<HTMLDialogElement>>('modal');

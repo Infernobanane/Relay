@@ -7,6 +7,7 @@ import {
   agentVersions,
   jobs,
   jobRequests,
+  reservations,
   messages,
   runs,
   runSteps,
@@ -26,6 +27,7 @@ import { notifyRuns } from '../chat/live.ts';
 import { currentPreview } from './context.ts';
 import { audit, finish, receiptFor } from './job-state.ts';
 import { abortLocal } from './worker.ts';
+import { reserve } from '../billing/ledger.ts';
 
 function fingerprint(selection: { profileId: string; version: number; sourceIds: string[] }) {
   return digest(JSON.stringify([selection.profileId, selection.version, selection.sourceIds]));
@@ -143,7 +145,13 @@ export class RunsController {
           .from(runSteps)
           .where(and(eq(runSteps.runId, run.id), eq(runSteps.id, stepId))),
       );
-      const { selection } = await currentPreview(tx, person, run.channelId, data.previewId, run.entryId);
+      const { selection, input } = await currentPreview(
+        tx,
+        person,
+        run.channelId,
+        data.previewId,
+        run.entryId,
+      );
       if (
         run.planVersion !== data.planVersion ||
         selection.revision !== run.revision ||
@@ -173,6 +181,7 @@ export class RunsController {
             })
             .returning(),
         );
+        await reserve(tx, accepted, input, selection.quote);
         await audit(tx, accepted, 'start', 'confirmed', userId);
       }
       await tx.insert(jobRequests).values({ userId, key, fingerprint: requestHash, jobId: accepted.id });
@@ -227,6 +236,12 @@ export class RunsController {
       .select({
         jobId: jobs.id,
         messageId: messages.id,
+        billing: {
+          book: reservations.book,
+          state: reservations.state,
+          maximum: reservations.maximum,
+          actual: reservations.actual,
+        },
         withheld: sql<boolean>`${jobs.state} = 'blocked' and ${jobs.dispatchedAt} is not null`,
         runId: runs.id,
         stepId: runSteps.id,
@@ -251,6 +266,7 @@ export class RunsController {
       })
       .from(jobs)
       .leftJoin(messages, eq(messages.jobId, jobs.id))
+      .leftJoin(reservations, eq(reservations.jobId, jobs.id))
       .innerJoin(runs, eq(jobs.runId, runs.id))
       .innerJoin(user, eq(runs.userId, user.id))
       .innerJoin(runSteps, eq(jobs.stepId, runSteps.id))

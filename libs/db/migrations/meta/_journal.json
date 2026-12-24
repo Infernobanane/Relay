@@ -29,6 +29,13 @@
       "when": 1798055422070,
       "tag": "0003_agent_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798070186448,
+      "tag": "0004_billing",
+      "breakpoints": true
     }
   ]
 }

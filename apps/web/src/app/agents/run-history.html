@@ -59,8 +59,15 @@
             @if (item.state !== 'blocked') {
               {{ item.sourceIds.length }} {{ item.sourceIds.length === 1 ? 'Quelle' : 'Quellen' }} ·
             }
-            kostenlos
+            {{ item.billing?.book === 'live' ? 'Modellaufruf' : 'Simulation' }}
           </div>
+          @if (item.billing; as charge) {
+            <div>
+              {{ charge.book === 'simulation' ? 'Testbudget' : 'Kosten' }} ·
+              {{ bookings[charge.state] }} ·
+              {{ money(charge.state === 'settled' ? (charge.actual ?? '0') : charge.maximum) }}
+            </div>
+          }
           @if (item.inputCharacters !== null) {
             <div>{{ item.inputCharacters }} Zeichen Eingabe</div>
           }

@@ -8,6 +8,7 @@ import { db } from '../database.ts';
 import { requireUser } from '../identity/auth.ts';
 import { simulate } from '../providers/simulation.ts';
 import { agentInput, currentPreview } from './context.ts';
+import { calculate } from '../billing/ledger.ts';
 
 @Controller('api/v1/channels/:channelId/entries/:entryId/preview')
 export class PreviewController {
@@ -25,6 +26,7 @@ export class PreviewController {
         ensureWriter(role);
         const selection = previewRequest.parse(body);
         const input = await agentInput(tx, projectId, channelId, entryId, selection);
+        const quote = await calculate(tx, input);
         const expiresAt = new Date(Date.now() + 5 * 60_000);
         const { id } = one(
           await tx
@@ -36,6 +38,7 @@ export class PreviewController {
               channelId,
               entryId,
               expiresAt,
+              quote,
               ...selection,
             })
             .returning({ id: agentPreviews.id }),
@@ -44,7 +47,8 @@ export class PreviewController {
           ...input,
           id,
           expiresAt: expiresAt.toISOString(),
-          maximumCost: '0.00',
+          maximumCost: quote.maximumCost,
+          quote,
         });
       },
       { isolationLevel: 'repeatable read' },
