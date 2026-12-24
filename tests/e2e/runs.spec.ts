@@ -2267,6 +2267,7 @@ test('Automatik · keine externe Übertragung, keine Übergabe nach Sitzungswide
           book: 'live',
           month: new Date().toISOString().slice(0, 7),
           limit: '1',
+          perCall: '0.30',
         })
       ).ok(),
     ).toBe(true);
