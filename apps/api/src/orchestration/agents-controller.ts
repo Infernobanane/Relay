@@ -1,13 +1,9 @@
+import { catalog } from '../../../../libs/contracts/providers.ts';
 import { grant } from '../providers/connection.ts';
 import { Body, ForbiddenException, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { and, eq, sql } from 'drizzle-orm';
-import {
-  agentChange,
-  agentDraft,
-  testConnection,
-  openAIConnection,
-} from '../../../../libs/contracts/agents.ts';
+import { agentChange, agentDraft, testConnection } from '../../../../libs/contracts/agents.ts';
 import {
   agentProfiles,
   agentVersions,
@@ -63,8 +59,8 @@ export class AgentsController {
       const current = id ? one(list.filter((p) => p.id === id)) : undefined;
       if (current && data.version !== current.version) conflict();
       const connection = data.provider ?? current?.connection.key ?? testConnection.key;
-      if (connection === openAIConnection.key) {
-        if (active && !(await grant(tx, projectId))) throw new ForbiddenException();
+      if (connection !== 'simulation') {
+        if (active && !(await grant(tx, projectId, connection))) throw new ForbiddenException();
         if (!active && current?.connection.key !== connection) throw new ForbiddenException();
       } else {
         await tx.insert(providerConnections).values({ key: connection }).onConflictDoNothing();
@@ -89,7 +85,7 @@ export class AgentsController {
         profileId,
         version,
         connection,
-        model: connection === openAIConnection.key ? openAIConnection.model : testConnection.model,
+        model: catalog[connection].model,
         name,
         instructions,
         active,

@@ -56,6 +56,8 @@ export class Instance {
         env: {
           ...process.env,
           RELAY_OPENAI_API_KEY: this.mockOpenAI,
+          RELAY_ANTHROPIC_API_KEY: this.mockOpenAI ? 'test-anthropic' : '',
+          RELAY_GEMINI_API_KEY: this.mockOpenAI ? 'test-gemini' : '',
           PORT: '4399',
           RUN_WORKERS: String(workers),
           PUBLIC_URL: origin,

@@ -1,5 +1,6 @@
 <section aria-label="Agentenläufe">
   <h3 class="inline-row"><svg lucideActivity />Agentenläufe · {{ records().length }}</h3>
+  <relay-comparison [records]="records()" (jump)="showReply.emit($event)" />
   @for (item of records(); track item.jobId) {
     <div class="run">
       <div class="between flex-wrap gap-2">
@@ -47,8 +48,8 @@
               item.failure === 'invalid_plan'
                 ? 'Der Planvorschlag war ungültig. Es wurde kein Schritt gestartet.'
                 : item.billing?.book === 'live'
-                  ? (errors.get(item.failure ?? '') ??
-                    'OpenAI konnte keine vollständige Antwort liefern. Bitte prüfe die Abrechnung.')
+                  ? (reason(item.failure) ??
+                    'Der Anbieter konnte keine vollständige Antwort liefern. Bitte prüfe die Abrechnung.')
                   : 'Die lokale Simulation ist fehlgeschlagen.'
             }}
           </p>

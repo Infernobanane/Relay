@@ -1,6 +1,7 @@
 import { Component, inject, input, output } from '@angular/core';
 import { LucideCornerUpLeft, LucideLink } from '@lucide/angular';
 import type { Message } from '../../../../../libs/contracts/relay';
+import { modelName } from '../../../../../libs/contracts/providers';
 import { ChannelFeed } from '../chat/channel-feed';
 
 @Component({
@@ -10,6 +11,7 @@ import { ChannelFeed } from '../chat/channel-feed';
   styleUrl: './agent-reply.css',
 })
 export class AgentReply {
+  protected readonly modelName = modelName;
   readonly reply = input.required<NonNullable<Message['agent']>>();
   readonly body = input.required<string>();
   readonly currentRevision = input.required<number | undefined>();

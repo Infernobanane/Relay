@@ -18,6 +18,7 @@ import {
   LucideBot,
   LucideWallet,
 } from '@lucide/angular';
+import { catalog } from '../../../../../libs/contracts/providers';
 import { Billing } from '../admin/billing';
 import { channel, type Channel } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
@@ -55,6 +56,7 @@ import { failure } from '../shared/api';
   styleUrl: './room.css',
 })
 export class Room {
+  protected readonly catalog = catalog;
   protected readonly ws = inject(Workspace);
   private readonly router = inject(Router);
   protected readonly settings = location.pathname.startsWith('/settings/');

@@ -930,6 +930,268 @@ test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwec
   expect((await report()).calls[0]?.state).toBe('released');
 });
 
+test('Modellvergleich · getrennte Freigaben, gemeinsames Budget, persönliche Bewertung', async ({
+  page,
+  request,
+}, info) => {
+  page.setDefaultTimeout(15000);
+  const { lead, base, chat, task, agent, message, prepare, history } = await setup(
+    page,
+    2,
+    'Atlas',
+    'only-an-e2e-fixture',
+  );
+  const edit = (path: string, data: unknown) => lead.patch(api + path, { data, headers });
+  const entry = chat + '/entries/' + task.id;
+  const report = async (provider: string) =>
+    usage.parse(
+      await (
+        await lead.get(
+          api + base + '/usage?book=live&channelId=' + chat.split('/')[1] + '&provider=' + provider,
+        )
+      ).json(),
+    );
+  const source = await message('Gleiche Gegenstände stapeln.');
+  const prices = {
+    validUntil: new Date(Date.now() + 86400000).toISOString(),
+    inputRate: '2',
+    cachedRate: '1',
+    outputRate: '8',
+  };
+  const saved = new Map<string, string>();
+  const profiles = new Map<string, typeof agent>();
+  const names = { openai: 'Atlas', anthropic: 'Nova', gemini: 'Iris' };
+  for (const key of ['openai', 'anthropic', 'gemini'] as const) {
+    const path = base + '/providers/' + key;
+    const profile = {
+      provider: key,
+      name: names[key],
+      instructions: agent.instructions,
+      lead: key === 'openai',
+    };
+    expect((await post(lead, base + '/agents', profile)).status()).toBe(403);
+    expect((await edit(path, { enabled: true })).status()).toBe(400);
+    expect(
+      (
+        await edit('billing/providers/' + key, {
+          ...prices,
+          inputRate: key === 'gemini' ? '4' : key === 'anthropic' ? '3' : '2',
+        })
+      ).ok(),
+    ).toBe(true);
+    expect((await edit(path, { enabled: true })).ok()).toBe(true);
+    const res =
+      key === 'openai'
+        ? await edit(base + '/agents/' + agent.id, { ...profile, version: 1, active: true })
+        : await post(lead, base + '/agents', profile);
+    const profileData = agentProfile.parse(await res.json());
+    profiles.set(key, profileData);
+    const input = agentPreview.parse(
+      await (
+        await post(lead, entry + '/preview', {
+          revision: 1,
+          profileId: profileData.id,
+          version: profileData.version,
+          sourceIds: [source],
+        })
+      ).json(),
+    );
+    expect(input.quote.provider).toBe(key);
+    saved.set(key, input.id);
+  }
+  expect((await edit('billing/providers/other', prices)).status()).toBe(400);
+  const previewId = saved.get('anthropic')!;
+  const plan = await prepare(previewId);
+  const send = (confirmProvider: string) =>
+    post(
+      lead,
+      'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+      { previewId, attempt: 1, planVersion: plan.planVersion, publishToChannel: true, confirmProvider },
+      randomUUID(),
+    );
+  expect((await send('openai')).status()).toBe(403);
+  expect((await send('anthropic')).status()).toBe(422);
+  expect(await history()).toEqual([]);
+  for (const scope of ['instance', 'project']) {
+    expect(
+      (
+        await edit(base + '/budgets', {
+          month: new Date().toISOString().slice(0, 7),
+          book: 'live',
+          scope,
+          limit: '1',
+          perCall: '0.03',
+        })
+      ).ok(),
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Kosten & Budgets' }).click();
+  await page.getByRole('combobox', { name: 'Abrechnung' }).selectOption('live');
+  const select = page.getByRole('combobox', { name: 'Anbieter für Tarif und Freigabe' });
+  for (const key of ['anthropic', 'gemini', 'openai']) {
+    await select.selectOption(key);
+    await expect(page.getByText('Projekt freigegeben', { exact: true })).toBeVisible();
+    await expect(
+      page.locator('strong').filter({ hasText: profiles.get(key)!.connection.model }),
+    ).toBeVisible();
+  }
+  await page.goto('/');
+  for (const [key, name] of [
+    ['openai', 'OpenAI'],
+    ['anthropic', 'Anthropic'],
+    ['gemini', 'Google Gemini'],
+  ] as const) {
+    await page.getByRole('button', { name: 'Atlas fragen' }).click();
+    const modal = page.getByRole('dialog', { name: 'Auftrag prüfen' });
+    await modal.getByRole('combobox', { name: 'Agent' }).selectOption(profiles.get(key)!.id);
+    await modal.locator('summary').click();
+    await modal.getByRole('checkbox', { name: /Gleiche Gegenstände/ }).check();
+    await modal.locator('summary').click();
+    const startButton = modal.getByRole('button', { name: 'Mit ' + name + ' starten' });
+    await expect(startButton).toBeDisabled();
+    await modal
+      .getByRole('checkbox', { name: new RegExp('Versand der angezeigten Texte an ' + name) })
+      .check();
+    await startButton.click();
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByRole('article').filter({ hasText: 'Agent · ' + name })).toHaveCount(1, {
+      timeout: 15000,
+    });
+  }
+  const records = await history();
+  expect(records).toHaveLength(3);
+  expect(
+    records.every(
+      (r) =>
+        r.state === 'succeeded' &&
+        r.comparisonId &&
+        r.comparisonId === records[0]?.comparisonId &&
+        r.durationMs !== null,
+    ),
+  ).toBe(true);
+  const reportData = await report('gemini');
+  expect(reportData.providers).toHaveLength(3);
+  expect(units(reportData.project!.spent)).toBe(units('0.00114'));
+  expect(
+    reportData.calls.every(
+      (c) => c.inputTokens === 100 && c.cachedTokens === 40 && c.outputTokens === 20,
+    ),
+  ).toBe(true);
+  const open = page.getByRole('button', { name: /Antworten vergleichen/ });
+  await open.click();
+  const comparison = page.getByRole('dialog', { name: 'Modellvergleich' });
+  await expect(comparison.getByRole('region')).toHaveCount(3);
+  await comparison.locator('summary').click();
+  await expect(comparison.getByText('Gleiche Gegenstände stapeln.', { exact: true })).toBeVisible();
+  const nova = comparison.getByRole('region', { name: 'Anthropic' });
+  await nova.getByLabel('Qualität').selectOption({ label: '4 · Gut' });
+  const save = nova.getByRole('button', { name: 'Bewertung speichern' });
+  await expect(save).toBeDisabled();
+  await nova.getByLabel('Durch Quellen belegt').selectOption('partial');
+  await save.click();
+  await expect(nova.getByText('Bewertung gespeichert')).toBeVisible();
+  const rated = (await history()).find((h) => h.profileName === 'Nova');
+  expect(rated?.review).toEqual({ quality: 4, evidence: 'partial' });
+  const reviewPath = chat + '/runs/' + rated?.jobId + '/review';
+  expect((await edit(reviewPath, { quality: 6, evidence: 'supported' })).status()).toBe(400);
+  expect((await edit(reviewPath, { quality: 5, evidence: 'none' })).status()).toBe(400);
+  const email = 'viewer@example.org',
+    password = randomUUID();
+  const invitation = z
+    .object({ url: z.url() })
+    .parse(await (await post(lead, base + '/invitations', { email, role: 'developer' })).json());
+  expect(
+    (
+      await post(request, 'invitations/accept', {
+        token: new URL(invitation.url).hash.slice(1),
+        name: 'Lea',
+        password,
+      })
+    ).ok(),
+  ).toBe(true);
+  await login(request, email, password);
+  expect(
+    (
+      await request.patch(api + reviewPath, { headers, data: { quality: 3, evidence: 'supported' } })
+    ).status(),
+  ).toBe(404);
+  expect(
+    (
+      await request.patch(api + base + '/providers/gemini', { headers, data: { enabled: false } })
+    ).status(),
+  ).toBe(403);
+  await page.reload();
+  await open.click();
+  await expect(nova.getByText('Bewertung gespeichert')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('comparison.png') });
+  const axe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await comparison.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  await page.screenshot({ path: info.outputPath('comparison-mobile.png') });
+  expect(await history()).toHaveLength(3);
+  const getPlan = async () => planData.parse(await (await lead.get(api + entry + '/plan')).json());
+  const draft = (await getPlan()).next;
+  expect((await post(lead, entry + '/plan', { previous: null, revision: 1, draft })).ok()).toBe(true);
+  const approved = (await getPlan()).previous;
+  expect((await post(lead, entry + '/plan/approve', { planId: approved, confirm: true })).ok()).toBe(
+    true,
+  );
+  expect((await edit(base + '/providers/anthropic', { enabled: false })).ok()).toBe(true);
+  for (const step of draft.steps.slice(0, 2)) {
+    const response = await post(lead, entry + '/preview', {
+      planId: approved,
+      planKey: step.key,
+      profileId: step.profileId,
+      revision: 1,
+      version: step.version,
+      sourceIds: [],
+    });
+    expect(response.status()).toBe(step.key === 'build' ? 201 : 404);
+  }
+  expect((await post(lead, chat + '/runs', { previewId })).status()).toBe(404);
+  for (const key of ['openai', 'gemini']) {
+    expect((await prepare(saved.get(key)!)).latest?.state).toBe('succeeded');
+    expect((await report(key)).price?.provider).toBe(key);
+  }
+  // Different instructions or different source IDs must split the comparison.
+  const jobs: string[] = [];
+  for (const name of ['Anderer Text', 'Andere Quellen']) {
+    const local = agentProfile.parse(
+      await (
+        await post(lead, base + '/agents', {
+          name,
+          lead: false,
+          instructions: name === 'Anderer Text' ? 'Andere Anweisung' : agent.instructions,
+        })
+      ).json(),
+    );
+    const input = agentPreview.parse(
+      await (
+        await post(lead, entry + '/preview', {
+          revision: 1,
+          profileId: local.id,
+          version: 1,
+          sourceIds: name === 'Anderer Text' ? [source] : [],
+        })
+      ).json(),
+    );
+    jobs.push(await accepted(await start(lead, await prepare(input.id), input.id, randomUUID())));
+  }
+  await expect
+    .poll(
+      async () =>
+        (await history()).filter((h) => jobs.includes(h.jobId) && h.state === 'succeeded').length,
+      { timeout: 15000 },
+    )
+    .toBe(2);
+  expect(new Set((await history()).map((h) => h.comparisonId)).size).toBe(3);
+});
+
 test('Arbeitsplan · Atlas und Nova übergeben an Iris, Abnahme nur mit Beleg', async ({ page }, info) => {
   page.setDefaultTimeout(12000);
   const { lead, base, chat, task, agent, message, history } = await setup(page, 2);

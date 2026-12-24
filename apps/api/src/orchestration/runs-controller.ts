@@ -7,13 +7,16 @@ import {
   HttpCode,
   Param,
   Post,
+  Patch,
+  BadRequestException,
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { id } from '../../../../libs/contracts/relay.ts';
-import { isPending, prepareRun, startStep, stopRun } from '../../../../libs/contracts/runs.ts';
+import { review, isPending, prepareRun, startStep, stopRun } from '../../../../libs/contracts/runs.ts';
 import {
+  answerReviews,
   agentVersions,
   auditEvents,
   jobs,
@@ -154,6 +157,7 @@ export class RunsController {
     const userId = person.id;
     const key = id.toLowerCase().parse(header);
     const data = startStep.parse(body);
+    const consent = data.confirmOpenAI ? 'openai' : data.confirmProvider;
     const requestHash = digest(
       JSON.stringify([
         checkId(runId),
@@ -163,7 +167,7 @@ export class RunsController {
         data.attempt,
         // Keep the original fingerprint for requests from pre-R03 clients.
         ...(data.publishToChannel ? ['publish'] : []),
-        ...(data.confirmOpenAI ? ['openai'] : []),
+        ...(consent ? [consent] : []),
       ]),
     );
     const job = await db.transaction(async (tx) => {
@@ -203,8 +207,7 @@ export class RunsController {
         data.previewId,
         run.entryId,
       );
-      if ((input.profile.connection.key === 'openai') !== !!data.confirmOpenAI)
-        throw new ForbiddenException();
+      if (input.profile.connection.key !== (consent ?? 'simulation')) throw new ForbiddenException();
       if (
         run.planVersion !== data.planVersion ||
         selection.revision !== run.revision ||
@@ -281,6 +284,48 @@ export class RunsController {
     return receiptFor(job);
   }
 
+  @Patch('channels/:channelId/runs/:jobId/review')
+  async rate(
+    @Req() req: Request,
+    @Param('channelId') channelId: string,
+    @Param('jobId') jobId: string,
+    @Body() body: unknown,
+  ) {
+    const { id: userId } = await requireUser(req);
+    const data = review.parse(body);
+    await db.transaction(async (tx) => {
+      const { role } = await channelAccess(userId, channelId, tx);
+      ensureWriter(role);
+      const item = one(
+        await tx
+          .select({ sourceIds: runSteps.sourceIds })
+          .from(jobs)
+          .innerJoin(messages, and(eq(messages.jobId, jobs.id), eq(messages.channelId, channelId)))
+          .innerJoin(runs, eq(runs.id, jobs.runId))
+          .innerJoin(runSteps, eq(runSteps.id, jobs.stepId))
+          .where(
+            and(
+              eq(jobs.id, checkId(jobId)),
+              eq(jobs.channelId, channelId),
+              eq(jobs.state, 'succeeded'),
+              eq(runSteps.propose, false),
+              isNull(runSteps.planId),
+              role === 'lead' ? undefined : eq(runs.userId, userId),
+            ),
+          ),
+      );
+      if ((item.sourceIds.length === 0) !== (data.evidence === 'none')) throw new BadRequestException();
+      await tx
+        .insert(answerReviews)
+        .values({ jobId, userId, ...data })
+        .onConflictDoUpdate({
+          target: [answerReviews.jobId, answerReviews.userId],
+          set: { ...data, updatedAt: new Date() },
+        });
+    });
+    return { ok: true };
+  }
+
   @Get('channels/:channelId/runs')
   async history(@Req() req: Request, @Param('channelId') channelId: string) {
     const { id: userId } = await requireUser(req);
@@ -294,6 +339,20 @@ export class RunsController {
         >`case when ${jobs.state}='failed' then (select ${auditEvents.reason} from ${auditEvents} where ${auditEvents.jobId}=${jobs.id} and ${auditEvents.action}='finish' order by ${auditEvents.createdAt} desc limit 1) end`,
         messageId: messages.id,
         stepName,
+        // A visible job ID groups identical inputs without exposing historical instructions.
+        comparisonId: sql<
+          string | null
+        >`case when ${jobs.state}='succeeded' and ${messages.id} is not null
+          and ${runSteps.planId} is null and not ${runSteps.propose} then
+          first_value(${jobs.id}) over (partition by ${runs.entryId},${runs.revision},
+          ${agentVersions.instructions} collate "C",${runSteps.sourceIds},${runSteps.planId},
+          ${runSteps.propose},${jobs.state},(${messages.id} is not null)
+          order by ${jobs.createdAt},${jobs.id}) end`,
+        durationMs: sql<
+          number | null
+        >`case when ${jobs.dispatchedAt} is not null and ${jobs.finishedAt} is not null then
+          greatest(0,extract(epoch from (${jobs.finishedAt}-${jobs.dispatchedAt}))*1000)::float8 end`,
+        review: { quality: answerReviews.quality, evidence: answerReviews.evidence },
         billing: {
           book: reservations.book,
           state: reservations.state,
@@ -323,6 +382,7 @@ export class RunsController {
             : sql<number | null>`case when ${jobs.state} <> 'blocked' then ${jobs.inputCharacters} end`,
       })
       .from(jobs)
+      .leftJoin(answerReviews, and(eq(answerReviews.jobId, jobs.id), eq(answerReviews.userId, userId)))
       .leftJoin(messages, eq(messages.jobId, jobs.id))
       .leftJoin(reservations, eq(reservations.jobId, jobs.id))
       .innerJoin(runs, eq(jobs.runId, runs.id))

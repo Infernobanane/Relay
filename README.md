@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [MCP](#relay-und-mcp) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [MCP](#relay-und-mcp) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -59,7 +59,7 @@ Verliert der Auftraggeber während der Ausführung die Freigabe, verwirft Relay 
 
 Am Auftrag öffnest du **Arbeitsplan**. Die lokale Vorlage funktioniert ohne Schlüssel und erzeugt keine Anfrage. Für das Inventarbeispiel legst du als Projektleitung drei Profile an. Atlas übernimmt die Koordination, Nova die Speicherung und Iris die Prüfung. Mit nur einem Profil kannst du alle Schritte ausprobieren.
 
-1. Erstelle den Auftrag „Entwirf das Inventar mit 30 Plätzen“. Wähle **Arbeitsplan → Plan vorschlagen**. Prüfe Profil, Auftrag, Anweisungen und ausgewählte Quellen. Starte die Planung. Bei einem OpenAI-Profil ist bereits dieser Vorschlag ein eigener bestätigungspflichtiger Modellaufruf. Die lokale Simulation verwendet eine Vorlage.
+1. Erstelle den Auftrag „Entwirf das Inventar mit 30 Plätzen“. Wähle **Arbeitsplan → Plan vorschlagen**. Prüfe Profil, Auftrag, Anweisungen und ausgewählte Quellen. Starte die Planung. Bei einem externen Modell ist bereits dieser Vorschlag ein eigener bestätigungspflichtiger Modellaufruf. Die lokale Simulation verwendet eine Vorlage.
 2. Prüfe unter **Bearbeiten** Ziel, Ergebnis, Profil, Abnahmekriterien und Vorgänger. Wähle bei Bedarf **Prüfschritt mit Beleg**. Speichere den Entwurf. Die Projektleitung prüft die Obergrenzen und wählt **Plan freigeben**. Das startet noch keinen Schritt.
 3. Starte **Stapellogik** und **Speicherung** einzeln. Beide können parallel laufen. Unter **Quellen auswählen** kannst du bestätigtes Wissen im aktuellen Kanal durchsuchen. Wähle nur die benötigten Texte. Die Vorschau zeigt auch alle zur Übergabe vorgesehenen Ergebnisse.
 4. Die Projektleitung prüft die Antworten und wählt jeweils **Ergebnis freigeben**. Erst dann lässt sich **Inventar prüfen** starten. Iris erhält die zwei freigegebenen Ergebnisse. Die Verweise im Chat führen zu den Originalbeiträgen.
@@ -92,6 +92,29 @@ Die Vorschau bleibt lokal. Nach Bestätigung und Reservierung sendet Relay die a
 
 **Freigabe widerrufen** sperrt weitere Anfragen für das Projekt. Bereits versandte Aufrufe können Kosten verursachen. Ein Schlüsselwechsel erfordert einen neuen Tarif und neue Vorschauen. Bei Verbindungsabbruch nach möglichem Versand bleibt der Betrag bis zum Abgleich reserviert. Es gibt keine automatische Wiederholung.
 
+## Anthropic und Google Gemini
+
+Alle externen Anbieter sind zunächst gesperrt. Du kannst einen einzelnen Anbieter verwenden oder verschiedene Profile mit unterschiedlichen Modellen verbinden. Die lokale Simulation bleibt verfügbar.
+
+| Anbieter      | Textmodell                  | Variable auf dem Server   | Tarif prüfen                                                       |
+| ------------- | --------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| OpenAI        | `gpt-4.1-mini-2025-04-14`   | `RELAY_OPENAI_API_KEY`    | [Preise](https://openai.com/api/pricing/)                          |
+| Anthropic     | `claude-haiku-4-5-20251001` | `RELAY_ANTHROPIC_API_KEY` | [Preise](https://platform.claude.com/docs/en/about-claude/pricing) |
+| Google Gemini | `gemini-3.8-flash`          | `RELAY_GEMINI_API_KEY`    | [Preise](https://ai.google.dev/gemini-api/docs/pricing)            |
+
+1. Prüfe den Modellzugang, die Aufbewahrung und die Nutzung deiner Daten für das konkrete Konto. Beachte dazu die Bedingungen von [Anthropic](https://www.anthropic.com/legal/commercial-terms) und [Google](https://ai.google.dev/gemini-api/terms). Gib nur Texte frei, die der gewählte Dienst verarbeiten darf.
+2. Hinterlege nur die benötigten Schlüssel auf dem Server, wie im [Betriebshandbuch](infra/BETRIEB.md#agentenläufe-und-modellanbieter) beschrieben. Erstelle den App-Container neu. In **Kosten & Budgets → Echte Kosten** wählst du den Anbieter für Tarif und Freigabe.
+3. Trage als Owner die gültigen Preise je Million Tokens für Eingabe, Cache-Treffer und Ausgabe in USD sowie ein Ablaufdatum ein. Prüfe die Auswahl und wähle **Projekt freigeben**. Jeder Anbieter hat einen eigenen Tarif und eine eigene Projektfreigabe. **Alle teilen sich dieselben Limits für echte Kosten.** Projekt und Instanz starten pro Monat bei 0 USD. Eine zusätzliche Freigabe erhöht das Budget nicht.
+4. Wähle als Projektleitung das Modell am Agentenprofil. Bei jedem Aufruf prüfst du Empfänger, Texte und Kosten in der Vorschau und bestätigst den Versand einzeln. Relay wechselt bei einem Ausfall nie selbstständig den Anbieter. Ein gesperrtes Profil kannst du im Arbeitsplan neu zuweisen und die Änderung freigeben.
+
+## Antworten vergleichen
+
+1. Verwende zwei oder mehr Profile mit verschiedenen Modellen und identischen Anweisungen. Öffne am selben Auftrag zum Beispiel **Atlas fragen** und wähle das erste Profil. Prüfe die Vorschau und starte den Lauf. Wiederhole das für das nächste Modell mit derselben Auftragsrevision und denselben Quellen in gleicher Reihenfolge. Jeder externe Lauf hat seine eigene Kostenberechnung, Bestätigung und Reservierung.
+2. Unter **Agentenläufe → Antworten vergleichen** siehst du pro Modell die letzte erfolgreiche, im Kanal veröffentlichte Einzelantwort. Die Ansicht zeigt die Laufzeit ab Versand einschließlich Tokenzählung und den gebuchten Betrag. Bei fehlenden Verbrauchsdaten steht dort **Ungeklärt**. Die Ansicht selbst löst keine Anfragen an Modellanbieter aus.
+3. Öffne **Gemeinsame Quellen**, prüfe die Aussagen und bewerte die Qualität von 1 bis 5. Bei mitgesendeten Quellen hältst du fest, ob die Aussagen ganz, teilweise oder gar nicht belegt sind. Die Bewertung ist persönlich und bleibt nach dem Neuladen erhalten. Sie ersetzt keine Abnahme im Arbeitsplan.
+
+Die Projektleitung kann freigegebene Antworten aus allen für sie sichtbaren Läufen des Kanals vergleichen. Entwickler sehen im Vergleich ihre eigenen Läufe. Planvorschläge und einzelne Planschritte gehören nicht zum Vergleich. Die [Tests](tests/e2e/runs.spec.ts) verwenden erfundene Antworten und Beispielpreise. Daraus lässt sich keine Rangfolge der Modelle ableiten.
+
 ## Relay und MCP
 
 MCP steht für Model Context Protocol. Ob Relay selbst einen Modellschlüssel braucht, hängt davon ab, wo die Antwort erzeugt wird.
@@ -103,19 +126,19 @@ Beide MCP-Richtungen sind geplant. In [R09](docs/KI-ARBEITSPAKETE.md#r09) soll R
 
 ## Geplanter KI-Ausbau
 
-**R01 bis R06 sind implementiert.** Der [erste produktive Test](#openai-freigeben) steht aus. Als Nächstes ist [R07 mit weiteren Anbietern und Vergleichstests](docs/KI-ARBEITSPAKETE.md#r07) geplant.
+**R01 bis R07 sind implementiert.** Die kostenpflichtigen Tests mit den Anbietern stehen aus. Als Nächstes ist [R08 mit lesendem GitHub-Zugriff](docs/KI-ARBEITSPAKETE.md#r08) geplant.
 
 | Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |
 | 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen.          | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
 | 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                                 | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
-| 3 · Zusammenarbeit          | Planung und manuelle Übergaben sind verfügbar. Weitere Modellanbieter und Vergleichstests sind offen.                    | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
+| 3 · Zusammenarbeit          | Implementiert. Arbeitspläne, manuelle Übergaben, drei Modellanbieter und persönliche Modellvergleiche.                   | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
 | 4 · Externe Quellen         | GitHub-Dateien zu einem bestimmten Commit lesen und freigegebene Werkzeuge über das Model Context Protocol (MCP) nutzen. | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
 | 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen.  | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
 Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich der abgeschlossenen Pakete R01 bis R03 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
 
-**Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Aktuell können Profile die lokale Simulation oder den freigegebenen OpenAI-Zugang nutzen. Weitere Anbieter sind für R07 geplant.
+**Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Die Projektleitung kann je Profil zwischen lokaler Simulation und den freigegebenen Anbietern wählen.
 
 **Kosten und Freigaben.** Chatnachrichten und Erwähnungen wie `@Atlas` lösen keinen Modellaufruf aus. Vor dem Start zeigt Relay die Auftragsrevision, das Modell, die ausgewählten Inhalte und die maximalen Kosten. Der Server prüft die Limits für Instanz, Projekt und Auftrag, reserviert den Höchstbetrag und rechnet anschließend den gemeldeten Verbrauch ab. API-Schlüssel bleiben auf dem Server. GitHub startet mit Lesezugriff. Jede spätere Schreibaktion braucht eine eigene Freigabe.
 

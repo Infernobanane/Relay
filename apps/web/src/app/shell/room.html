@@ -74,10 +74,8 @@
           <span class="min-w-0">
             <strong class="block truncate">{{ agent.name }}</strong>
             <small
-              >{{
-                agent.active ? (agent.connection.key === 'openai' ? 'OpenAI' : 'Simulation') : 'Inaktiv'
-              }}
-              · Version {{ agent.version }}</small
+              >{{ agent.active ? catalog[agent.connection.key].name : 'Inaktiv' }} · Version
+              {{ agent.version }}</small
             >
           </span>
           @if (agent.lead) {

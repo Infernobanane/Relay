@@ -1,13 +1,13 @@
 import { Component, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideCrown, LucideX } from '@lucide/angular';
+import { agentProfile, testConnection, type AgentProfile } from '../../../../../libs/contracts/agents';
 import {
-  agentProfile,
-  openAIConnection,
-  openAIStatus,
-  testConnection,
-  type AgentProfile,
-} from '../../../../../libs/contracts/agents';
+  catalog,
+  liveProvider,
+  providerStatus,
+  type Provider,
+} from '../../../../../libs/contracts/providers';
 import { Workspace } from '../shared/workspace';
 import { failure } from '../shared/api';
 
@@ -23,9 +23,11 @@ export class AgentEditor {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly model = testConnection.model;
-  protected readonly liveModel = openAIConnection.model;
+  protected readonly providers = liveProvider.options;
+  protected readonly catalog = catalog;
   protected readonly provider = signal<AgentProfile['connection']['key']>('simulation');
-  protected readonly ready = signal(false);
+  protected readonly ready = signal<Provider[]>([]);
+  private ticket = 0;
   protected readonly name = signal('');
   protected readonly instructions = signal('');
   protected readonly lead = signal(false);
@@ -35,13 +37,19 @@ export class AgentEditor {
     const first = !this.ws.agents().length;
     this.original.set(agent);
     this.provider.set(agent?.connection.key ?? 'simulation');
-    this.ready.set(false);
+    this.ready.set([]);
+    const ticket = ++this.ticket;
     const project = this.ws.active();
     if (project)
-      void this.ws.api
-        .request('projects/' + project.id + '/openai', openAIStatus)
-        .then((s) => this.ready.set(s.enabled && s.priced && s.configured))
-        .catch(() => this.ready.set(false));
+      for (const key of this.providers) {
+        void this.ws.api
+          .request('projects/' + project.id + '/providers/' + key, providerStatus)
+          .then((s) => {
+            if (ticket === this.ticket && s.enabled && s.priced && s.configured)
+              this.ready.update((keys) => [...keys, key]);
+          })
+          .catch(() => undefined);
+      }
     this.name.set(agent?.name ?? (first ? 'Atlas' : ''));
     this.instructions.set(
       agent?.instructions ??

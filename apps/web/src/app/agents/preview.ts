@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { LucideBot, LucideX } from '@lucide/angular';
+import { catalog } from '../../../../../libs/contracts/providers';
 import { knowledgeHits } from '../../../../../libs/contracts/plans';
 import { type Entry } from '../../../../../libs/contracts/relay';
 import {
@@ -28,10 +29,14 @@ export class AgentPreviewDialog {
   private readonly task = signal<Entry | undefined>(undefined);
   protected readonly profileId = signal('');
   protected readonly confirmed = signal(false);
-  protected readonly external = computed(
+  protected readonly provider = computed(
     () =>
-      this.ws.activeAgents().find((agent) => agent.id === this.profileId())?.connection.key === 'openai',
+      this.preview()?.profile.connection.key ??
+      this.ws.activeAgents().find((agent) => agent.id === this.profileId())?.connection.key ??
+      'simulation',
   );
+  protected readonly external = computed(() => this.provider() !== 'simulation');
+  protected readonly providerName = computed(() => catalog[this.provider()].name);
   protected readonly purpose = signal<{
     propose?: boolean;
     planId?: string;
@@ -110,8 +115,9 @@ export class AgentPreviewDialog {
   ) {
     const profile = purpose.profileId
       ? this.ws.activeAgents().find((a) => a.id === purpose.profileId)
-      : this.ws.coordinator();
+      : (this.ws.coordinator() ?? (purpose.propose ? undefined : this.ws.activeAgents()[0]));
     this.purpose.set(purpose);
+    this.confirmed.set(false);
     this.hits.set(null);
     this.searchError.set('');
     if (!profile) return;
@@ -204,7 +210,7 @@ export class AgentPreviewDialog {
           planVersion: plan.planVersion,
           attempt: (plan.latest?.attempt ?? 0) + 1,
           publishToChannel: true,
-          ...(live ? { confirmOpenAI: true } : {}),
+          ...(live ? { confirmProvider: preview.profile.connection.key } : {}),
         },
         'POST',
         { 'Idempotency-Key': this.startKey },

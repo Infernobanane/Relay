@@ -17,10 +17,11 @@
   <div class="stack">
     <div class="summary">
       @if (external()) {
-        <strong class="inline-row"><svg lucideBot />OpenAI · Externe Anfrage</strong>
+        <strong class="inline-row"><svg lucideBot />{{ providerName() }} · Externe Anfrage</strong>
         <span
-          >OpenAI erhält die unten gezeigten Texte zur Tokenzählung und zur Erstellung der Antwort. Alle
-          in <strong>#{{ ws.selected()?.name }}</strong> sehen die Antwort, auch Gäste.</span
+          >{{ providerName() }} erhält die unten gezeigten Texte zur Tokenzählung und zur Erstellung der
+          Antwort. Alle in <strong>#{{ ws.selected()?.name }}</strong> sehen die Antwort, auch
+          Gäste.</span
         >
       } @else {
         <strong class="inline-row"><svg lucideBot />Simulation</strong>
@@ -108,8 +109,8 @@
           </div>
         </div>
         <p class="small">
-          {{ external() ? 'OpenAI' : 'Testbudget' }} · Höchstens {{ info.quote.maxInput }} Eingabe- und
-          {{ info.quote.maxOutput }} Ausgabetokens.
+          {{ external() ? providerName() : 'Testbudget' }} · Höchstens {{ info.quote.maxInput }} Eingabe-
+          und {{ info.quote.maxOutput }} Ausgabetokens.
           @if (!external()) {
             Der Testtarif ist fiktiv.
           }
@@ -173,7 +174,7 @@
               (change)="confirmed.set(consent.checked)"
             />
             <span
-              >Ich bestätige den Versand der angezeigten Texte an OpenAI für maximal
+              >Ich bestätige den Versand der angezeigten Texte an {{ providerName() }} für maximal
               {{ info.maximumCost.replace('.', ',') }} USD.</span
             >
           </label>
@@ -206,8 +207,8 @@
                 ? 'Start wird geprüft …'
                 : external()
                   ? plan()?.latest
-                    ? 'Erneut mit OpenAI starten'
-                    : 'Mit OpenAI starten'
+                    ? 'Erneut mit ' + providerName() + ' starten'
+                    : 'Mit ' + providerName() + ' starten'
                   : plan()?.latest
                     ? 'Erneut starten'
                     : purpose().propose

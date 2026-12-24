@@ -17,7 +17,8 @@
     {{ info.sourceIds.length === 1 ? 'Quelle' : 'Quellen' }} · Details
   </summary>
   <div>
-    Profilversion {{ info.version }} · {{ info.model === 'relay-test-v1' ? 'kostenlos' : 'OpenAI' }}
+    Profilversion {{ info.version }} ·
+    {{ info.model === 'relay-test-v1' ? 'kostenlos' : modelName(info.model) }}
   </div>
   <div>
     {{

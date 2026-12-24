@@ -8,15 +8,19 @@
       >Modell
       <select name="provider" [(ngModel)]="provider">
         <option value="simulation">Lokale Simulation · {{ model }}</option>
-        <option value="openai" [disabled]="!ready()">OpenAI · {{ liveModel }}</option>
+        @for (key of providers; track key) {
+          <option [value]="key" [disabled]="!ready().includes(key)">
+            {{ catalog[key].name }} · {{ catalog[key].model }}
+          </option>
+        }
       </select>
     </label>
-    @if (provider() === 'openai') {
+    @if (provider() !== 'simulation') {
       <p class="small">
         {{
-          ready()
+          ready().includes(provider())
             ? 'Nur Text. Jede externe Anfrage benötigt eine Bestätigung und Budget.'
-            : 'OpenAI ist gesperrt. Prüfe die Freigabe unter Kosten & Budgets.'
+            : catalog[provider()].name + ' ist gesperrt. Prüfe die Freigabe unter Kosten & Budgets.'
         }}
       </p>
     } @else {

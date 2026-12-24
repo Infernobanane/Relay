@@ -57,6 +57,13 @@
       "when": 1798072798642,
       "tag": "0007_channel_search",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798105678471,
+      "tag": "0008_answer_reviews",
+      "breakpoints": true
     }
   ]
 }

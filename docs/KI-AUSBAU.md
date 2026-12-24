@@ -1,6 +1,6 @@
 # Relay · Ausbauplan für KI und Integrationen
 
-**Stand der Umsetzung.** [Profile, lokale Vorschau, Warteschlange und Antworten im Chat](../README.md#atlas-lokal-testen) aus R01 bis R03 sowie die [Kostenverwaltung](../README.md#kosten-und-budgets) und [OpenAI-Anbindung](../README.md#openai-freigeben) aus R04 und R05 sind implementiert. Die Automatiktests verwenden simulierte Antworten. Der Owner entscheidet über den ersten kostenpflichtigen Test. R06 ergänzt [Arbeitspläne, belegte Abnahmen und manuelle Übergaben](../README.md#arbeitsplan-und-übergaben). Ab R07 beschreiben die Pakete den weiteren Ausbau. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
+**Stand der Umsetzung.** [Profile, lokale Vorschau, Warteschlange und Antworten im Chat](../README.md#atlas-lokal-testen) aus R01 bis R03 sowie die [Kostenverwaltung](../README.md#kosten-und-budgets) und [OpenAI-Anbindung](../README.md#openai-freigeben) aus R04 und R05 sind implementiert. Die Automatiktests verwenden simulierte Antworten. Der Owner entscheidet über den ersten kostenpflichtigen Test. R06 ergänzt [Arbeitspläne, belegte Abnahmen und manuelle Übergaben](../README.md#arbeitsplan-und-übergaben). R07 ergänzt [Anthropic und Google Gemini](../README.md#anthropic-und-google-gemini) sowie den [Vergleich von Einzelantworten](../README.md#antworten-vergleichen). Ab R08 beschreiben die Pakete den weiteren Ausbau. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
 
 ## Was das Team zuerst nutzen kann
 
@@ -56,7 +56,7 @@ Für die erste nutzbare Stufe mit echtem Modell ergibt das **13–22 Personentag
 | Nova           | Speicherung und Code-Review                | Anthropic           | Freigegebene Codeausschnitte lesen und Änderungen vorschlagen |
 | Iris           | Grenzfälle, Tests und UI-Prüfung           | Google Gemini       | Tests entwerfen und belegte Ergebnisse auswerten              |
 
-Diese Zuordnung ist austauschbar. Als erste echte Anbindung verwendet Relay OpenAI mit der festen Modell-ID `gpt-4.1-mini-2025-04-14`. Es gibt keinen stillen Wechsel auf ein teureres Modell oder zu einem anderen Anbieter. Ein ChatGPT-Abonnement ersetzt keinen API-Zugang.
+Diese Zuordnung ist austauschbar. Der [Modellkatalog](../libs/contracts/providers.ts) legt für jeden Anbieter ein konkretes Textmodell fest. Es gibt keinen stillen Wechsel auf ein teureres Modell oder zu einem anderen Anbieter. Ein ChatGPT-Abonnement ersetzt keinen API-Zugang.
 
 Jedes Profil hat Name, Avatar, versionierte Anweisungen, Verbindung, Modell, Fähigkeiten, erlaubte Werkzeuge und Ausgabegrenze. Ein aktiviertes Projekt wählt genau ein Leitungsprofil. Die Koordination ist eine zusätzliche Aufgabe. Ein Agent erhält dadurch keine Benutzerrolle und kann sich selbst keine Rechte geben.
 

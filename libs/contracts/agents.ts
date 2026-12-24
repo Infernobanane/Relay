@@ -3,34 +3,26 @@ import { id, revision } from './relay.ts';
 import { stepKey } from './plans.ts';
 import { amount, quote } from './billing.ts';
 
-export const testConnection = {
-  key: 'simulation',
-  model: 'relay-test-v1',
-  capabilities: { text: true, images: false, tools: false },
-} as const;
-export const openAIConnection = {
-  ...testConnection,
-  key: 'openai',
-  model: 'gpt-4.1-mini-2025-04-14',
-} as const;
-export const openAIStatus = z.strictObject({
-  configured: z.boolean(),
-  priced: z.boolean(),
-  enabled: z.boolean(),
-});
-const local = z.strictObject({
-  key: z.literal(testConnection.key),
-  model: z.literal(testConnection.model),
-  capabilities: z.strictObject({
-    text: z.literal(true),
-    images: z.literal(false),
-    tools: z.literal(false),
-  }),
-});
+import { catalog, connection, provider, type Provider } from './providers.ts';
 
+export const testConnection = connection('simulation');
+export const openAIConnection = connection('openai');
+function info<K extends Provider>(key: K) {
+  return z.strictObject({
+    key: z.literal(key),
+    model: z.literal(catalog[key].model),
+    capabilities: z.strictObject({
+      text: z.literal(true),
+      images: z.literal(false),
+      tools: z.literal(false),
+    }),
+  });
+}
 export const connectionInfo = z.discriminatedUnion('key', [
-  local,
-  local.extend({ key: z.literal(openAIConnection.key), model: z.literal(openAIConnection.model) }),
+  info('simulation'),
+  info('openai'),
+  info('anthropic'),
+  info('gemini'),
 ]);
 const text = (limit: number) =>
   z
@@ -40,7 +32,7 @@ const text = (limit: number) =>
     .max(limit)
     .refine((value) => !value.includes('\0'));
 export const agentDraft = z.strictObject({
-  provider: z.enum(['simulation', 'openai']).optional(),
+  provider: provider.optional(),
   name: text(32),
   instructions: text(2000),
   lead: z.boolean(),

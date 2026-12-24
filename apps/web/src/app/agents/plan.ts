@@ -27,6 +27,7 @@ import {
   type PlanDraft,
   type PlannedStep,
 } from '../../../../../libs/contracts/plans';
+import { catalog } from '../../../../../libs/contracts/providers';
 import { decimal, money, units } from '../../../../../libs/contracts/billing';
 import type { Entry } from '../../../../../libs/contracts/relay';
 import { ChannelFeed } from '../chat/channel-feed';
@@ -60,6 +61,7 @@ export class TaskPlanDialog {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly money = money;
+  protected readonly catalog = catalog;
   protected readonly limit = stepLimit;
   protected readonly evidence = computed(() =>
     this.feed

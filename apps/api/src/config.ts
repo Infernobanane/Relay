@@ -16,6 +16,8 @@ const config = z.object({
   PORT: z.coerce.number().int().positive().max(65535).default(4317),
   MEDIA_DIR: z.string().default('media'),
   RELAY_OPENAI_API_KEY: z.string().trim().default(''),
+  RELAY_ANTHROPIC_API_KEY: z.string().trim().default(''),
+  RELAY_GEMINI_API_KEY: z.string().trim().default(''),
   RUN_WORKERS: z.coerce.number().int().min(0).max(2).default(2),
 });
 const result = config.safeParse(process.env);

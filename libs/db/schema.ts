@@ -510,6 +510,26 @@ export const jobs = pgTable(
   ],
 );
 
+export const answerReviews = pgTable(
+  'answer_reviews',
+  {
+    jobId: uuid()
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    quality: integer().notNull(),
+    evidence: text().notNull(),
+    updatedAt: created(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.jobId, t.userId] }),
+    check('review_quality', sql`${t.quality} between 1 and 5`),
+    check('review_evidence', sql`${t.evidence} in ('supported','partial','unsupported','none')`),
+  ],
+);
+
 export const releases = pgTable(
   'plan_releases',
   {

@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { notifyAgents } from '../chat/live.ts';
 import { grant, keyVersion } from '../providers/connection.ts';
-import { openAIConnection, openAIStatus } from '../../../../libs/contracts/agents.ts';
+import {
+  catalog,
+  liveProvider,
+  providerStatus,
+  type Provider,
+} from '../../../../libs/contracts/providers.ts';
 import {
   Body,
   Controller,
@@ -67,7 +72,12 @@ import {
   reconcile,
 } from './ledger.ts';
 
-const range = z.strictObject({ book, month: month.optional(), channelId: id });
+const range = z.strictObject({
+  provider: liveProvider.optional(),
+  book,
+  month: month.optional(),
+  channelId: id,
+});
 async function owner(req: Request) {
   const person = await requireUser(req);
   if (!person.owner) throw new ForbiddenException();
@@ -84,29 +94,39 @@ export class BillingController {
       .where(eq(billingControls.paused, true));
   }
 
-  @Get('projects/:projectId/openai')
-  async status(@Req() req: Request, @Param('projectId') projectId: string) {
+  @Get(['projects/:projectId/openai', 'projects/:projectId/providers/:provider'])
+  async status(
+    @Req() req: Request,
+    @Param('projectId') projectId: string,
+    @Param('provider') key?: string,
+  ) {
+    const provider = liveProvider.parse(key ?? 'openai');
     const person = await requireUser(req);
     return db.transaction(async (tx) => {
       ensureLead(await projectRole(person.id, projectId, tx));
-      return openAIStatus.parse({
-        configured: !!keyVersion(),
-        priced: !!(await activePrice(tx, 'live')),
-        enabled: !!(await grant(tx, projectId)),
+      return providerStatus.parse({
+        configured: !!keyVersion(provider),
+        priced: !!(await activePrice(tx, 'live', provider)),
+        enabled: !!(await grant(tx, projectId, provider)),
       });
     });
   }
 
-  @Patch('projects/:projectId/openai')
-  async approve(@Req() req: Request, @Param('projectId') projectId: string, @Body() body: unknown) {
+  @Patch(['projects/:projectId/openai', 'projects/:projectId/providers/:provider'])
+  async approve(
+    @Req() req: Request,
+    @Param('projectId') projectId: string,
+    @Body() body: unknown,
+    @Param('provider') key?: string,
+  ) {
     const person = await owner(req);
     const { enabled } = z.strictObject({ enabled: z.boolean() }).parse(body);
-    const connection = openAIConnection.key;
+    const connection = liveProvider.parse(key ?? 'openai');
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${checkId(projectId)}))`);
       ensureLead(await projectRole(person.id, projectId, tx));
       await lockBook(tx, 'live');
-      if (enabled && !(await activePrice(tx, 'live'))) throw new BadRequestException();
+      if (enabled && !(await activePrice(tx, 'live', connection))) throw new BadRequestException();
       await tx.insert(providerConnections).values({ key: connection }).onConflictDoNothing();
       await tx
         .insert(projectConnections)
@@ -125,16 +145,16 @@ export class BillingController {
     return this.price(req, body, 'simulation');
   }
 
-  @Patch('billing/openai')
-  openai(@Req() req: Request, @Body() body: unknown) {
-    return this.price(req, body, 'openai');
+  @Patch(['billing/openai', 'billing/providers/:provider'])
+  live(@Req() req: Request, @Body() body: unknown, @Param('provider') key?: string) {
+    return this.price(req, body, liveProvider.parse(key ?? 'openai'));
   }
 
-  private async price(req: Request, body: unknown, provider: 'openai' | 'simulation') {
+  private async price(req: Request, body: unknown, provider: Provider) {
     await owner(req);
-    const live = provider === 'openai';
+    const live = provider !== 'simulation';
     const ledger = live ? 'live' : 'simulation';
-    const version = live ? keyVersion() : 'local';
+    const version = live ? keyVersion(provider) : 'local';
     if (!version) throw new BadRequestException();
     const data = live ? liveTariff.parse(body) : tariff.parse(body);
     const validUntil = new Date(data.validUntil);
@@ -144,15 +164,15 @@ export class BillingController {
       await tx
         .update(prices)
         .set({ retiredAt: new Date() })
-        .where(and(eq(prices.book, ledger), isNull(prices.retiredAt)));
+        .where(and(eq(prices.book, ledger), eq(prices.provider, provider), isNull(prices.retiredAt)));
       await tx.insert(prices).values({
         ...data,
         book: ledger,
         provider,
-        model: live ? openAIConnection.model : 'relay-test-v1',
-        source: live ? 'https://openai.com/api/pricing/' : 'Lokaler Testtarif',
+        model: catalog[provider].model,
+        source: catalog[provider].pricing,
         validUntil,
-        maxOutput: live ? 1024 : 2000,
+        maxOutput: catalog[provider].maxOutput,
         keyVersion: version,
       });
     });
@@ -295,7 +315,7 @@ export class BillingController {
               .where(where)
               .orderBy(desc(holds.createdAt))
           : [];
-        const active = await activePrice(tx, ledger);
+        const active = await activePrice(tx, ledger, data.provider);
         const control = one(
           await tx.select().from(billingControls).where(eq(billingControls.book, ledger)),
         );

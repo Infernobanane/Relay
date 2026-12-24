@@ -26,6 +26,8 @@ services:
     environment:
       NODE_ENV: production
       RELAY_OPENAI_API_KEY: ${RELAY_OPENAI_API_KEY:-}
+      RELAY_ANTHROPIC_API_KEY: ${RELAY_ANTHROPIC_API_KEY:-}
+      RELAY_GEMINI_API_KEY: ${RELAY_GEMINI_API_KEY:-}
       RUN_WORKERS: ${RUN_WORKERS:-2}
       DATABASE_URL: postgres://relay:${POSTGRES_PASSWORD:?}@relay-postgres:5432/relay
       PUBLIC_URL: ${PUBLIC_URL:?}

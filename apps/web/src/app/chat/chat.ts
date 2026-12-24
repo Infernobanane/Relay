@@ -29,6 +29,7 @@ import {
   LucideBot,
 } from '@lucide/angular';
 import type { Channel, Entry } from '../../../../../libs/contracts/relay';
+import { modelName } from '../../../../../libs/contracts/providers';
 import { Workspace, roles } from '../shared/workspace';
 import { Composer } from './composer';
 import { ChannelFeed } from './channel-feed';
@@ -68,6 +69,7 @@ import type { RunRecord } from '../../../../../libs/contracts/runs';
   ],
 })
 export class Chat implements OnInit {
+  protected readonly modelName = modelName;
   readonly channel = input.required<Channel>();
   protected readonly ws = inject(Workspace);
   protected readonly feed = inject(ChannelFeed);

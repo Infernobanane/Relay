@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { and, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
-import { generateOpenAI, type Generation } from '../providers/openai.ts';
-import { grant } from '../providers/connection.ts';
-import { env } from '../config.ts';
+import { generateOpenAI } from '../providers/openai.ts';
+import { generateAnthropic } from '../providers/anthropic.ts';
+import { generateGemini } from '../providers/gemini.ts';
+import type { Generation } from '../providers/generation.ts';
+import { grant, credential } from '../providers/connection.ts';
 import { type AgentContext } from '../../../../libs/contracts/agents.ts';
 import { jobs, reservations, runs, runSteps, session, user } from '../../../../libs/db/schema.ts';
 import { channelAccess, ensureWriter, one } from '../access/permissions.ts';
@@ -107,14 +109,14 @@ async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publ
     },
     phase,
   );
-  if (phase === 'publish' && input.profile.connection.key === 'openai') {
+  if (phase === 'publish' && input.profile.connection.key !== 'simulation') {
     const record = one(
       await tx
         .select({ id: reservations.grantId })
         .from(reservations)
         .where(eq(reservations.jobId, job.id)),
     );
-    if (!record.id || record.id !== (await grant(tx, job.projectId)))
+    if (!record.id || record.id !== (await grant(tx, job.projectId, input.profile.connection.key)))
       throw new HttpException('Revoked', 403);
   }
   return { input, channel };
@@ -165,7 +167,7 @@ async function markDispatch(jobId: string, leaseId: string) {
         .where(eq(jobs.id, job.id))
         .returning(),
     );
-    await audit(tx, dispatched, 'dispatch', quote.book === 'live' ? 'openai' : 'local_simulation');
+    await audit(tx, dispatched, 'dispatch', quote.book === 'live' ? quote.provider : 'local_simulation');
     return { input, quote };
   });
 }
@@ -300,9 +302,11 @@ async function work() {
     const { input, quote } = dispatch;
     notifyRuns(job.channelId);
     // Never hold a PostgreSQL transaction across a provider call.
+    const key = input.profile.connection.key;
+    const generate = { openai: generateOpenAI, anthropic: generateAnthropic, gemini: generateGemini };
     const generation =
-      quote.book === 'live'
-        ? await generateOpenAI(env.RELAY_OPENAI_API_KEY, input, quote, controller.signal, () =>
+      key !== 'simulation'
+        ? await generate[key](credential(key), input, quote, controller.signal, () =>
             authorizeGeneration(job.id, leaseId),
           )
         : await generateLocal(input, controller.signal);

@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R06 sind implementiert. Offen sind der kostenpflichtige Abnahmetest für R05 sowie R07 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R07 sind implementiert. Offen sind die kostenpflichtigen Abnahmetests mit den Modellanbietern sowie R08 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -17,7 +17,7 @@ Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R06 sind imp
 | [R11](#r11) | Begrenzte automatische Übergaben                     | R05, R06                                     |
 | [R12](#r12) | Freigegebener GitHub-Pull-Request                    | R08                                          |
 
-R06 lässt sich vollständig mit simulierten Profilen erproben. R07, R08 und R09 lassen sich getrennt liefern. Die GitHub-App funktioniert unabhängig von MCP. Automatische Übergaben erfordern weder externe MCP-Clients noch Schreibzugriff auf GitHub.
+R06 lässt sich vollständig mit simulierten Profilen erproben. R08 und R09 lassen sich getrennt liefern. Die GitHub-App funktioniert unabhängig von MCP. Automatische Übergaben erfordern weder externe MCP-Clients noch Schreibzugriff auf GitHub.
 
 ## Anschlüsse im aktuellen Code
 
@@ -140,17 +140,23 @@ Atlas schlägt Ziel, Ergebnis pro Schritt, Rolle, Abhängigkeiten und Abnahmekri
 
 ## R07
 
-### Weitere Modellanbieter anschließen
+### Modellanbieter und Vergleichstests
 
-| Adapter       | Geplanter Einstieg                                                                              | Zu prüfen                                                     |
-| ------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| OpenAI        | [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) | Ausgabegrenze, Verbrauchsdetails, Speichereinstellungen       |
-| Anthropic     | [Messages API](https://platform.claude.com/docs/en/api/messages/create)                         | Systemanweisung, Inhaltsblöcke, Cache-Tarife und Abbruchgrund |
-| Google Gemini | [Inhaltsgenerierung](https://ai.google.dev/api/generate-content)                                | Modellfähigkeiten, Sicherheitsantworten und Nutzungsmetadaten |
+**Umgesetzt.** Die [Anleitung](../README.md#anthropic-und-google-gemini) beschreibt die Einrichtung der drei Verbindungen. Der [Katalog](../libs/contracts/providers.ts) ordnet jedem Anbieter genau ein Textmodell zu. Die SDK-Versionen sind in [package-lock.json](../package-lock.json) festgeschrieben. Alle Adapter erlauben nur die in der Vorschau sichtbaren Texte, keine Werkzeuge, Anhänge oder automatischen Wiederholungen.
 
-Für jedes freigegebene Modell dokumentiert der Adapter Text- und Werkzeugunterstützung, zulässige Ausgabe, Kontextgrenze, Kostenpositionen und Datenverarbeitung. Der Owner prüft die für den konkreten Zugang geltenden Aufbewahrungsregeln. Vor dem Einbau unterstützte SDK-Versionen prüfen und im Lockfile festhalten.
+| Adapter                                              | Schnittstelle und Daten                                                                                                                                             | Verbrauch                                                                                                                                                                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [OpenAI](../apps/api/src/providers/openai.ts)        | [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create), `store: false`, keine automatische Kürzung                         | Eingabe einschließlich Cache-Treffern und Ausgabe                                                                                                                                                           |
+| [Anthropic](../apps/api/src/providers/anthropic.ts)  | [Messages API](https://platform.claude.com/docs/en/api/messages/create), separate Systemanweisung, Standardtarif, nur abgeschlossene Textblöcke                     | Eingabe und separat gemeldete Cache-Lesezugriffe werden summiert. Relay beauftragt keine Cache-Erstellung. Unerwartete Schreibkosten erfordern einen manuellen Abgleich.                                    |
+| [Google Gemini](../apps/api/src/providers/gemini.ts) | [Gemini Developer API](https://ai.google.dev/api/generate-content), REST-Tokenzählung der vollständigen Anfrage einschließlich Systemanweisung, SDK für die Antwort | Cache-Treffer sind Teil der Eingabe. Ausgabe umfasst auch `thoughtsTokenCount`. Interne Gedanken und sicherheitsgesperrte Antworten werden nicht veröffentlicht. Widersprüchliche Summen bleiben ungeklärt. |
 
-**Abnahme.** Dieselbe Testsuite mit anonymisierten Beispielantworten für jeden Adapter ausführen. Für einen Vergleich denselben freigegebenen Auftrag nach Qualität, Dauer, Kosten und belegbaren Quellen auswerten. Jeder kostenpflichtige Vergleich braucht eine eigene Kalkulation. Die Nichtverfügbarkeit einer Verbindung betrifft ausschließlich zugewiesene Schritte.
+Die Relay-Grenzen gelten unabhängig vom größeren Kontextfenster eines Anbieters. Externe Aufrufe sind auf 64.000 Eingabetokens und 1.024 Ausgabetokens begrenzt. Die lokale Vorschau kalkuliert die UTF-8-Länge der serialisierten Texte plus 512 Tokens Reserve. Pläne und Schritte erlauben höchstens 48.000 Textbytes. Nach der ausdrücklichen Bestätigung wird der Höchstbetrag reserviert. Der [gemeinsame Ablauf](../apps/api/src/providers/generation.ts) bricht bei Überschreitung der bestätigten Eingabegrenze nach der Tokenzählung ab. Der Worker prüft vor der Generierung erneut alle Rechte und Grenzen. Eine Zeitüberschreitung nach möglichem Versand lässt die Buchung offen.
+
+- `GET` und `PATCH /api/v1/projects/{projectId}/providers/{provider}` lesen und ändern die Freigabe. `PATCH /api/v1/billing/providers/{provider}` ersetzt ausschließlich den Tarif dieses Anbieters. Gültige Anbieter sind `openai`, `anthropic` und `gemini`. Die bisherigen OpenAI-Pfade und `confirmOpenAI` bleiben für bestehende Clients gültig. Neue Aufrufe binden die Bestätigung über `confirmProvider` an die gewählte Verbindung.
+- Der Parameter `provider` am Kostenbericht wählt den angezeigten Tarif. Die Budgetgrenzen und Summen gelten für alle echten Aufrufe zusammen. Preise und Projektfreigaben sind pro Verbindung versioniert. Der Owner prüft Preis, Modellverfügbarkeit und Aufbewahrung für den eigenen Zugang.
+- Der Verlauf gruppiert nur erfolgreiche, im Kanal veröffentlichte Einzelantworten auf dieselbe Revision mit identischen Profilanweisungen und exakt denselben Quellen in gleicher Reihenfolge. Die Abfrage berücksichtigt die Rechte des Anfragenden vor der Gruppierung. `PATCH /api/v1/channels/{channelId}/runs/{jobId}/review` speichert die persönliche Qualitäts- und Quellenbewertung. Die [Migration](../libs/db/migrations/0008_answer_reviews.sql) trennt Bewertungen je Person und Lauf. Beim Vergleich entstehen keine weiteren Modellanfragen.
+
+**Abnahme.** Die [gemeinsamen Adaptertests](../tests/unit/providers.spec.ts) verwenden synthetische Antworten für alle drei Anbieter. Die [Browser-Tests](../tests/e2e/runs.spec.ts) prüfen getrennte Tarife und Freigaben, die gemeinsame Kostengrenze, den Widerruf in einem freigegebenen Plan und den [Modellvergleich](../README.md#antworten-vergleichen) auf Desktop und Mobilgeräten. Vor einem produktiven Einsatz ist je gewähltem Anbieter ein vom Owner begrenzter Test mit Abgleich der tatsächlichen Rechnung offen.
 
 ## R08
 

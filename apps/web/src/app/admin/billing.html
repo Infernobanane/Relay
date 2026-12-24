@@ -15,6 +15,17 @@
     >Monat · UTC<input type="month" [(ngModel)]="month" (change)="load()" [disabled]="busy()"
   /></label>
 </div>
+@if (book === 'live') {
+  <label
+    >Anbieter für Tarif und Freigabe
+    <select [(ngModel)]="provider" (change)="load()" [disabled]="busy()">
+      @for (key of providers; track key) {
+        <option [value]="key">{{ catalog[key].name }} · {{ catalog[key].model }}</option>
+      }
+    </select>
+    <small>Alle Anbieter teilen sich die Budgets. Summen und Buchungen umfassen alle Modelle.</small>
+  </label>
+}
 @if (busy()) {
   <p role="status">Aktualisierung …</p>
 }
@@ -37,25 +48,29 @@
   } @else if (connection(); as status) {
     <section class="notice">
       <div class="between flex-wrap gap-2">
-        <h2>OpenAI · Nur Text</h2>
+        <h2>{{ current.name }} · Nur Text</h2>
         <strong>{{
           status.enabled && status.priced ? 'Projekt freigegeben' : 'Externe Aufrufe gesperrt'
         }}</strong>
       </div>
       <p>
-        {{ model }} · {{ status.configured ? 'Serverschlüssel hinterlegt' : 'Serverschlüssel fehlt' }} ·
+        {{ current.model }} ·
+        {{ status.configured ? 'Serverschlüssel hinterlegt' : 'Serverschlüssel fehlt' }} ·
         {{ status.priced ? 'Tarif aktiv' : 'Kein aktiver Modelltarif' }}
       </p>
       <p>Jeder Start braucht eine Bestätigung und freie Mittel in Projekt und Instanz.</p>
       @if (ws.person()?.owner) {
         @if (!status.configured) {
-          <p>Hinterlege RELAY_OPENAI_API_KEY auf dem Server und starte Relay neu.</p>
+          <p>Hinterlege {{ current.variable }} auf dem Server und starte Relay neu.</p>
         }
         <button
           class="secondary"
           [disabled]="!status.enabled && !status.priced"
           (click)="
-            open('grant', status.enabled ? 'Projektfreigabe widerrufen' : 'OpenAI für Projekt freigeben')
+            open(
+              'grant',
+              status.enabled ? 'Projektfreigabe widerrufen' : current.name + ' für Projekt freigeben'
+            )
           "
         >
           {{ status.enabled ? 'Freigabe widerrufen' : 'Projekt freigeben' }}
@@ -154,7 +169,7 @@
             [disabled]="book === 'live' && !connection()?.configured"
             (click)="changePrice(data)"
           >
-            {{ book === 'live' ? 'OpenAI-Tarif festlegen' : 'Testtarif ändern' }}
+            {{ book === 'live' ? current.name + '-Tarif festlegen' : 'Testtarif ändern' }}
           </button>
         }
       </div>
@@ -274,28 +289,30 @@
       @case ('grant') {
         @if (connection()?.enabled) {
           <p>
-            Weitere Aufrufe in {{ ws.active()?.name }} werden blockiert. Bereits versandte Anfragen
-            können Kosten verursachen.
+            Weitere Aufrufe von {{ current.name }} in {{ ws.active()?.name }} werden blockiert. Bereits
+            versandte Anfragen können Kosten verursachen.
           </p>
         } @else {
           <p>
-            Die Projektleitung von {{ ws.active()?.name }} darf OpenAI für Agenten auswählen. Nach
-            Bestätigung erhält OpenAI den Auftrag, die Profilanweisungen und ausgewählte Textquellen. Die
-            Antwort erscheint im Kanal.
+            Die Projektleitung von {{ ws.active()?.name }} darf {{ current.name }} für Agenten auswählen.
+            Nach Bestätigung erhält {{ current.name }} den Auftrag, die Profilanweisungen und ausgewählte
+            Textquellen. Die Antwort erscheint im Kanal. Prüfe vorher Aufbewahrung und Datennutzung für
+            deinen Zugang.
           </p>
         }
       }
       @case ('price') {
         @if (book === 'live') {
           <p>
-            Prüfe für {{ model }} die
-            <a href="https://openai.com/api/pricing/" target="_blank" rel="noopener noreferrer"
-              >Standardpreise von OpenAI</a
+            Prüfe für {{ current.model }} die
+            <a [href]="current.pricing" target="_blank" rel="noopener noreferrer"
+              >Standardpreise von {{ current.name }}</a
             >. Die Preise gelten für alle Projekte. Gib positive Beträge ein.
           </p>
         }
         <p class="small">
-          Je Million Tokens. Der neue Tarif gilt ab sofort und entwertet offene Vorschauen.
+          Je Million Tokens. Der neue Tarif gilt ab sofort und entwertet offene Vorschauen dieses
+          Modells.
         </p>
         <label
           >Eingabepreis<input required inputmode="decimal" name="inputRate" [(ngModel)]="first"

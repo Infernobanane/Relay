@@ -2,13 +2,14 @@ import { Component, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { LucideCircleStop, LucideActivity } from '@lucide/angular';
 import { isPending, receipt, type JobState, type RunRecord } from '../../../../../libs/contracts/runs';
+import { Comparison } from './comparison';
 import { ChannelFeed } from '../chat/channel-feed';
 import { Workspace } from '../shared/workspace';
 import { money } from '../../../../../libs/contracts/billing';
 
 @Component({
   selector: 'relay-run-history',
-  imports: [DatePipe, LucideCircleStop, LucideActivity],
+  imports: [Comparison, DatePipe, LucideCircleStop, LucideActivity],
   templateUrl: './run-history.html',
   styleUrl: './run-history.css',
 })
@@ -19,18 +20,22 @@ export class RunHistory {
   protected readonly money = money;
   protected readonly errors = new Map([
     [
-      'openai_credentials',
-      'OpenAI hat den Zugang abgelehnt. Bitte den Owner um Prüfung des Serverschlüssels.',
+      'credentials',
+      'Der Anbieter hat den Zugang abgelehnt. Bitte den Owner um Prüfung des Serverschlüssels.',
     ],
     [
-      'openai_throttled',
-      'OpenAI begrenzt die Anfragen. Prüfe das Kontingent oder versuche es später erneut.',
+      'throttled',
+      'Der Anbieter begrenzt die Anfragen. Prüfe das Kontingent oder versuche es später erneut.',
     ],
-    ['openai_input_limit', 'Die Eingabe überschreitet die bestätigte Grenze. Bitte kürze die Texte.'],
-    ['openai_rejected', 'OpenAI hat die Anfrage abgelehnt. Bitte prüfe den Modellzugang.'],
-    ['openai_revoked', 'Die Freigabe wurde vor der Generierung zurückgezogen.'],
-    ['openai_unavailable', 'OpenAI war nicht erreichbar. Bitte prüfe den Zugang.'],
+    ['input_limit', 'Die Eingabe überschreitet die bestätigte Grenze. Bitte kürze die Texte.'],
+    ['rejected', 'Der Anbieter hat die Anfrage abgelehnt. Bitte prüfe den Modellzugang.'],
+    ['revoked', 'Die Freigabe wurde vor der Generierung zurückgezogen.'],
+    ['unavailable', 'Der Anbieter war nicht erreichbar. Bitte prüfe den Zugang.'],
+    ['safety', 'Die Sicherheitsprüfung des Anbieters hat die Antwort gesperrt.'],
   ]);
+  protected reason(code: string | null) {
+    return this.errors.get(code?.slice(code.indexOf('_') + 1) ?? '');
+  }
   protected readonly bookings = {
     held: 'Reserviert',
     unknown: 'Ungeklärt',

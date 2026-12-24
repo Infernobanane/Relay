@@ -18,6 +18,8 @@
     "manage": "node --env-file-if-exists=.env dist/server/apps/api/src/manage.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@google/genai": "3.12.0",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/platform-express": "12.7.6",

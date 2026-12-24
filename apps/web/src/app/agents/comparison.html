@@ -1,0 +1,133 @@
+@for (items of groups(); track items[0]?.comparisonId; let i = $index) {
+  <button class="secondary compare" (click)="open(items)">
+    <svg lucideColumns2 />Antworten vergleichen
+    @if (groups().length > 1) {
+      · {{ i + 1 }}
+    }
+    <small>{{ items.length }} Modelle</small>
+  </button>
+} @empty {
+  @if (hint()) {
+    <p class="small mt-2">
+      Für einen Vergleich starte ein anderes Modell mit denselben Anweisungen und Quellen. Jeder Aufruf
+      braucht eine eigene Bestätigung.
+    </p>
+  }
+}
+<dialog
+  #dialog
+  aria-label="Modellvergleich"
+  (close)="answers.set([])"
+  (cancel)="busy() ? $event.preventDefault() : undefined"
+>
+  @if (answers()[0]; as first) {
+    <header class="between">
+      <div>
+        <p class="eyebrow">Auftrag · Revision {{ first.revision }}</p>
+        <h2>Modellvergleich</h2>
+      </div>
+      <button class="icon" aria-label="Vergleich schließen" [disabled]="busy()" (click)="dialog.close()">
+        <svg lucideX />
+      </button>
+    </header>
+    <p class="small">
+      Jeweils die letzte erfolgreiche Antwort auf denselben Auftrag mit identischen Anweisungen und
+      Quellen. Es werden keine neuen Anfragen gesendet.
+    </p>
+    @if (first.sourceIds.length) {
+      <details>
+        <summary>Gemeinsame Quellen · {{ first.sourceIds.length }}</summary>
+        @for (id of first.sourceIds; track id; let i = $index) {
+          <p>{{ feed.byId().get(id)?.body }}</p>
+          <button class="link" (click)="go(id)" [disabled]="busy()">
+            Quelle {{ i + 1 }} im Chat <svg lucideArrowUpRight />
+          </button>
+        }
+      </details>
+    }
+    <div class="answers">
+      @for (item of answers(); track item.jobId) {
+        <section [attr.aria-label]="modelName(item.model)">
+          <div>
+            <h3>{{ modelName(item.model) }}</h3>
+            <p class="small">{{ item.profileName }} · {{ item.model }}</p>
+          </div>
+          <dl>
+            <div>
+              <dt>Laufzeit</dt>
+              <dd>
+                {{ item.durationMs === null ? '–' : duration.format(item.durationMs / 1000) + ' s' }}
+              </dd>
+            </div>
+            <div>
+              <dt>{{ item.billing?.book === 'simulation' ? 'Testkosten' : 'Kosten' }}</dt>
+              <dd>
+                @if (item.billing?.actual; as actual) {
+                  {{ money(actual) }}
+                } @else {
+                  Ungeklärt
+                }
+              </dd>
+            </div>
+          </dl>
+          <p class="answer">{{ item.result }}</p>
+          @if (item.messageId; as id) {
+            <button class="link" (click)="go(id)" [disabled]="busy()">
+              Antwort im Chat <svg lucideArrowUpRight />
+            </button>
+          }
+          @if (ratings.get(item.jobId); as rating) {
+            <div class="rating">
+              <label
+                >Qualität
+                <select
+                  [(ngModel)]="rating.quality"
+                  [disabled]="busy()"
+                  (ngModelChange)="rating.saved = false"
+                >
+                  <option [ngValue]="0" disabled>Bewertung wählen</option>
+                  <option [ngValue]="5">5 · Sehr gut</option>
+                  <option [ngValue]="4">4 · Gut</option>
+                  <option [ngValue]="3">3 · Brauchbar</option>
+                  <option [ngValue]="2">2 · Lückenhaft</option>
+                  <option [ngValue]="1">1 · Unbrauchbar</option>
+                </select>
+              </label>
+              @if (item.sourceIds.length) {
+                <label
+                  >Durch Quellen belegt
+                  <select
+                    [(ngModel)]="rating.evidence"
+                    [disabled]="busy()"
+                    (ngModelChange)="rating.saved = false"
+                  >
+                    <option value="" disabled>Belege prüfen</option>
+                    <option value="supported">Ja</option>
+                    <option value="partial">Teilweise</option>
+                    <option value="unsupported">Nein</option>
+                  </select>
+                </label>
+              } @else {
+                <p class="small">Keine Quellen mitgesendet.</p>
+              }
+              <button
+                [class]="rating.saved ? 'secondary' : 'primary'"
+                [disabled]="busy() || rating.saved || !rating.quality || !rating.evidence"
+                (click)="save(item, rating)"
+              >
+                {{ rating.saved ? 'Bewertung gespeichert' : 'Bewertung speichern' }}
+              </button>
+            </div>
+          }
+        </section>
+      }
+    </div>
+    @if (error()) {
+      <p role="alert" class="danger">{{ error() }}</p>
+    }
+    <p class="small">
+      Nur du siehst deine Bewertungen. Die Laufzeit beginnt mit dem Versand und umfasst auch die
+      Tokenzählung.
+    </p>
+  }
+</dialog>

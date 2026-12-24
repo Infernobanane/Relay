@@ -2,6 +2,62 @@
 globalThis.fetch = async (target, init) => {
   const url = String(target);
   const body = JSON.parse(init.body);
+  if (url.startsWith('https://api.anthropic.com/v1/messages')) {
+    if (
+      body.system !== 'Prüfe die Anforderungen.' ||
+      body.messages.length !== 1 ||
+      !body.messages[0].content.includes('Gleiche Gegenstände stapeln.')
+    )
+      throw new Error('Ungeprüfte Quelle');
+    if (url.endsWith('/count_tokens')) return Response.json({ input_tokens: 100 });
+    return Response.json({
+      id: 'msg_test',
+      stop_reason: 'end_turn',
+      content: [
+        {
+          type: 'text',
+          text: 'Speichere pro Stapel die Gegenstands-ID und die Anzahl. Beim Laden wird der Bestand rekonstruiert.',
+        },
+      ],
+      usage: {
+        input_tokens: 60,
+        cache_read_input_tokens: 40,
+        cache_creation_input_tokens: 0,
+        output_tokens: 20,
+      },
+    });
+  }
+  if (url.startsWith('https://generativelanguage.googleapis.com/v1beta/models/')) {
+    const request = body.generateContentRequest ?? body;
+    if (
+      request.systemInstruction.parts[0].text !== 'Prüfe die Anforderungen.' ||
+      !request.contents[0].parts[0].text.includes('Gleiche Gegenstände stapeln.')
+    )
+      throw new Error('Ungeprüfte Quelle');
+    if (url.endsWith(':countTokens')) return Response.json({ totalTokens: 100 });
+    return Response.json({
+      responseId: 'gemini_test',
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: {
+            parts: [
+              {
+                text: 'Prüfe bei 30 belegten Plätzen, ob sich ein vorhandener Stapel noch vergrößern lässt.',
+              },
+            ],
+          },
+        },
+      ],
+      usageMetadata: {
+        promptTokenCount: 100,
+        cachedContentTokenCount: 40,
+        candidatesTokenCount: 18,
+        thoughtsTokenCount: 2,
+        totalTokenCount: 120,
+      },
+    });
+  }
   const decoded = JSON.parse(body.input);
   const planning =
     decoded.task.startsWith('Entwirf das Inventar mit 30 Plätzen.\n\nPlanungsauftrag · ') &&

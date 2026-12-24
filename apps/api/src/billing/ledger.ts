@@ -1,3 +1,4 @@
+import { catalog, type LiveProvider } from '../../../../libs/contracts/providers.ts';
 import { planBytes } from '../../../../libs/contracts/plans.ts';
 import { grant, keyVersion } from '../providers/connection.ts';
 import { HttpException } from '@nestjs/common';
@@ -61,13 +62,14 @@ export class BillingError extends HttpException {
 export function asPrice(row: typeof prices.$inferSelect) {
   return priceInfo.parse({ ...row, priceId: row.id, validUntil: row.validUntil?.toISOString() ?? null });
 }
-export async function activePrice(tx: Transaction, book: Book) {
+export async function activePrice(tx: Transaction, book: Book, provider: LiveProvider = 'openai') {
   const [row] = await tx
     .select()
     .from(prices)
     .where(
       and(
         eq(prices.book, book),
+        eq(prices.provider, book === 'live' ? provider : 'simulation'),
         isNull(prices.retiredAt),
         lte(prices.validFrom, sql`clock_timestamp()`),
         or(isNull(prices.validUntil), gt(prices.validUntil, sql`clock_timestamp()`)),
@@ -75,7 +77,7 @@ export async function activePrice(tx: Transaction, book: Book) {
     )
     .orderBy(desc(prices.validFrom))
     .limit(1);
-  if (book === 'live' && row?.keyVersion !== keyVersion()) return undefined;
+  if (book === 'live' && row?.keyVersion !== keyVersion(provider)) return undefined;
   return row;
 }
 export function inputBytes(input: AgentContext) {
@@ -90,15 +92,15 @@ export async function calculate(
   projectId: string,
 ): Promise<Quote> {
   const { key, model } = input.profile.connection;
-  const live = key === 'openai';
-  const grantId = live ? await grant(tx, projectId) : undefined;
-  const price = await activePrice(tx, live ? 'live' : 'simulation');
+  const live = key !== 'simulation';
+  const grantId = live ? await grant(tx, projectId, key) : undefined;
+  const price = await activePrice(tx, live ? 'live' : 'simulation', live ? key : undefined);
   if (
     !price ||
     price.provider !== key ||
     price.model !== model ||
     price.currency !== 'USD' ||
-    price.maxOutput !== (live ? 1024 : 2000) ||
+    price.maxOutput !== catalog[key].maxOutput ||
     (live &&
       (!grantId ||
         !price.validUntil ||

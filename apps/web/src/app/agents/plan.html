@@ -56,7 +56,7 @@
                   @for (agent of agents(); track agent.id) {
                     <option [value]="agent.id">
                       {{ agent.name }} ·
-                      {{ agent.connection.key === 'openai' ? 'OpenAI' : 'Simulation' }}
+                      {{ catalog[agent.connection.key].name }}
                     </option>
                   }
                 </select></label
@@ -167,7 +167,7 @@
                   <h3>{{ step.title }}</h3>
                   <div class="small">
                     {{ valid ? agent?.name : 'Profil neu wählen' }} ·
-                    {{ agent?.connection?.key === 'openai' ? 'OpenAI' : 'Simulation'
+                    {{ agent ? catalog[agent.connection.key].name : 'Gesperrt'
                     }}{{ step.manual ? ' · Manuell' : '' }}
                   </div>
                 </div>
@@ -291,7 +291,7 @@
         </p>
       }
       <footer class="plan-row">
-        <button class="link" [disabled]="busy()" (click)="start()">
+        <button class="link" [disabled]="busy() || !ws.coordinator()" (click)="start()">
           <svg lucideBot />Plan vorschlagen
         </button>
         <div class="inline-row flex-wrap">

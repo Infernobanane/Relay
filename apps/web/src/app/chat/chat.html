@@ -75,9 +75,7 @@
             <div class="inline-row flex-wrap">
               <strong>{{ item.author }}</strong>
               @if (item.agent) {
-                <span class="agent-badge"
-                  >Agent · {{ item.agent.model === 'relay-test-v1' ? 'Simulation' : 'OpenAI' }}</span
-                >
+                <span class="agent-badge">Agent · {{ modelName(item.agent.model) }}</span>
               }
               <time class="small">{{ item.createdAt | date: 'dd.MM.yyyy, HH:mm' }}</time>
             </div>
@@ -129,7 +127,7 @@
                       <button class="secondary" (click)="change(entry, { done: !entry.done })">
                         {{ entry.done ? 'Wieder öffnen' : 'Erledigen' }}
                       </button>
-                      @if (ws.coordinator(); as agent) {
+                      @if (ws.coordinator() ?? ws.activeAgents()[0]; as agent) {
                         <button class="source" (click)="preview.open(entry, channel().id)">
                           <svg lucideBot />{{ agent.name }} fragen
                         </button>
