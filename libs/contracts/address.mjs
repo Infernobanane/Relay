@@ -1,7 +1,11 @@
-// Shared by the dependency-free setup CLI and the server. An origin never
-// includes a mount path. The path is also inserted into the HTML base element.
+// Keep this module runnable by the setup CLI without TypeScript support or npm install.
 const loopbacks = ['localhost', '127.0.0.1', '[::1]'];
-export function publicAddress(raw: string, port: number) {
+
+/**
+ * @param {string} raw Public URL including any mount path, or empty for local setup.
+ * @param {number} port Internal HTTP port.
+ */
+export function publicAddress(raw, port) {
   const value = raw.trim();
   if (
     value &&
@@ -28,7 +32,12 @@ export function publicAddress(raw: string, port: number) {
     : [url.origin];
   return { url: url.origin + prefix, origin: url.origin, origins, prefix, local };
 }
-export function secureOrigin(value: string | undefined): value is string {
+
+/**
+ * @param {string | undefined} value
+ * @returns {value is string}
+ */
+export function secureOrigin(value) {
   if (!value?.startsWith('https://') || !URL.canParse(value)) return false;
   try {
     return publicAddress(value, 0).origin === value;

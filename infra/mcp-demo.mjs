@@ -1,4 +1,4 @@
-import { publicAddress } from '../libs/contracts/address.ts';
+import { publicAddress } from '../libs/contracts/address.mjs';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as wait } from 'node:timers/promises';

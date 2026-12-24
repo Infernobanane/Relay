@@ -19,7 +19,7 @@ import { setup } from '../../../../libs/contracts/relay.ts';
 import { instance, members, projects, session } from '../../../../libs/db/schema.ts';
 import { db } from '../database.ts';
 import { env, address, canBind, loadAddress } from '../config.ts';
-import { secureOrigin } from '../../../../libs/contracts/address.ts';
+import { secureOrigin } from '../../../../libs/contracts/address.mjs';
 import { auth, createAccount, current, digest, requireUser } from './auth.ts';
 import { conflict } from '../access/permissions.ts';
 import { disconnect } from '../chat/live.ts';

@@ -4,7 +4,7 @@ Diese Anleitung gilt für eine einzelne App-Instanz hinter einem [Cloudflare Tun
 
 ## Erstinstallation auf dem VPS
 
-Vorausgesetzt sind Docker mit Compose v2 und BuildKit, Git, Node.js 24 zur Konfiguration, eine eigene Domain und ein bereits vom Proxy verwendetes externes Docker-Netz namens `proxy-net`. Wenn dein Netz anders heißt, trage seinen Namen als `RELAY_PROXY_NETWORK` in `.env` ein. Die App vertraut bei HTTPS genau einem vorgeschalteten Proxy. Nur vertrauenswürdige Dienste dürfen Zugriff auf dieses Netz haben.
+Vorausgesetzt sind Docker mit Compose v2 und BuildKit, Git, Node.js 22 oder 24 mit npm zur Konfiguration, eine eigene Domain und ein bereits vom Proxy verwendetes externes Docker-Netz namens `proxy-net`. Wenn dein Netz anders heißt, trage seinen Namen als `RELAY_PROXY_NETWORK` in `.env` ein. Die App vertraut bei HTTPS genau einem vorgeschalteten Proxy. Nur vertrauenswürdige Dienste dürfen Zugriff auf dieses Netz haben.
 
 ```sh
 git clone https://github.com/Infernobanane/Relay.git

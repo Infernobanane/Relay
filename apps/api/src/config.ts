@@ -1,4 +1,4 @@
-import { publicAddress, secureOrigin } from '../../../libs/contracts/address.ts';
+import { publicAddress, secureOrigin } from '../../../libs/contracts/address.mjs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 

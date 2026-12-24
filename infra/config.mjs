@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { parseEnv } from 'node:util';
-import { publicAddress } from '../libs/contracts/address.ts';
+import { publicAddress } from '../libs/contracts/address.mjs';
 
 const printToken = !process.argv.includes('--no-print-token');
 const args = process.argv.slice(2).filter((arg) => arg !== '--no-print-token');

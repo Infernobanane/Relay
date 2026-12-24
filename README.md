@@ -6,7 +6,7 @@ Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Vers
 
 ## Lokal mit Docker starten
 
-Du brauchst Git, Node.js 24 ab 24.15 und Docker mit Compose v2 und BuildKit. Auf dem Host bleiben die Ports 4316 und 5437 für diesen Test frei.
+Du brauchst Git, Docker mit Compose v2 und BuildKit sowie Node.js 22 oder 24 mit npm für die Konfiguration. Die Befehle `config:init`, `config:repair` und `config:token` laufen direkt nach dem Klonen ohne `npm ci` und ohne TypeScript-Unterstützung. Docker baut die App mit Node.js 24. Auf dem Host bleiben die Ports 4316 und 5437 für diesen Test frei.
 
 ```sh
 git clone https://github.com/Infernobanane/Relay.git
@@ -273,7 +273,7 @@ Nx steuert die Builds für Angular 22 und NestJS 12. Beide verwenden TypeScript 
 | `infra`          | Container, lokaler Betrieb, Sicherung und Wiederherstellung                    |
 | `tests/e2e`      | Playwright und eine isolierte PostgreSQL-Testinstanz                           |
 
-Für die Arbeit direkt mit Node zuerst einmalig `npm run config:init` ausführen, sofern noch keine lokale Konfiguration vorliegt. Wenn die App schon in Docker läuft, zuerst den Dienst `relay-app` stoppen.
+Für die Entwicklung außerhalb von Docker brauchst du Node.js 24 ab 24.15. Führe zuerst einmalig `npm run config:init` aus, sofern noch keine lokale Konfiguration vorliegt. Wenn die App schon in Docker läuft, zuerst den Dienst `relay-app` stoppen.
 
 ```sh
 npm ci

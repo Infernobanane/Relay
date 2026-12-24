@@ -3,6 +3,25 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.22.1'
+      - name: Configure a fresh clone without dependencies or TypeScript support
+        env:
+          NODE_OPTIONS: --no-experimental-strip-types
+        run: |
+          npm run config:init -- https://relay.example.org 4316 --no-print-token
+          npm run config:repair -- https://relay.example.org/team 4512 --no-print-token
+          npm run config:token > /dev/null
+          grep -qx 'PUBLIC_URL=https://relay.example.org/team' .env
+          grep -qx 'PORT=4512' .env
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 18

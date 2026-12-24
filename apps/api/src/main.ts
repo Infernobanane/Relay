@@ -11,7 +11,7 @@ import { rateLimit } from 'express-rate-limit';
 import { ZodError } from 'zod';
 import { sql } from 'drizzle-orm';
 import { instance } from '../../../libs/db/schema.ts';
-import { secureOrigin } from '../../../libs/contracts/address.ts';
+import { secureOrigin } from '../../../libs/contracts/address.mjs';
 import { initializeAuthority } from './mcp/server/config.ts';
 import { env, mediaRoot, address, canBind, loadAddress } from './config.ts';
 import { db, initialize } from './database.ts';
