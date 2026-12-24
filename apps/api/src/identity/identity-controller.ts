@@ -46,7 +46,7 @@ export class IdentityController {
     if (digest(input.token) !== env.SETUP_HASH)
       throw new ForbiddenException('Einrichtungscode ungültig.');
     await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(431701)`);
+      await tx.execute(sql`select pg_advisory_xact_lock(431601)`);
       if ((await tx.select().from(instance)).length) conflict();
       await tx.insert(instance).values({ name: input.instance });
       await createAccount(tx, input.email, input.name, input.password, true);

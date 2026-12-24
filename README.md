@@ -6,7 +6,7 @@ Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Vers
 
 ## Lokal mit Docker starten
 
-Du brauchst Git, Node.js 24 ab 24.15 und Docker mit Compose v2 und BuildKit. Auf dem Host bleiben die Ports 4317 und 5437 für diesen Test frei.
+Du brauchst Git, Node.js 24 ab 24.15 und Docker mit Compose v2 und BuildKit. Auf dem Host bleiben die Ports 4316 und 5437 für diesen Test frei.
 
 ```sh
 git clone https://github.com/Infernobanane/Relay.git
@@ -15,7 +15,7 @@ npm run config:init
 docker compose -f compose.yaml -f infra/local.yaml up -d --build --wait
 ```
 
-1. Kopiere den einmalig im Terminal ausgegebenen Code und öffne [die Einrichtung](http://localhost:4317/setup). Das Skript erzeugt die lokale Datei `.env` und überschreibt keine bestehende Konfiguration.
+1. Kopiere den einmalig im Terminal ausgegebenen Code und öffne [die Einrichtung](http://localhost:4316/setup). Das Skript erzeugt die lokale Datei `.env` und überschreibt keine bestehende Konfiguration.
 2. Lege die Instanz und das erste Owner-Konto mit einem Passwort ab zwölf Zeichen an. Erstelle das Projekt **Roblox** und ein zweites privates Projekt.
 3. Wähle **Roblox → Mitglieder**, gib die E-Mail-Adresse ein, wähle **Entwickler** und erstelle den Link. Gib ihn persönlich weiter. Für den lokalen Test öffnest du ihn in einem zweiten Browserprofil auf demselben Rechner. Die Vorschau verbraucht die Einladung nicht.
 4. Prüfe mit dem zweiten Konto, dass nur Roblox erscheint. Schreibe eine Nachricht, teile ein Foto und erstelle einen Auftrag. Entferne das Konto unter **Mitglieder** und prüfe, dass der Zugriff im offenen Browser endet.
@@ -164,7 +164,7 @@ Relay kann als Client über das **Model Context Protocol (MCP)** eine Spielregel
 
 ### Lokal mit dem Testclient ausprobieren
 
-Der Server ist standardmäßig ausgeschaltet. Für den Test brauchst du die [lokale Docker-Instanz](#lokal-mit-docker-starten) auf `http://localhost:4317`, ein Simulationsprofil und zwei Terminals im Projektordner. Die Demo nutzt vorübergehend einen lokalen Testaussteller und den offiziellen MCP-Client. Es entstehen keine Modellkosten.
+Der Server ist standardmäßig ausgeschaltet. Für den Test brauchst du die [lokale Docker-Instanz](#lokal-mit-docker-starten) auf `http://localhost:4316`, ein Simulationsprofil und zwei Terminals im Projektordner. Die Demo nutzt vorübergehend einen lokalen Testaussteller und den offiziellen MCP-Client. Es entstehen keine Modellkosten.
 
 1. Führe im ersten Terminal `npm ci` und dann `npm run mcp:demo` aus. Lass das Programm geöffnet. Es erzeugt ein temporäres Schlüsselpaar. Der private Schlüssel bleibt im Arbeitsspeicher.
 2. Führe den ausgegebenen Compose-Befehl im zweiten Terminal aus. Er verwendet nur den öffentlichen Schlüssel und die Testkennung. Die lokale `.env` bleibt unverändert.

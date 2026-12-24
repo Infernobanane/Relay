@@ -13,7 +13,7 @@ const config = z.object({
   }),
   BETTER_AUTH_SECRET: z.string().min(32),
   SETUP_HASH: z.string().regex(/^[a-f0-9]{64}$/),
-  PORT: z.coerce.number().int().positive().max(65535).default(4317),
+  PORT: z.coerce.number().int().positive().max(65535).default(4316),
   MEDIA_DIR: z.string().default('media'),
   RELAY_OPENAI_API_KEY: z.string().trim().default(''),
   RELAY_ANTHROPIC_API_KEY: z.string().trim().default(''),
