@@ -14,6 +14,7 @@ writeFileSync(
     'BETTER_AUTH_SECRET=' + random(),
     'SETUP_HASH=' + createHash('sha256').update(code).digest('hex'),
     'POSTGRES_PASSWORD=' + password,
+    'RELAY_OPENAI_API_KEY=',
     'DATABASE_URL=postgres://relay:' + password + '@127.0.0.1:5437/relay',
     '',
   ].join('\n'),

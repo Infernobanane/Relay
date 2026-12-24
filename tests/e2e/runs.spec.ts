@@ -22,8 +22,9 @@ async function login(client: APIRequestContext, email: string, password: string)
     (await client.post(origin + '/api/auth/sign-in/email', { data: { email, password }, headers })).ok(),
   ).toBe(true);
 }
-async function setup(page: Page, workers: number, agentName = 'Atlas') {
+async function setup(page: Page, workers: number, agentName = 'Atlas', mockOpenAI = '') {
   instance = new Instance();
+  instance.mockOpenAI = mockOpenAI;
   await instance.start(workers);
   const lead = page.request;
   const email = 'lead@example.org';
@@ -738,4 +739,152 @@ test('Budgets · Stopp, Tarifablauf, ungeklärte Kosten und Monatswechsel', asyn
   );
   expect((await report('2020-03')).project?.available).toBe('0.98');
   expect(units((await report()).project!.spent)).toBe(0n);
+});
+
+test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwechsel', async ({
+  page,
+}, info) => {
+  const { lead, base, chat, task, agent, message, prepare, history } = await setup(
+    page,
+    0,
+    'Atlas',
+    'only-an-e2e-fixture',
+  );
+  const edit = (path: string, data: unknown) => lead.patch(api + path, { data, headers });
+  const profile = {
+    version: 1,
+    active: true,
+    name: agent.name,
+    instructions: agent.instructions,
+    lead: true,
+    provider: 'openai',
+  };
+  page.setDefaultTimeout(15000);
+  const path = base + '/openai';
+  const report = async () =>
+    usage.parse(
+      await (await lead.get(api + base + '/usage?book=live&channelId=' + chat.split('/')[1])).json(),
+    );
+  const status = await (await lead.get(api + path)).text();
+  expect(status).not.toContain(instance.mockOpenAI);
+  expect((await edit(base + '/agents/' + agent.id, profile)).status()).toBe(403);
+  expect((await edit(path, { enabled: true })).status()).toBe(400);
+  const prices = {
+    validUntil: new Date(Date.now() + 86400000).toISOString(),
+    inputRate: '2',
+    cachedRate: '1',
+    outputRate: '8',
+  };
+  expect((await edit('billing/openai', { ...prices, cachedRate: '3' })).status()).toBe(400);
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Kosten & Budgets' }).click();
+  await page.getByRole('combobox', { name: 'Abrechnung' }).selectOption('live');
+  await page.getByRole('button', { name: 'OpenAI-Tarif festlegen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Eingabepreis', { exact: true }).fill('2');
+  await dialog.getByLabel('Eingabepreis für Cache-Treffer').fill('1');
+  await dialog.getByLabel('Ausgabepreis').fill('8');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await page.getByRole('button', { name: 'Projekt freigeben' }).click();
+  await dialog.getByRole('button', { name: 'Projekt freigeben' }).click();
+  await expect(page.getByText('Projekt freigegeben', { exact: true })).toBeVisible();
+  expect((await report()).instance?.available).toBe('0.00');
+  expect((await report()).project?.available).toBe('0.00');
+  await page.screenshot({ path: info.outputPath('openai-budget.png') });
+  await page.getByTitle('Atlas bearbeiten').click();
+  await expect(dialog.getByRole('option', { name: /OpenAI/ })).toBeEnabled();
+  await dialog.getByRole('combobox', { name: 'Modell' }).selectOption('openai');
+  await dialog.getByRole('button', { name: 'Änderungen speichern' }).click();
+  await expect(dialog).toHaveCount(0);
+  const source = await message('Gleiche Gegenstände stapeln.');
+  await message('Dieser Beitrag ist privat und bleibt im Kanal.');
+  const draftPath = chat + '/entries/' + task.id + '/preview';
+  const preview = async () =>
+    agentPreview.parse(
+      await (
+        await post(lead, draftPath, {
+          profileId: agent.id,
+          version: 2,
+          sourceIds: [source],
+          revision: 1,
+        })
+      ).json(),
+    );
+  const draft = await preview();
+  const plan = await prepare(draft.id);
+  const send = (previewId: string, attempt = 1) =>
+    post(
+      lead,
+      'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+      { planVersion: plan.planVersion, previewId, attempt, confirmOpenAI: true, publishToChannel: true },
+      randomUUID(),
+    );
+  expect((await post(lead, draftPath + '/' + draft.id + '/simulate', {})).status()).toBe(403);
+  expect((await start(lead, plan, draft.id, randomUUID())).status()).toBe(403);
+  expect((await send(draft.id)).status()).toBe(422);
+  expect(await history()).toEqual([]);
+  for (const scope of ['instance', 'project']) {
+    expect(
+      (
+        await edit(base + '/budgets', {
+          month: new Date().toISOString().slice(0, 7),
+          book: 'live',
+          scope,
+          limit: '1',
+          perCall: '0.01',
+        })
+      ).ok(),
+    ).toBe(true);
+  }
+  for (const enabled of [false, true]) expect((await edit(path, { enabled })).ok()).toBe(true);
+  expect((await send(draft.id)).status()).toBe(409);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Atlas fragen' }).click();
+  const confirmation = dialog.getByRole('checkbox', { name: /Ich bestätige den Versand/ });
+  const submit = dialog.getByRole('button', { name: 'Mit OpenAI starten' });
+  await expect(submit).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Simulation testen' })).toHaveCount(0);
+  await confirmation.check();
+  await dialog.locator('summary').click();
+  await dialog.getByRole('checkbox', { name: /Gleiche Gegenstände/ }).check();
+  await dialog.locator('summary').click();
+  await expect(confirmation).not.toBeChecked();
+  await expect(submit).toBeDisabled();
+  await confirmation.check();
+  await expect(submit).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('openai.png') });
+  const axe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  expect((await history())[0]?.state).toBe('queued');
+  await instance.restart(1);
+  await expect.poll(async () => (await history())[0]?.state).toBe('succeeded');
+  const usageReport = await report();
+  expect(usageReport.calls).toHaveLength(1);
+  expect(usageReport.calls[0]).toMatchObject({
+    providerId: 'resp_test',
+    state: 'settled',
+    inputTokens: 100,
+    cachedTokens: 40,
+    outputTokens: 20,
+  });
+  expect(units(usageReport.project?.spent ?? '0')).toBe(units('0.00032'));
+  await page.reload();
+  await expect(page.getByRole('article').filter({ hasText: 'Agent · OpenAI' })).toContainText(
+    'Fasse gleiche Gegenstände',
+  );
+  await instance.restart(0);
+  const rotated = await accepted(await send((await preview()).id, 2));
+  instance.mockOpenAI = 'new-e2e-fixture';
+  await instance.restart(1);
+  await expect.poll(async () => (await history())[0]?.state).toBe('blocked');
+  expect(await instance.events(rotated)).toContain('PRICE_UNKNOWN');
+  expect((await report()).price).toBeNull();
+  expect((await report()).calls[0]?.state).toBe('released');
 });

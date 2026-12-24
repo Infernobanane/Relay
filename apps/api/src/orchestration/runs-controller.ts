@@ -1,10 +1,21 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  ForbiddenException,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Req,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { id } from '../../../../libs/contracts/relay.ts';
 import { isPending, prepareRun, startStep, stopRun } from '../../../../libs/contracts/runs.ts';
 import {
   agentVersions,
+  auditEvents,
   jobs,
   jobRequests,
   reservations,
@@ -117,6 +128,7 @@ export class RunsController {
         data.attempt,
         // Keep the original fingerprint for requests from pre-R03 clients.
         ...(data.publishToChannel ? ['publish'] : []),
+        ...(data.confirmOpenAI ? ['openai'] : []),
       ]),
     );
     const job = await db.transaction(async (tx) => {
@@ -152,6 +164,8 @@ export class RunsController {
         data.previewId,
         run.entryId,
       );
+      if ((input.profile.connection.key === 'openai') !== !!data.confirmOpenAI)
+        throw new ForbiddenException();
       if (
         run.planVersion !== data.planVersion ||
         selection.revision !== run.revision ||
@@ -235,6 +249,9 @@ export class RunsController {
     return db
       .select({
         jobId: jobs.id,
+        failure: sql<
+          string | null
+        >`case when ${jobs.state}='failed' then (select ${auditEvents.reason} from ${auditEvents} where ${auditEvents.jobId}=${jobs.id} and ${auditEvents.action}='finish' order by ${auditEvents.createdAt} desc limit 1) end`,
         messageId: messages.id,
         billing: {
           book: reservations.book,

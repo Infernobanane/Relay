@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -65,21 +65,35 @@ Unter **Einstellungen → Kosten & Budgets** wählst du den UTC-Monat, den Kanal
 4. Über **Kosten aktualisieren** siehst du die neuen Werte. Ab 80 % warnt Relay. Ein abgelaufener Tarif oder eine zu kleine Obergrenze sperrt den Aufruf. Bei unklarem Ausgang bleibt der Betrag im ursprünglichen Monat reserviert.
 5. Als Owner kannst du unter **Abgleich der Instanz** den belegten Endbetrag bestätigen oder eine Nachbelastung mit Begründung erfassen. Übersteigt der Gesamtbetrag die Reservierung, pausiert Relay die betroffene Abrechnung bis zur Prüfung und manuellen Freigabe. Maßgeblich ist die Anbieterrechnung.
 
+## OpenAI freigeben
+
+**OpenAI ist standardmäßig gesperrt.** Für den Einstieg verwendet Relay das Textmodell `gpt-4.1-mini-2025-04-14` mit bis zu 1.024 Ausgabetokens. Der Server nutzt die Responses API über das offizielle OpenAI-SDK. Ein ChatGPT-Abonnement enthält keinen API-Zugang.
+
+1. Hinterlege als Betreiber `RELAY_OPENAI_API_KEY` ausschließlich in der geschützten Serverumgebung. Bei Docker Compose kannst du die lokale `.env` verwenden. Erstelle den App-Container mit dem ursprünglichen Compose-Befehl neu. Gib den Schlüssel weder in den Chat noch in Profile ein und versioniere ihn nie. Die Simulation funktioniert auch bei leerem Feld.
+2. Öffne als Owner **Kosten & Budgets → Echte Kosten → OpenAI-Tarif festlegen**. Prüfe Modellzugriff und [aktuelle Standardpreise](https://openai.com/api/pricing/). Trage die positiven USD-Beträge je Million Eingabe-, Cache- und Ausgabetokens sowie das Ablaufdatum ein. Der Tarif gilt für die ganze Instanz. Relay aktualisiert ihn nicht automatisch. Die Obergrenze hängt von korrekten Preisangaben ab.
+3. Wähle im gewünschten Projekt **Projekt freigeben**. Setze für **Gesamte Instanz** und **Projekt** jeweils ein Monatslimit und bei Bedarf Grenzen pro Aufruf. Solange eines der beiden Monatslimits bei 0 USD bleibt, findet kein externer Aufruf statt.
+4. Bearbeite als Projektleitung ein Agentenprofil und wähle unter **Modell** die Option **OpenAI**. Teste zuerst mit einem erfundenen Auftrag ohne vertrauliche Informationen. Öffne am Auftrag die Vorschau. Prüfe den Zielkanal, die Anweisungen, die Auftragsrevision und bis zu fünf selbst ausgewählte Textquellen. Bestätige den Versand und wähle **Mit OpenAI starten**.
+5. Prüfe die Antwort **Agent · OpenAI** im Kanal. Gleiche in **Kosten & Budgets → Echte Kosten → Abgleich der Instanz** die Anbieter-ID und den gemeldeten Verbrauch mit OpenAI ab. Die automatisierten Tests verwenden ausschließlich nachgebildete Antworten. Der erste kostenpflichtige Test und Abgleich liegen beim Owner.
+
+Die Vorschau bleibt lokal. Nach Bestätigung und Reservierung sendet Relay die angezeigten Texte zur Tokenzählung und anschließend zur Generierung an OpenAI. Anhänge, sonstiger Verlauf, Autorennamen und interne IDs werden nicht zusätzlich übermittelt. Texte können selbst personenbezogene Angaben enthalten. Relay setzt `store: false`. Beachte die [Datenverarbeitung bei OpenAI](https://platform.openai.com/docs/guides/your-data). Alle Kanalmitglieder einschließlich Gäste sehen veröffentlichte Antworten.
+
+**Freigabe widerrufen** sperrt weitere Anfragen für das Projekt. Bereits versandte Aufrufe können Kosten verursachen. Ein Schlüsselwechsel erfordert einen neuen Tarif und neue Vorschauen. Bei Verbindungsabbruch nach möglichem Versand bleibt der Betrag bis zum Abgleich reserviert. Es gibt keine automatische Wiederholung.
+
 ## Geplanter KI-Ausbau
 
-**Stufe 1 ist abgeschlossen.** [Profile und lokale Vorschau](docs/KI-ARBEITSPAKETE.md#r01), [Warteschlange](docs/KI-ARBEITSPAKETE.md#r02) und [Agentenbeiträge im Chat](docs/KI-ARBEITSPAKETE.md#r03) sind umgesetzt. [Preise und Budgetgrenzen](docs/KI-ARBEITSPAKETE.md#r04) sind umgesetzt. Als Nächstes folgt der [erste echte Modellaufruf](docs/KI-ARBEITSPAKETE.md#r05).
+**R01 bis R05 sind implementiert.** Der [erste produktive Test](#openai-freigeben) steht aus. Als Nächstes folgt [R06 mit manueller Planung und Übergaben](docs/KI-ARBEITSPAKETE.md#r06).
 
 | Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |
 | 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen.          | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
-| 2 · Erstes Modell           | Budgets und Preise hinterlegen, einen echten Textaufruf bestätigen und den Verbrauch abrechnen.                          | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
+| 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                                 | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
 | 3 · Zusammenarbeit          | Weitere Modellanbieter anbinden, einen Plan vorschlagen lassen und Schritte gezielt an andere Agenten übergeben.         | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
 | 4 · Externe Quellen         | GitHub-Dateien zu einem bestimmten Commit lesen und freigegebene Werkzeuge über das Model Context Protocol (MCP) nutzen. | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
 | 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen.  | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
 Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich der abgeschlossenen Pakete R01 bis R03 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
 
-**Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Rollen und Anbieter sind frei konfigurierbar. Für den Einstieg können alle Profile denselben API-Zugang nutzen.
+**Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Aktuell können Profile die lokale Simulation oder den freigegebenen OpenAI-Zugang nutzen. Weitere Anbieter sind für R07 geplant.
 
 **Kosten und Freigaben.** Chatnachrichten und Erwähnungen wie `@Atlas` lösen keinen Modellaufruf aus. Vor dem Start zeigt Relay die Auftragsrevision, das Modell, die ausgewählten Inhalte und die maximalen Kosten. Der Server prüft die Limits für Instanz, Projekt und Auftrag, reserviert den Höchstbetrag und rechnet anschließend den gemeldeten Verbrauch ab. API-Schlüssel bleiben auf dem Server. GitHub startet mit Lesezugriff. Jede spätere Schreibaktion braucht eine eigene Freigabe.
 

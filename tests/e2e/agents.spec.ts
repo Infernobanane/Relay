@@ -97,6 +97,11 @@ test('Atlas als Projektleitung einrichten und als Entwickler lokale Vorschauen p
   expect(atlas.lead).toBe(true);
   const draft = { name: 'Nova', lead: false, instructions: 'Prüfe die Speicherung.' };
   expect((await post(client, agents, draft)).status()).toBe(403);
+  expect(
+    (await client.patch(api + base + '/openai', { headers, data: { enabled: true } })).status(),
+  ).toBe(403);
+  expect((await client.patch(api + 'billing/openai', { headers, data: {} })).status()).toBe(403);
+  expect((await client.get(api + base + '/openai')).status()).toBe(403);
   const path = chat + '/entries/' + task.id + '/preview';
   const selection = { profileId: atlas.id, version: 1, revision: 1, sourceIds: [note] };
   const prepare = async () => agentPreview.parse(await (await post(client, path, selection)).json());

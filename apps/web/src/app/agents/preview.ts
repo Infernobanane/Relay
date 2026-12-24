@@ -26,6 +26,11 @@ export class AgentPreviewDialog {
   protected readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly task = signal<Entry | undefined>(undefined);
   protected readonly profileId = signal('');
+  protected readonly confirmed = signal(false);
+  protected readonly external = computed(
+    () =>
+      this.ws.activeAgents().find((agent) => agent.id === this.profileId())?.connection.key === 'openai',
+  );
   protected readonly selection = signal<string[]>([]);
   protected readonly limit = maxSources;
   protected readonly preview = signal<AgentPreview | undefined>(undefined);
@@ -100,6 +105,7 @@ export class AgentPreviewDialog {
 
   protected async load() {
     const ticket = ++this.request;
+    this.confirmed.set(false);
     this.startKey = crypto.randomUUID();
     this.plan.set(undefined);
     this.preview.set(undefined);
@@ -127,6 +133,8 @@ export class AgentPreviewDialog {
   protected async start() {
     const preview = this.preview();
     if (!preview || this.stale() || this.busy()) return;
+    const live = preview.quote.book === 'live';
+    if (live && !this.confirmed()) return;
     const ticket = ++this.request;
     this.busy.set(true);
     this.starting.set(true);
@@ -143,6 +151,7 @@ export class AgentPreviewDialog {
             this.dialog().nativeElement.close();
             await this.feed.refreshRuns();
           }
+          this.confirmed.set(false);
           // A finished attempt requires a second, explicit confirmation.
           return;
         }
@@ -155,6 +164,7 @@ export class AgentPreviewDialog {
           planVersion: plan.planVersion,
           attempt: (plan.latest?.attempt ?? 0) + 1,
           publishToChannel: true,
+          ...(live ? { confirmOpenAI: true } : {}),
         },
         'POST',
         { 'Idempotency-Key': this.startKey },

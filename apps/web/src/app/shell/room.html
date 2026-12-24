@@ -73,7 +73,12 @@
           <span class="avatar"><svg lucideBot /></span>
           <span class="min-w-0">
             <strong class="block truncate">{{ agent.name }}</strong>
-            <small>{{ agent.active ? 'Simulation' : 'Inaktiv' }} · Version {{ agent.version }}</small>
+            <small
+              >{{
+                agent.active ? (agent.connection.key === 'openai' ? 'OpenAI' : 'Simulation') : 'Inaktiv'
+              }}
+              · Version {{ agent.version }}</small
+            >
           </span>
           @if (agent.lead) {
             <svg class="ml-auto" lucideCrown aria-hidden="true" /><span class="sr-only"

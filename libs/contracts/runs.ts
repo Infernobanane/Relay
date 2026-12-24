@@ -22,6 +22,7 @@ export const prepareRun = z.strictObject({ previewId: id });
 export const startStep = prepareRun.extend({
   planVersion: revision,
   attempt: revision,
+  confirmOpenAI: z.literal(true).optional(),
   publishToChannel: z.boolean().default(false),
 });
 export const stopRun = z.strictObject({ jobId: id });
@@ -37,6 +38,7 @@ export const runRecord = receipt.extend({
   billing: z
     .object({ book, state: bookingState, maximum: amount, actual: amount.nullable() })
     .nullable(),
+  failure: z.string().nullable(),
   messageId: id.nullable(),
   withheld: z.boolean(),
   runId: id,

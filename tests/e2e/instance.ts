@@ -9,6 +9,7 @@ const secret = () => randomBytes(32).toString('hex');
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
 
 export class Instance {
+  mockOpenAI = '';
   readonly code = secret();
   readonly name = 'relay-e2e-' + randomUUID();
   private media = '';
@@ -44,19 +45,27 @@ export class Instance {
       if (await this.pool?.query('select 1').catch(() => undefined)) break;
       await wait(200);
     }
-    this.process = spawn(process.execPath, ['dist/server/apps/api/src/main.js'], {
-      stdio: 'inherit',
-      env: {
-        ...process.env,
-        PORT: '4399',
-        RUN_WORKERS: String(workers),
-        PUBLIC_URL: origin,
-        MEDIA_DIR: this.media,
-        DATABASE_URL: this.database,
-        BETTER_AUTH_SECRET: this.authSecret,
-        SETUP_HASH: createHash('sha256').update(this.code).digest('hex'),
+    this.process = spawn(
+      process.execPath,
+      [
+        ...(this.mockOpenAI ? ['--import', './tests/e2e/mock-openai.mjs'] : []),
+        'dist/server/apps/api/src/main.js',
+      ],
+      {
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          RELAY_OPENAI_API_KEY: this.mockOpenAI,
+          PORT: '4399',
+          RUN_WORKERS: String(workers),
+          PUBLIC_URL: origin,
+          MEDIA_DIR: this.media,
+          DATABASE_URL: this.database,
+          BETTER_AUTH_SECRET: this.authSecret,
+          SETUP_HASH: createHash('sha256').update(this.code).digest('hex'),
+        },
       },
-    });
+    );
     for (let n = 0; n < 100; n++) {
       await wait(200);
       if (this.process.exitCode !== null) break;

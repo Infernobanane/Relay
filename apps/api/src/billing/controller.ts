@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { notifyAgents } from '../chat/live.ts';
+import { grant, keyVersion } from '../providers/connection.ts';
+import { openAIConnection, openAIStatus } from '../../../../libs/contracts/agents.ts';
 import {
   Body,
   Controller,
@@ -17,6 +21,7 @@ import {
   book,
   month,
   tariff,
+  liveTariff,
   adjustment,
   budgetEdit,
   usage,
@@ -26,6 +31,8 @@ import {
 import { id } from '../../../../libs/contracts/relay.ts';
 import {
   billingControls,
+  projectConnections,
+  providerConnections,
   priceVersions as prices,
   budgetPeriods as periods,
   reservations as holds,
@@ -77,27 +84,76 @@ export class BillingController {
       .where(eq(billingControls.paused, true));
   }
 
+  @Get('projects/:projectId/openai')
+  async status(@Req() req: Request, @Param('projectId') projectId: string) {
+    const person = await requireUser(req);
+    return db.transaction(async (tx) => {
+      ensureLead(await projectRole(person.id, projectId, tx));
+      return openAIStatus.parse({
+        configured: !!keyVersion(),
+        priced: !!(await activePrice(tx, 'live')),
+        enabled: !!(await grant(tx, projectId)),
+      });
+    });
+  }
+
+  @Patch('projects/:projectId/openai')
+  async approve(@Req() req: Request, @Param('projectId') projectId: string, @Body() body: unknown) {
+    const person = await owner(req);
+    const { enabled } = z.strictObject({ enabled: z.boolean() }).parse(body);
+    const connection = openAIConnection.key;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${checkId(projectId)}))`);
+      ensureLead(await projectRole(person.id, projectId, tx));
+      await lockBook(tx, 'live');
+      if (enabled && !(await activePrice(tx, 'live'))) throw new BadRequestException();
+      await tx.insert(providerConnections).values({ key: connection }).onConflictDoNothing();
+      await tx
+        .insert(projectConnections)
+        .values({ projectId, connection, enabled })
+        .onConflictDoUpdate({
+          target: [projectConnections.projectId, projectConnections.connection],
+          set: { enabled, grantId: randomUUID() },
+        });
+    });
+    notifyAgents(projectId);
+    return { ok: true };
+  }
+
   @Patch('billing/simulation')
-  async price(@Req() req: Request, @Body() body: unknown) {
+  simulation(@Req() req: Request, @Body() body: unknown) {
+    return this.price(req, body, 'simulation');
+  }
+
+  @Patch('billing/openai')
+  openai(@Req() req: Request, @Body() body: unknown) {
+    return this.price(req, body, 'openai');
+  }
+
+  private async price(req: Request, body: unknown, provider: 'openai' | 'simulation') {
     await owner(req);
-    const data = tariff.parse(body);
+    const live = provider === 'openai';
+    const ledger = live ? 'live' : 'simulation';
+    const version = live ? keyVersion() : 'local';
+    if (!version) throw new BadRequestException();
+    const data = live ? liveTariff.parse(body) : tariff.parse(body);
     const validUntil = new Date(data.validUntil);
     if (validUntil <= new Date()) throw new BadRequestException();
     await db.transaction(async (tx) => {
-      await lockBook(tx, 'simulation');
+      await lockBook(tx, ledger);
       await tx
         .update(prices)
         .set({ retiredAt: new Date() })
-        .where(and(eq(prices.book, 'simulation'), isNull(prices.retiredAt)));
+        .where(and(eq(prices.book, ledger), isNull(prices.retiredAt)));
       await tx.insert(prices).values({
         ...data,
-        book: 'simulation',
-        provider: 'simulation',
-        model: 'relay-test-v1',
-        source: 'Lokaler Testtarif',
+        book: ledger,
+        provider,
+        model: live ? openAIConnection.model : 'relay-test-v1',
+        source: live ? 'https://openai.com/api/pricing/' : 'Lokaler Testtarif',
         validUntil,
-        maxOutput: 2000,
-        keyVersion: 'local',
+        maxOutput: live ? 1024 : 2000,
+        keyVersion: version,
       });
     });
     return { ok: true };
@@ -229,6 +285,7 @@ export class BillingController {
                 maximum: holds.maximum,
                 actual: holds.actual,
                 inputTokens: holds.inputTokens,
+                cachedTokens: holds.cachedTokens,
                 outputTokens: holds.outputTokens,
                 createdAt: holds.createdAt,
                 providerId: holds.providerId,

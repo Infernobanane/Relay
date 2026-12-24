@@ -4,9 +4,24 @@
     <button class="icon" aria-label="Schließen" (click)="dialog.close()"><svg lucideX /></button>
   </div>
   <form class="stack" (ngSubmit)="save()" ngNativeValidate>
-    <p class="small">
-      Lokale Simulation · {{ model }} · Nur Text<br />Keine externen Anfragen oder Kosten.
-    </p>
+    <label
+      >Modell
+      <select name="provider" [(ngModel)]="provider">
+        <option value="simulation">Lokale Simulation · {{ model }}</option>
+        <option value="openai" [disabled]="!ready()">OpenAI · {{ liveModel }}</option>
+      </select>
+    </label>
+    @if (provider() === 'openai') {
+      <p class="small">
+        {{
+          ready()
+            ? 'Nur Text. Jede externe Anfrage benötigt eine Bestätigung und Budget.'
+            : 'OpenAI ist gesperrt. Prüfe die Freigabe unter Kosten & Budgets.'
+        }}
+      </p>
+    } @else {
+      <p class="small">Keine externen Anfragen oder Kosten.</p>
+    }
     <label
       >Name<input
         name="name"

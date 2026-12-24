@@ -75,7 +75,9 @@
             <div class="inline-row flex-wrap">
               <strong>{{ item.author }}</strong>
               @if (item.agent) {
-                <span class="agent-badge">Agent · Simulation</span>
+                <span class="agent-badge"
+                  >Agent · {{ item.agent.model === 'relay-test-v1' ? 'Simulation' : 'OpenAI' }}</span
+                >
               }
               <time class="small">{{ item.createdAt | date: 'dd.MM.yyyy, HH:mm' }}</time>
             </div>

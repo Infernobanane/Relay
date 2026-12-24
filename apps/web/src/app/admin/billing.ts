@@ -14,6 +14,8 @@ import {
   type Balance,
   type BudgetEdit,
 } from '../../../../../libs/contracts/billing';
+import { openAIConnection, openAIStatus } from '../../../../../libs/contracts/agents';
+import type { z } from 'zod/v4';
 type Call = Usage['calls'][number];
 type Scope = BudgetEdit['scope'];
 @Component({
@@ -29,6 +31,9 @@ export class Billing implements OnInit {
   protected readonly error = signal('');
   protected readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly money = money;
+  protected readonly model = openAIConnection.model;
+  protected readonly connection = signal<z.infer<typeof openAIStatus> | null>(null);
+  protected cached = '';
   protected readonly labels = {
     held: 'Reserviert',
     unknown: 'Ungeklärt',
@@ -39,7 +44,7 @@ export class Billing implements OnInit {
   protected month = new Date().toISOString().slice(0, 7);
   protected channel = '';
   protected title = '';
-  protected mode: Scope | 'price' | 'adjust' | 'resume' = 'project';
+  protected mode: Scope | 'grant' | 'price' | 'adjust' | 'resume' = 'project';
   protected entryId?: string;
   protected first = '';
   protected second = '';
@@ -57,8 +62,11 @@ export class Billing implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.report.set(null);
+    this.connection.set(null);
     const query = new URLSearchParams({ channelId: this.channel, book: this.book, month: this.month });
     try {
+      if (this.book === 'live' && this.ws.lead())
+        this.connection.set(await this.ws.api.request(this.base + '/openai', openAIStatus));
       this.report.set(await this.ws.api.request(this.base + '/usage?' + query.toString(), usage));
       void this.ws.checkBilling();
     } catch (error) {
@@ -82,13 +90,15 @@ export class Billing implements OnInit {
     this.open(scope, title);
   }
   protected changePrice(data: Usage) {
-    this.first = this.field(data.price?.inputRate ?? '2');
-    this.second = this.field(data.price?.outputRate ?? '8');
+    const live = data.book === 'live';
+    this.first = this.field(data.price?.inputRate ?? (live ? null : '2'));
+    this.second = this.field(data.price?.outputRate ?? (live ? null : '8'));
+    this.cached = this.field(data.price?.cachedRate ?? null);
     this.expiry = (data.price?.validUntil ?? new Date(Date.now() + 90 * 86400000).toISOString()).slice(
       0,
       10,
     );
-    this.open('price', 'Testtarif ändern');
+    this.open('price', live ? 'OpenAI-Tarif festlegen' : 'Testtarif ändern');
   }
   protected adjust(call: Call) {
     this.selected = call;
@@ -112,10 +122,19 @@ export class Billing implements OnInit {
       second = number(this.second);
     try {
       switch (this.mode) {
+        case 'grant':
+          await this.ws.api.action(
+            this.base + '/openai',
+            { enabled: !this.connection()?.enabled },
+            'PATCH',
+          );
+          await this.ws.refreshAgents();
+          break;
         case 'price':
           await this.ws.api.action(
-            'billing/simulation',
+            this.book === 'live' ? 'billing/openai' : 'billing/simulation',
             {
+              ...(this.book === 'live' ? { cachedRate: number(this.cached) } : {}),
               inputRate: first,
               outputRate: second,
               validUntil: new Date(this.expiry + 'T23:59:59Z').toISOString(),

@@ -12,6 +12,14 @@ export const tariff = z.strictObject({
   outputRate: rate,
   validUntil: z.iso.datetime(),
 });
+export const liveTariff = tariff
+  .extend({ cachedRate: rate })
+  .refine(
+    (data) =>
+      units(data.cachedRate) > 0n &&
+      units(data.cachedRate) <= units(data.inputRate) &&
+      units(data.outputRate) > 0n,
+  );
 export const priceInfo = z.object({
   priceId: id,
   book,
@@ -19,6 +27,7 @@ export const priceInfo = z.object({
   model: z.string(),
   currency: z.literal('USD'),
   source: z.string(),
+  cachedRate: amount,
   inputRate: amount,
   outputRate: amount,
   validUntil: z.iso.datetime().nullable(),
@@ -26,6 +35,7 @@ export const priceInfo = z.object({
 });
 export type PriceInfo = z.infer<typeof priceInfo>;
 export const quote = priceInfo.extend({
+  grantId: id.optional(),
   maximumCost: amount,
   maxInput: z.int().positive(),
 });
@@ -96,6 +106,7 @@ export const usage = z.object({
       state: bookingState,
       maximum: amount,
       actual: amount.nullable(),
+      cachedTokens: z.int().nullable(),
       inputTokens: z.int().nullable(),
       outputTokens: z.int().nullable(),
       createdAt: z.iso.datetime(),
@@ -126,11 +137,17 @@ export function decimal(value: bigint) {
 export function money(value: string) {
   return decimal(units(value)).replace('.', ',') + ' USD';
 }
-export function cost(price: { inputRate: string; outputRate: string }, input: number, output: number) {
-  if (![input, output].every((n) => Number.isSafeInteger(n) && n >= 0))
+export function cost(
+  price: { inputRate: string; outputRate: string; cachedRate?: string },
+  input: number,
+  output: number,
+  cached = 0,
+) {
+  if (cached > input || ![input, output, cached].every((n) => Number.isSafeInteger(n) && n >= 0))
     throw new RangeError('Invalid usage');
   return decimal(
-    (units(rate.parse(price.inputRate)) * BigInt(input) +
+    (units(rate.parse(price.inputRate)) * BigInt(input - cached) +
+      units(rate.parse(price.cachedRate ?? price.inputRate)) * BigInt(cached) +
       units(rate.parse(price.outputRate)) * BigInt(output)) /
       1000000n,
   );

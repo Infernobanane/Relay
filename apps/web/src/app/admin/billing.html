@@ -34,6 +34,34 @@
     <p class="notice">
       Lokale Simulation · Alle Beträge sind fiktiv. Es entstehen keine externen Kosten.
     </p>
+  } @else if (connection(); as status) {
+    <section class="notice">
+      <div class="between flex-wrap gap-2">
+        <h2>OpenAI · Nur Text</h2>
+        <strong>{{
+          status.enabled && status.priced ? 'Projekt freigegeben' : 'Externe Aufrufe gesperrt'
+        }}</strong>
+      </div>
+      <p>
+        {{ model }} · {{ status.configured ? 'Serverschlüssel hinterlegt' : 'Serverschlüssel fehlt' }} ·
+        {{ status.priced ? 'Tarif aktiv' : 'Kein aktiver Modelltarif' }}
+      </p>
+      <p>Jeder Start braucht eine Bestätigung und freie Mittel in Projekt und Instanz.</p>
+      @if (ws.person()?.owner) {
+        @if (!status.configured) {
+          <p>Hinterlege RELAY_OPENAI_API_KEY auf dem Server und starte Relay neu.</p>
+        }
+        <button
+          class="secondary"
+          [disabled]="!status.enabled && !status.priced"
+          (click)="
+            open('grant', status.enabled ? 'Projektfreigabe widerrufen' : 'OpenAI für Projekt freigeben')
+          "
+        >
+          {{ status.enabled ? 'Freigabe widerrufen' : 'Projekt freigeben' }}
+        </button>
+      }
+    </section>
   } @else if (!data.price) {
     <p class="notice">Externe Aufrufe sind gesperrt. Kein aktiver Modelltarif.</p>
   }
@@ -120,8 +148,14 @@
     <section>
       <div class="between flex-wrap">
         <h2>Aktueller Tarif</h2>
-        @if (ws.person()?.owner && book === 'simulation' && month === data.current) {
-          <button class="secondary" (click)="changePrice(data)">Testtarif ändern</button>
+        @if (ws.person()?.owner && month === data.current) {
+          <button
+            class="secondary"
+            [disabled]="book === 'live' && !connection()?.configured"
+            (click)="changePrice(data)"
+          >
+            {{ book === 'live' ? 'OpenAI-Tarif festlegen' : 'Testtarif ändern' }}
+          </button>
         }
       </div>
       @if (data.price; as price) {
@@ -129,6 +163,9 @@
         <p class="small">
           Je Million Tokens · Eingabe {{ money(price.inputRate) }} · Ausgabe
           {{ money(price.outputRate) }}
+          @if (book === 'live') {
+            · Cache {{ money(price.cachedRate) }}
+          }
         </p>
         <p class="small">
           {{ price.source }} ·
@@ -203,6 +240,9 @@
           <p class="small">
             Obergrenze {{ money(call.maximum) }} · Eingabe {{ call.inputTokens ?? 'unbekannt' }} ·
             Ausgabe {{ call.outputTokens ?? 'unbekannt' }}
+            @if (call.cachedTokens !== null) {
+              · Davon in der Eingabe aus dem Cache {{ call.cachedTokens }}
+            }
           </p>
           @if (call.state === 'settled' || call.state === 'unknown') {
             <button class="secondary" (click)="adjust(call)">
@@ -231,13 +271,44 @@
       {{ book === 'simulation' ? 'Fiktive Testbeträge' : 'Echte Kosten' }} · USD · {{ month }}
     </p>
     @switch (mode) {
+      @case ('grant') {
+        @if (connection()?.enabled) {
+          <p>
+            Weitere Aufrufe in {{ ws.active()?.name }} werden blockiert. Bereits versandte Anfragen
+            können Kosten verursachen.
+          </p>
+        } @else {
+          <p>
+            Die Projektleitung von {{ ws.active()?.name }} darf OpenAI für Agenten auswählen. Nach
+            Bestätigung erhält OpenAI den Auftrag, die Profilanweisungen und ausgewählte Textquellen. Die
+            Antwort erscheint im Kanal.
+          </p>
+        }
+      }
       @case ('price') {
+        @if (book === 'live') {
+          <p>
+            Prüfe für {{ model }} die
+            <a href="https://openai.com/api/pricing/" target="_blank" rel="noopener noreferrer"
+              >Standardpreise von OpenAI</a
+            >. Die Preise gelten für alle Projekte. Gib positive Beträge ein.
+          </p>
+        }
         <p class="small">
           Je Million Tokens. Der neue Tarif gilt ab sofort und entwertet offene Vorschauen.
         </p>
         <label
           >Eingabepreis<input required inputmode="decimal" name="inputRate" [(ngModel)]="first"
         /></label>
+        @if (book === 'live') {
+          <label
+            >Eingabepreis für Cache-Treffer<input
+              required
+              inputmode="decimal"
+              name="cachedRate"
+              [(ngModel)]="cached"
+          /></label>
+        }
         <label
           >Ausgabepreis<input required inputmode="decimal" name="outputRate" [(ngModel)]="second"
         /></label>
@@ -295,7 +366,17 @@
       <p class="danger" role="alert">{{ error() }}</p>
     }
     <button class="primary" [disabled]="busy()">
-      {{ mode === 'adjust' ? 'Verbindlich buchen' : mode === 'resume' ? 'Freigeben' : 'Speichern' }}
+      {{
+        mode === 'grant'
+          ? connection()?.enabled
+            ? 'Widerrufen'
+            : 'Projekt freigeben'
+          : mode === 'adjust'
+            ? 'Verbindlich buchen'
+            : mode === 'resume'
+              ? 'Freigeben'
+              : 'Speichern'
+      }}
     </button>
   </form>
 </dialog>

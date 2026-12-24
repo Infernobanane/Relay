@@ -36,7 +36,14 @@
           </p>
         }
         @case ('failed') {
-          <p>Die lokale Simulation ist fehlgeschlagen.</p>
+          <p>
+            {{
+              item.billing?.book === 'live'
+                ? (errors.get(item.failure ?? '') ??
+                  'OpenAI konnte keine vollständige Antwort liefern. Bitte prüfe die Abrechnung.')
+                : 'Die lokale Simulation ist fehlgeschlagen.'
+            }}
+          </p>
         }
       }
       @if (item.messageId; as destination) {
@@ -44,7 +51,14 @@
       }
       <details>
         <summary>
-          {{ item.result && !item.messageId ? 'Testantwort und Details' : 'Details' }} ·
+          {{
+            item.result && !item.messageId
+              ? item.billing?.book === 'live'
+                ? 'Antwort und Details'
+                : 'Testantwort und Details'
+              : 'Details'
+          }}
+          ·
           {{ item.createdAt | date: 'dd.MM., HH:mm:ss' }}
         </summary>
         @if (item.result && !item.messageId) {

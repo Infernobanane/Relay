@@ -12,6 +12,8 @@ import { type Transaction } from '../database.ts';
 export async function profiles(tx: Transaction, projectId: string, includeInactive = false) {
   const rows = await tx
     .select({
+      key: agentVersions.connection,
+      model: agentVersions.model,
       id: agentProfiles.id,
       version: agentVersions.version,
       name: agentVersions.name,
@@ -39,13 +41,16 @@ export async function profiles(tx: Transaction, projectId: string, includeInacti
     .where(
       and(
         eq(agentProfiles.projectId, projectId),
-        eq(providerConnections.key, testConnection.key),
-        eq(agentVersions.model, testConnection.model),
-        eq(providerConnections.enabled, true),
-        eq(projectConnections.enabled, true),
+        includeInactive ? undefined : eq(providerConnections.enabled, true),
+        includeInactive ? undefined : eq(projectConnections.enabled, true),
         includeInactive ? undefined : eq(agentVersions.active, true),
       ),
     )
     .orderBy(agentProfiles.createdAt);
-  return rows.map((row) => agentProfile.parse({ ...row, connection: testConnection }));
+  return rows.map(({ key, model, ...row }) =>
+    agentProfile.parse({
+      ...row,
+      connection: { key, model, capabilities: testConnection.capabilities },
+    }),
+  );
 }

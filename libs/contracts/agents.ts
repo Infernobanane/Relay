@@ -7,7 +7,17 @@ export const testConnection = {
   model: 'relay-test-v1',
   capabilities: { text: true, images: false, tools: false },
 } as const;
-export const connectionInfo = z.strictObject({
+export const openAIConnection = {
+  ...testConnection,
+  key: 'openai',
+  model: 'gpt-4.1-mini-2025-04-14',
+} as const;
+export const openAIStatus = z.strictObject({
+  configured: z.boolean(),
+  priced: z.boolean(),
+  enabled: z.boolean(),
+});
+const local = z.strictObject({
   key: z.literal(testConnection.key),
   model: z.literal(testConnection.model),
   capabilities: z.strictObject({
@@ -17,6 +27,10 @@ export const connectionInfo = z.strictObject({
   }),
 });
 
+export const connectionInfo = z.discriminatedUnion('key', [
+  local,
+  local.extend({ key: z.literal(openAIConnection.key), model: z.literal(openAIConnection.model) }),
+]);
 const text = (limit: number) =>
   z
     .string()
@@ -25,6 +39,7 @@ const text = (limit: number) =>
     .max(limit)
     .refine((value) => !value.includes('\0'));
 export const agentDraft = z.strictObject({
+  provider: z.enum(['simulation', 'openai']).optional(),
   name: text(32),
   instructions: text(2000),
   lead: z.boolean(),
@@ -32,7 +47,7 @@ export const agentDraft = z.strictObject({
 export const agentChange = agentDraft
   .extend({ version: revision, active: z.boolean() })
   .refine((value) => value.active || !value.lead);
-export const agentProfile = agentDraft.extend({
+export const agentProfile = agentDraft.omit({ provider: true }).extend({
   id,
   version: revision,
   active: z.boolean(),

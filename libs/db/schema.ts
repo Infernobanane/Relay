@@ -238,6 +238,7 @@ export const projectConnections = pgTable(
       .notNull()
       .references(() => providerConnections.key),
     enabled: boolean().notNull().default(true),
+    grantId: uuid().notNull().defaultRandom(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.connection] })],
 );
@@ -512,6 +513,7 @@ export const priceVersions = pgTable(
     model: text().notNull(),
     currency: text().notNull().default('USD'),
     source: text().notNull(),
+    cachedRate: numeric({ precision: 12, scale: 6 }).notNull().default('0'),
     inputRate: numeric({ precision: 12, scale: 6 }).notNull(),
     outputRate: numeric({ precision: 12, scale: 6 }).notNull(),
     maxOutput: integer().notNull(),
@@ -560,6 +562,8 @@ export const reservations = pgTable(
     maximum: money().notNull(),
     maxInput: integer().notNull(),
     actual: money(),
+    grantId: uuid(),
+    cachedTokens: integer(),
     inputTokens: integer(),
     outputTokens: integer(),
     providerId: text(),

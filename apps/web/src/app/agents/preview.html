@@ -12,12 +12,20 @@
   </div>
   <div class="stack">
     <div class="summary">
-      <strong class="inline-row"><svg lucideBot />Simulation</strong>
-      <span
-        >Die Simulation ist lokal und kostenlos. Der Schnelltest bleibt hier. Wenn du den Lauf startest,
-        teilst du die Antwort mit allen in <strong>#{{ ws.selected()?.name }}</strong
-        >, auch mit Gästen.</span
-      >
+      @if (external()) {
+        <strong class="inline-row"><svg lucideBot />OpenAI · Externe Anfrage</strong>
+        <span
+          >OpenAI erhält die unten gezeigten Texte zur Tokenzählung und zur Erstellung der Antwort. Alle
+          in <strong>#{{ ws.selected()?.name }}</strong> sehen die Antwort, auch Gäste.</span
+        >
+      } @else {
+        <strong class="inline-row"><svg lucideBot />Simulation</strong>
+        <span
+          >Die Simulation ist lokal und kostenlos. Der Schnelltest bleibt hier. Wenn du den Lauf
+          startest, teilst du die Antwort mit allen in <strong>#{{ ws.selected()?.name }}</strong
+          >, auch mit Gästen.</span
+        >
+      }
     </div>
     @if (stale()) {
       <p role="alert">
@@ -76,8 +84,11 @@
           </div>
         </div>
         <p class="small">
-          Testbudget · {{ info.quote.maxInput }} Eingabe- und höchstens
-          {{ info.quote.maxOutput }} Ausgabetokens. Der Testtarif ist fiktiv.
+          {{ external() ? 'OpenAI' : 'Testbudget' }} · Höchstens {{ info.quote.maxInput }} Eingabe- und
+          {{ info.quote.maxOutput }} Ausgabetokens.
+          @if (!external()) {
+            Der Testtarif ist fiktiv.
+          }
         </p>
         <section>
           <h3>Auftrag · Revision {{ info.revision }}</h3>
@@ -121,6 +132,23 @@
           }
         </p>
       }
+      @if (preview(); as info) {
+        @if (info.quote.book === 'live' && (!error() || plan())) {
+          <label class="inline-row summary">
+            <input
+              type="checkbox"
+              #consent
+              [disabled]="starting()"
+              [checked]="confirmed()"
+              (change)="confirmed.set(consent.checked)"
+            />
+            <span
+              >Ich bestätige den Versand der angezeigten Texte an OpenAI für maximal
+              {{ info.maximumCost.replace('.', ',') }} USD.</span
+            >
+          </label>
+        }
+      }
       @if (error()) {
         <p role="alert" class="danger">{{ error() }}</p>
       }
@@ -132,15 +160,27 @@
       @if (!stale() && !result()) {
         @if (error()) {
           <button class="secondary" (click)="load()">Vorschau erneuern</button>
-        } @else if (!plan()) {
+        } @else if (!plan() && !external()) {
           <button class="secondary" [disabled]="busy() || !preview()" (click)="simulate()">
             Simulation testen
           </button>
         }
         @if (!error() || plan()) {
-          <button class="primary" [disabled]="busy() || !preview()" (click)="start()">
+          <button
+            class="primary"
+            [disabled]="busy() || !preview() || (external() && !confirmed())"
+            (click)="start()"
+          >
             {{
-              starting() ? 'Start wird geprüft …' : plan()?.latest ? 'Erneut starten' : 'Lauf starten'
+              starting()
+                ? 'Start wird geprüft …'
+                : external()
+                  ? plan()?.latest
+                    ? 'Erneut mit OpenAI starten'
+                    : 'Mit OpenAI starten'
+                  : plan()?.latest
+                    ? 'Erneut starten'
+                    : 'Lauf starten'
             }}
           </button>
         }

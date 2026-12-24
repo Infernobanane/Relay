@@ -1,6 +1,6 @@
 # Relay · Ausbauplan für KI und Integrationen
 
-**Stand der Umsetzung.** [Profile, lokale Vorschau, Warteschlange und Antworten im Chat](../README.md#atlas-lokal-testen) aus R01 bis R03 sind verfügbar. Die Simulation veröffentlicht pro freigegebenem, erfolgreichem Versuch genau einen Beitrag. Der Schnelltest bleibt im Dialog. Die übrigen Funktionen beschreiben den geplanten Ausbau. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
+**Stand der Umsetzung.** [Profile, lokale Vorschau, Warteschlange und Antworten im Chat](../README.md#atlas-lokal-testen) aus R01 bis R03 sowie die [Kostenverwaltung](../README.md#kosten-und-budgets) und [OpenAI-Anbindung](../README.md#openai-freigeben) aus R04 und R05 sind implementiert. Die Automatiktests verwenden simulierte Antworten. Der Owner entscheidet über den ersten kostenpflichtigen Test. Ab R06 beschreiben die Pakete den weiteren Ausbau. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
 
 ## Was das Team zuerst nutzen kann
 
@@ -18,7 +18,7 @@ Für den ersten Einsatz reicht ein Modellzugang. Weitere Profile können dieselb
 | 4 · Externe Quellen         | Freigegebener GitHub-Code und ausgewählte MCP-Werkzeuge liefern nachvollziehbare Quellen.                                       | Nur der erlaubte Ausschnitt verlässt das Quellsystem. Ein Widerruf wirkt vor dem nächsten Abruf.                  | R08–R09 |
 | 5 · Optionale Erweiterungen | Externe MCP-Clients, begrenzte automatische Übergaben und ein einzeln freigegebener Pull Request sind separat einschaltbar.     | Jede Option besteht ihre eigenen Sicherheits- und Abbruchtests.                                                   | R10–R12 |
 
-Für die erste gemeinsame Instanz empfehlen wir **Stufe 2 mit einem kleinen Testbudget**. Danach folgt die manuelle Zusammenarbeit. Falls das Team vor allem Code-Reviews braucht, kann es den lesenden GitHub-Zugang schon direkt nach Stufe 2 vorziehen. Die drei Optionen aus Stufe 5 sind voneinander unabhängig.
+Die Instanz und alle Projekte starten mit **0 USD**. Der Owner legt spätere Limits in Relay fest. Danach folgt die manuelle Zusammenarbeit. Falls das Team vor allem Code-Reviews braucht, kann es den lesenden GitHub-Zugang schon direkt nach Stufe 2 vorziehen. Die drei Optionen aus Stufe 5 sind voneinander unabhängig.
 
 ### Aufwand und Aufteilung im Zweierteam
 
@@ -56,7 +56,7 @@ Für die erste nutzbare Stufe mit echtem Modell ergibt das **13–22 Personentag
 | Nova           | Speicherung und Code-Review                | Anthropic           | Freigegebene Codeausschnitte lesen und Änderungen vorschlagen |
 | Iris           | Grenzfälle, Tests und UI-Prüfung           | Google Gemini       | Tests entwerfen und belegte Ergebnisse auswerten              |
 
-Diese Zuordnung ist austauschbar. Als erste echte Anbindung ist OpenAI vorgeschlagen. Hat das Team bereits einen anderen API-Zugang, kann dessen Adapter zuerst kommen. Die Modell-ID wird bei Einrichtung aus einer getesteten Freigabeliste gewählt. Es gibt keinen stillen Wechsel auf ein teureres Modell oder zu einem anderen Anbieter. Ein ChatGPT-Abonnement ersetzt keinen API-Zugang.
+Diese Zuordnung ist austauschbar. Als erste echte Anbindung verwendet Relay OpenAI mit der festen Modell-ID `gpt-4.1-mini-2025-04-14`. Es gibt keinen stillen Wechsel auf ein teureres Modell oder zu einem anderen Anbieter. Ein ChatGPT-Abonnement ersetzt keinen API-Zugang.
 
 Jedes Profil hat Name, Avatar, versionierte Anweisungen, Verbindung, Modell, Fähigkeiten, erlaubte Werkzeuge und Ausgabegrenze. Ein aktiviertes Projekt wählt genau ein Leitungsprofil. Die Koordination ist eine zusätzliche Aufgabe. Ein Agent erhält dadurch keine Benutzerrolle und kann sich selbst keine Rechte geben.
 

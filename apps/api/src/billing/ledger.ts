@@ -1,3 +1,4 @@
+import { grant, keyVersion } from '../providers/connection.ts';
 import { HttpException } from '@nestjs/common';
 import { and, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { z } from 'zod/v4';
@@ -28,16 +29,22 @@ export const projectScope = (id: string) => 'project:' + id;
 export const taskScope = (id: string) => 'task:' + id;
 type Period = typeof periods.$inferSelect;
 type Reservation = typeof reservations.$inferSelect;
-export type Meter = { input: number; output: number; providerId?: string };
+export type Meter = { input: number; output: number; cached?: number; providerId?: string };
 export type Outcome = Meter | 'unknown' | 'release';
 
 export class BillingError extends HttpException {
   constructor(
     readonly code:
-      'PRICE_UNKNOWN' | 'PRICE_CHANGED' | 'BUDGET_EXCEEDED' | 'BILLING_PAUSED' | 'PERIOD_CLOSED',
+      | 'PRICE_UNKNOWN'
+      | 'PRICE_CHANGED'
+      | 'BUDGET_EXCEEDED'
+      | 'BILLING_PAUSED'
+      | 'PERIOD_CLOSED'
+      | 'INPUT_TOO_LONG',
   ) {
     super(
       {
+        INPUT_TOO_LONG: 'Die Texte sind zu lang. Kürze den Auftrag oder wähle weniger Quellen.',
         PRICE_UNKNOWN: 'Kein gültiger, begrenzter Tarif. Bitte prüfe die Kostenverwaltung.',
         PRICE_CHANGED: 'Der Tarif hat sich geändert. Bitte öffne eine neue Vorschau.',
         BUDGET_EXCEEDED: 'Das verfügbare Budget oder das Limit pro Aufruf reicht nicht aus.',
@@ -67,6 +74,7 @@ export async function activePrice(tx: Transaction, book: Book) {
     )
     .orderBy(desc(prices.validFrom))
     .limit(1);
+  if (book === 'live' && row?.keyVersion !== keyVersion()) return undefined;
   return row;
 }
 export function inputBytes(input: AgentContext) {
@@ -75,21 +83,35 @@ export function inputBytes(input: AgentContext) {
     'utf8',
   );
 }
-export async function calculate(tx: Transaction, input: AgentContext): Promise<Quote> {
+export async function calculate(
+  tx: Transaction,
+  input: AgentContext,
+  projectId: string,
+): Promise<Quote> {
   const { key, model } = input.profile.connection;
-  const price = await activePrice(tx, 'simulation');
+  const live = key === 'openai';
+  const grantId = live ? await grant(tx, projectId) : undefined;
+  const price = await activePrice(tx, live ? 'live' : 'simulation');
   if (
     !price ||
     price.provider !== key ||
     price.model !== model ||
     price.currency !== 'USD' ||
-    price.maxOutput !== 2000
+    price.maxOutput !== (live ? 1024 : 2000) ||
+    (live &&
+      (!grantId ||
+        !price.validUntil ||
+        units(price.cachedRate) <= 0n ||
+        units(price.cachedRate) > units(price.inputRate) ||
+        units(price.outputRate) <= 0n))
   )
     throw new BillingError('PRICE_UNKNOWN');
-  // Deterministic test profile. The 8k/2k example also bounds larger synthetic requests.
-  const maxInput = Math.max(8000, inputBytes(input));
+  // Bound UTF-8 bytes plus framing. The provider verifies the count before generation.
+  const maxInput = live ? inputBytes(input) + 512 : Math.max(8000, inputBytes(input));
+  if (live && maxInput > 64000) throw new BillingError('INPUT_TOO_LONG');
   return {
     ...asPrice(price),
+    grantId,
     maxInput,
     maximumCost: cost(price, maxInput, price.maxOutput),
   };
@@ -154,8 +176,9 @@ export async function reserve(tx: Transaction, job: Job, input: AgentContext, ap
   if (!approved) throw new BillingError('PRICE_CHANGED');
   const { book } = approved;
   if ((await lockBook(tx, book)).paused) throw new BillingError('BILLING_PAUSED');
-  const q = await calculate(tx, input);
+  const q = await calculate(tx, input, job.projectId);
   if (
+    q.grantId !== approved.grantId ||
     q.priceId !== approved.priceId ||
     q.maximumCost !== approved.maximumCost ||
     q.maxInput !== approved.maxInput ||
@@ -176,6 +199,7 @@ export async function reserve(tx: Transaction, job: Job, input: AgentContext, ap
     ...ref,
     jobId: job.id,
     priceId: q.priceId,
+    grantId: q.grantId,
     maximum: q.maximumCost,
     maxInput: q.maxInput,
     state: 'held',
@@ -187,8 +211,13 @@ export async function checkDispatch(tx: Transaction, job: Job, input: AgentConte
   if (!r || r.state !== 'held') throw new BillingError('PRICE_UNKNOWN');
   if ((await lockBook(tx, r.book)).paused) throw new BillingError('BILLING_PAUSED');
   if (r.month !== utcMonth()) throw new BillingError('PERIOD_CLOSED');
-  const q = await calculate(tx, input);
-  if (r.priceId !== q.priceId || r.maxInput !== q.maxInput || units(r.maximum) !== units(q.maximumCost))
+  const q = await calculate(tx, input, job.projectId);
+  if (
+    (r.grantId ?? undefined) !== q.grantId ||
+    r.priceId !== q.priceId ||
+    r.maxInput !== q.maxInput ||
+    units(r.maximum) !== units(q.maximumCost)
+  )
     throw new BillingError('PRICE_CHANGED');
   for (const row of await lockBudgets(tx, r)) ensureCapacity(row, r.maximum, true);
   return q;
@@ -224,6 +253,7 @@ async function apply(
       state: kind === 'release' ? 'released' : 'settled',
       actual: total,
       inputTokens: meter?.input,
+      cachedTokens: meter?.cached,
       outputTokens: meter?.output,
       providerId: meter?.providerId,
     })
@@ -247,7 +277,14 @@ export async function settle(tx: Transaction, jobId: string, outcome: Outcome) {
   }
   if (outcome === 'release') return apply(tx, r, 'release', '0', 'final');
   const price = one(await tx.select().from(prices).where(eq(prices.id, r.priceId)));
-  await apply(tx, r, 'usage', cost(price, outcome.input, outcome.output), 'final', outcome);
+  await apply(
+    tx,
+    r,
+    'usage',
+    cost(price, outcome.input, outcome.output, outcome.cached),
+    'final',
+    outcome,
+  );
 }
 
 export async function reconcile(tx: Transaction, data: z.infer<typeof adjustment>, actorId: string) {

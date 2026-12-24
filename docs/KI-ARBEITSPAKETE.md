@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R04 sind umgesetzt. R05 bis R12 sind offen.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Die erste produktive Modellanfrage ist erst nach R05 vorgesehen.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R05 sind implementiert. Der kostenpflichtige Abnahmetest für R05 und R06 bis R12 stehen aus.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -39,7 +39,7 @@ Für den Pilotbetrieb reichen die beiden bestehenden Container. Bis zu zwei Work
 
 Die Projektleitung legt Profile unter `POST /api/v1/projects/{projectId}/agents` an. Änderungen per `PATCH /api/v1/projects/{projectId}/agents/{id}` benötigen die aktuelle Version. Über `GET /api/v1/projects/{projectId}/agents` sieht die Projektleitung alle Profile, Entwickler sehen nur aktive Profile. Ein Live-Hinweis `agents` veranlasst die berechtigten Browser, die Liste neu zu laden.
 
-`POST /api/v1/channels/{channelId}/entries/{entryId}/preview` nimmt `profileId`, Profilversion `version`, Auftragsrevision `revision` und bis zu fünf Nachrichten-IDs in `sourceIds` entgegen. Der Server liest die Texte und speichert für die Vorschau nur Referenzen und Ablaufzeit. Nach fünf Minuten verfällt sie. Die stündliche Bereinigung entfernt abgelaufene Einträge. `POST` an denselben Pfad mit `/{previewId}/simulate` prüft Sitzung, Person, Kanalrechte, Versionen und Quellen erneut. Die Antwort des Schnelltests bleibt im Dialog. Der Schnelltest legt keinen Job an.
+`POST /api/v1/channels/{channelId}/entries/{entryId}/preview` nimmt `profileId`, Profilversion `version`, Auftragsrevision `revision` und bis zu fünf Nachrichten-IDs in `sourceIds` entgegen. Der Server liest die Texte und speichert für die Vorschau Referenzen, Kostenobergrenze, Tarif und Ablaufzeit. Nach fünf Minuten verfällt sie. Die stündliche Bereinigung entfernt abgelaufene Einträge. `POST` an denselben Pfad mit `/{previewId}/simulate` prüft Sitzung, Person, Kanalrechte, Versionen und Quellen erneut. Die Antwort des Schnelltests bleibt im Dialog. Der Schnelltest legt keinen Job an.
 
 - [x] In `libs/db` eine neue Migration für `provider_connections`, `project_connections`, `agent_profiles`, `agent_profile_versions` und die Zuordnung des Leitungsprofils erstellen. Bestehende Projekte starten mit deaktivierter KI. Alte Migrationen bleiben unverändert.
 - [x] In `libs/contracts` Profil, Modellfähigkeiten, Quellenauswahl und Vorschau validieren. Die öffentliche Verbindungsansicht enthält ausschließlich freigegebene Metadaten.
@@ -53,7 +53,7 @@ Die Projektleitung legt Profile unter `POST /api/v1/projects/{projectId}/agents`
 
 ### Ausführungen eindeutig starten und stoppen
 
-**Umgesetzt für lokale Simulationen.** Pro Lauf gibt es aktuell einen Schritt. Der Server akzeptiert nur den lokalen Testanbieter mit Kosten von 0,00. Modellversand, Reservierungen und Abrechnung folgen in R04 und R05. Der Schnelltest aus R01 bleibt unabhängig von der Warteschlange verfügbar.
+**Umgesetzt.** Pro Lauf gibt es aktuell einen Schritt. Die Warteschlange bedient lokale Simulationen und freigegebene OpenAI-Aufrufe. Der Schnelltest aus R01 bleibt unabhängig von der Warteschlange verfügbar.
 
 1. `POST /api/v1/channels/{channelId}/runs` prüft die `previewId` und liefert `runId`, `stepId`, `planVersion` und den letzten Versuch. Die Vorschau gehört zu einer Person und Sitzung. Für dieselbe Person, Auftragsrevision, Profilversion und geordnete Quellenauswahl entsteht ein gemeinsamer Plan. Die Vorbereitung führt ihn noch nicht aus.
 2. `POST /api/v1/runs/{runId}/steps/{stepId}/start` verlangt den Header `Idempotency-Key` als UUID und im Body `previewId`, `planVersion` und `attempt` ab 1. Die Freigabe für den Kanal erfolgt über `publishToChannel` wie in [R03](#r03) beschrieben. Der Server prüft die aktuelle Freigabe und antwortet mit `202`, `jobId`, `state` und `attempt`. Derselbe Schlüssel und Inhalt liefern dieselbe Aufruf-ID. Bei verändertem Inhalt unter demselben Schlüssel folgt `409`. Ein neuer Versuch benötigt die nächste Nummer und einen beendeten Vorgänger.
@@ -77,7 +77,7 @@ Die [Integrationstests](../tests/e2e/runs.spec.ts) prüfen parallele Starts, kon
 
 ### Antworten als eigene Beiträge anzeigen
 
-**Umgesetzt für lokale Simulationen.** Die Vorschau nennt den Zielkanal und erklärt, dass Gäste mit Kanalzugriff das Ergebnis lesen können. Beim bestätigten Start sendet der Browser `publishToChannel: true`. Ohne dieses Feld bleibt das Ergebnis am Auftrag. Die Freigabe ist an den Versuch und seinen Anfrageschlüssel gebunden. Ein zweiter Start desselben Versuchs mit anderer Sichtbarkeit ergibt `409`.
+**Umgesetzt.** Die Vorschau nennt den Zielkanal und erklärt, dass Gäste mit Kanalzugriff das Ergebnis lesen können. Beim bestätigten Start sendet der Browser `publishToChannel: true`. Ohne dieses Feld bleibt das Ergebnis am Auftrag. Die Freigabe ist an den Versuch und seinen Anfrageschlüssel gebunden. Ein zweiter Start desselben Versuchs mit anderer Sichtbarkeit ergibt `409`.
 
 **Speicherung.** Die [Migration](../libs/db/migrations/0003_agent_messages.sql) setzt die Herkunft bestehender Nachrichten auf `human` und lässt vorhandene Jobs ohne Veröffentlichungsfreigabe. Ein Datenbank-Check verlangt für Menschen die Benutzer- und Client-Nachrichten-ID, für Agenten ausschließlich eine Aufruf-ID. Diese ID ist eindeutig und über einen Fremdschlüssel an denselben Kanal gebunden. Die [Schreibroutine](../apps/api/src/chat/append-message.ts) sperrt den Kanal für die Positionsvergabe. Ergebnis, Status, Beitrag und Prüfprotokoll werden gemeinsam gespeichert. Erst danach sendet Relay die Live-Hinweise. Der normale Nachrichten-Endpunkt akzeptiert keine Angaben zur Herkunft.
 
@@ -111,9 +111,14 @@ Die [Integrationstests](../tests/e2e/runs.spec.ts) prüfen parallele Starts, kon
 
 ### Erste Modellverbindung freigeben
 
-Eine interne Schnittstelle vereinheitlicht Fähigkeiten, Kalkulation, Textgenerierung, Abbruch, Verbrauch, Anbieter-Aufruf-ID und Fehler. Zuerst eine Textanbindung über das offizielle Anbieter-SDK liefern. Ein vollständiges Ergebnis pro Schritt reicht für den ersten Betrieb. Streaming kann später auf demselben Aufruf aufbauen.
+**Implementiert, Live-Abnahme offen.** Die [Anleitung](../README.md#openai-freigeben) erläutert die Einrichtung. Der [Adapter](../apps/api/src/providers/openai.ts) verwendet das offizielle SDK für die Responses API mit `gpt-4.1-mini-2025-04-14`. Relay sendet ausschließlich Profilanweisungen sowie den Auftrag und die ausgewählten Texte. Die Aufrufe gehen an einen festen Endpunkt ohne Weiterleitungen, Werkzeuge, Streaming oder automatische Wiederholungen.
 
-Der Betreiber hinterlegt Schlüssel als Server-Secrets. Die App speichert je Verbindung nur eine Referenz auf einen zugelassenen Eintrag. Der Browser erhält Name, Status, Kennung und freigegebene Modelloptionen. Ein Wechsel der Schlüsselversion entwertet wartende Freigaben. Diagnosen, Protokolle und Tests geben keine Schlüssel, Tokens, vollständigen Anweisungen oder privaten Inhalte aus. Ein kostenpflichtiger Verbindungstest läuft durch dieselbe Budgetprüfung.
+1. `PATCH /api/v1/billing/openai` setzt für die Instanz den Tarif pro Million Tokens mit `inputRate`, `cachedRate`, `outputRate` und `validUntil`. Der Owner verwaltet über `PATCH /api/v1/projects/{projectId}/openai` die Projektfreigabe mit `enabled`. Der entsprechende GET-Endpunkt meldet der Projektleitung nur den Status von Schlüssel, Tarif und Freigabe.
+2. Die Profilversion enthält Anbieter und Modell. Eine Vorschau für OpenAI bindet die Freigabe an die konkrete Tarif- und Projektversion. Nur der bestätigte Start mit `confirmOpenAI: true` darf die Reservierung anlegen. Der Schnelltest bleibt der Simulation vorbehalten.
+3. Der Server reserviert für die UTF-8-Länge der Eingabe zuzüglich 512 Tokens und maximal 1.024 Ausgabetokens. Über 64.000 Eingabetokens in der Schätzung wird die Vorschau gesperrt. Der Worker prüft die Tokenzahl über `/responses/input_tokens`, prüft nochmals Rechte, Revision, Tarif und Limits und setzt das Ausgabelimit bei `/responses`. Der Standardtarif berücksichtigt Cache-Treffer erst bei der Abrechnung. Die [Migration](../libs/db/migrations/0005_openai.sql) ergänzt Cache und Projektfreigabe.
+4. Eine abgelehnte Anfrage gibt die Reservierung frei. Fehlen verlässliche Verbrauchsdaten, bleibt der Betrag für den manuellen Abgleich reserviert. Providerfehler erscheinen im Audit als feste Kategorien. Keine externen Fehlertexte oder Inhalte in Logs.
+
+Der Betreiber hinterlegt Schlüssel als Server-Secrets. Der Tarif bindet den Schlüssel über einen serverinternen HMAC an die Instanz. Der Browser erhält weder den Schlüssel noch den HMAC. Ein Wechsel der Schlüsselversion entwertet wartende Freigaben. Diagnosen, Protokolle und Tests geben keine Schlüssel, Tokens, vollständigen Anweisungen oder privaten Inhalte aus. Ein kostenpflichtiger Verbindungstest läuft durch dieselbe Budgetprüfung.
 
 **Abnahme.** Ohne Zugangsdaten bleibt der Teamchat funktionsfähig. Der Testadapter deckt ungültige Zugangsdaten, Anbieterdrosselung, Verbindungsabbruch und leere Antworten ab. Erst der Owner aktiviert einen begrenzten realen Test mit synthetischen Daten. Dessen gemeldete Nutzung wird mit dem Anbieter abgeglichen. In CI werden keine echten Anbieter kontaktiert.
 

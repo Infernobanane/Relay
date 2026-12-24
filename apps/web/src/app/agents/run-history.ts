@@ -17,6 +17,20 @@ export class RunHistory {
   readonly showReply = output<string>();
   protected readonly pending = isPending;
   protected readonly money = money;
+  protected readonly errors = new Map([
+    [
+      'openai_credentials',
+      'OpenAI hat den Zugang abgelehnt. Bitte den Owner um Prüfung des Serverschlüssels.',
+    ],
+    [
+      'openai_throttled',
+      'OpenAI begrenzt die Anfragen. Prüfe das Kontingent oder versuche es später erneut.',
+    ],
+    ['openai_input_limit', 'Die Eingabe überschreitet die bestätigte Grenze. Bitte kürze die Texte.'],
+    ['openai_rejected', 'OpenAI hat die Anfrage abgelehnt. Bitte prüfe den Modellzugang.'],
+    ['openai_revoked', 'Die Freigabe wurde vor der Generierung zurückgezogen.'],
+    ['openai_unavailable', 'OpenAI war nicht erreichbar. Bitte prüfe den Zugang.'],
+  ]);
   protected readonly bookings = {
     held: 'Reserviert',
     unknown: 'Ungeklärt',

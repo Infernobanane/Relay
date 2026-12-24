@@ -68,6 +68,8 @@ Verwende einen **separaten, leeren Checkout** auf einer isolierten Testmaschine 
 
 ```sh
 export COMPOSE_PROJECT_NAME=relay-restore-test
+export RELAY_OPENAI_API_KEY=
+export RUN_WORKERS=0
 export COMPOSE_FILE=compose.yaml:infra/local.yaml
 backup="$HOME/relay-backups/ZEITSTEMPEL"
 (cd "$backup" && sha256sum -c db.sha256 && { test ! -s media.sha256 || sha256sum -c media.sha256; })
@@ -82,9 +84,13 @@ docker compose up -d --wait
 
 Der Restore verwendet neue Sitzungsgeheimnisse und widerruft offene Einladungen im Testbestand. Der neue Einrichtungscode hat bei einer eingerichteten Datenbank keine Wirkung. Prüfe Anmeldungen, Nachrichtenanzahl, mindestens ein Bild und ein Video, die Rollen beider Konten und einen abgewiesenen Direktzugriff auf einen fremden Anhang. Halte Datum und Ergebnis fest. Schütze auch diese Testkopie wie die produktiven Daten.
 
-## Lokale Agentenläufe
+## Agentenläufe und OpenAI
 
-Die App startet standardmäßig zwei Worker für lokale Simulationen. Über `RUN_WORKERS` in der Datei `.env` kannst du die Anzahl auf 0, 1 oder 2 setzen. Übernimm eine Änderung mit `docker compose up -d --wait relay-app`. Mit 0 pausiert die Verarbeitung. Die App nimmt weiter Aufträge entgegen, die sich in der Warteschlange stoppen lassen. Vor geplanter Wartung gestartete Simulationen möglichst abschließen lassen.
+Die App startet standardmäßig zwei Worker für lokale Simulationen und freigegebene OpenAI-Aufrufe. Über `RUN_WORKERS` in der Datei `.env` kannst du die Anzahl auf 0, 1 oder 2 setzen. Übernimm eine Änderung mit `docker compose up -d --wait relay-app`. Mit 0 pausiert die Verarbeitung. Die App nimmt weiter Aufträge entgegen, die sich in der Warteschlange stoppen lassen. Lass aktive Aufrufe vor geplanter Wartung möglichst abschließen. Für einen Restore der Testkopie bleiben die Worker pausiert und der Anbieterschlüssel leer.
+
+Für [OpenAI](../README.md#openai-freigeben) benötigt ausschließlich `relay-app` den Wert `RELAY_OPENAI_API_KEY` und ausgehenden HTTPS-Zugriff auf `api.openai.com`. Nach einem Schlüsselwechsel den App-Container neu erstellen, als Owner den Tarif erneuern und ausstehende Aufträge mit neuer Vorschau prüfen. Falls der Schlüssel offengelegt wurde, widerrufe ihn umgehend bei OpenAI und prüfe die Verbrauchsdaten. Niemals Schlüssel, vollständige Umgebungsvariablen oder ungeschwärzte Compose-Ausgaben weitergeben.
+
+Gleiche unter **Kosten & Budgets → Echte Kosten** ungeklärte Aufrufe und Nachbelastungen mit den Anbieterbelegen ab. Der UTC-Monat der Reservierung bleibt bei der Korrektur erhalten. Prüfe bei einer Sperre die Preise, den Verbrauch, die Aufruf-IDs und alle offenen Reservierungen, bevor du den Betrieb über **Sperre prüfen** wieder freigibst.
 
 Nach einem Neustart übernimmt ein Worker offene Jobs, sobald die bisherige Zuordnung abgelaufen ist. Das dauert höchstens 30 Sekunden zuzüglich der Wartezeit in der Schlange. Ein bereits begonnener Aufruf ohne gespeichertes Ergebnis erscheint als **Klärung nötig**. Prüfe den Verlauf am Auftrag, bevor du bewusst einen neuen Versuch startest. Eine abgemeldete oder gesperrte Sitzung verhindert die Ausführung wartender Jobs. Das gilt auch für die beim Restore gelöschten Sitzungen.
 

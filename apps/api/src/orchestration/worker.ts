@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { and, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
-import { type AgentContext, testConnection } from '../../../../libs/contracts/agents.ts';
-import { jobs, runs, runSteps, session, user } from '../../../../libs/db/schema.ts';
+import { generateOpenAI, type Generation } from '../providers/openai.ts';
+import { grant } from '../providers/connection.ts';
+import { env } from '../config.ts';
+import { type AgentContext } from '../../../../libs/contracts/agents.ts';
+import { jobs, reservations, runs, runSteps, session, user } from '../../../../libs/db/schema.ts';
 import { channelAccess, ensureWriter, one } from '../access/permissions.ts';
 import { notify, notifyRuns } from '../chat/live.ts';
 import { appendMessage, lockChannel } from '../chat/append-message.ts';
@@ -10,7 +13,7 @@ import { db, type Transaction } from '../database.ts';
 import { simulate } from '../providers/simulation.ts';
 import { agentInput } from './context.ts';
 import { audit, finish, type Job } from './job-state.ts';
-import { checkDispatch, inputBytes, BillingError, type Outcome } from '../billing/ledger.ts';
+import { checkDispatch, inputBytes, BillingError } from '../billing/ledger.ts';
 
 const running = new Map<string, AbortController>();
 export function abortLocal(jobId: string) {
@@ -100,12 +103,16 @@ async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publ
     },
     phase,
   );
-  // Only explicitly supported text connections can pass the budget gate.
-  if (
-    input.profile.connection.key !== testConnection.key ||
-    input.profile.connection.model !== testConnection.model
-  )
-    throw new HttpException('Unsupported connection', 403);
+  if (phase === 'publish' && input.profile.connection.key === 'openai') {
+    const record = one(
+      await tx
+        .select({ id: reservations.grantId })
+        .from(reservations)
+        .where(eq(reservations.jobId, job.id)),
+    );
+    if (!record.id || record.id !== (await grant(tx, job.projectId)))
+      throw new HttpException('Revoked', 403);
+  }
   return { input, channel };
 }
 
@@ -125,9 +132,10 @@ async function markDispatch(jobId: string, leaseId: string) {
       .for('update');
     if (!job) return;
     let input: AgentContext;
+    let quote;
     try {
       input = (await authorizedInput(tx, job, 'start')).input;
-      await checkDispatch(tx, job, input);
+      quote = await checkDispatch(tx, job, input);
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
       await finish(
@@ -153,16 +161,15 @@ async function markDispatch(jobId: string, leaseId: string) {
         .where(eq(jobs.id, job.id))
         .returning(),
     );
-    await audit(tx, dispatched, 'dispatch', 'local_simulation');
-    return input;
+    await audit(tx, dispatched, 'dispatch', quote.book === 'live' ? 'openai' : 'local_simulation');
+    return { input, quote };
   });
 }
 
 async function complete(
   jobId: string,
   leaseId: string,
-  output: Awaited<ReturnType<typeof simulate>> | undefined,
-  outcome: Outcome,
+  { output, outcome, reason, unresolvedId }: Generation,
 ) {
   const published = await db.transaction(async (tx) => {
     const [job] = await tx
@@ -171,13 +178,34 @@ async function complete(
       .where(and(eq(jobs.id, jobId), eq(jobs.leaseId, leaseId)))
       .for('update');
     if (!job) return;
+    if (outcome === 'unknown' && unresolvedId)
+      await tx
+        .update(reservations)
+        .set({ providerId: unresolvedId })
+        .where(eq(reservations.jobId, jobId));
     if (job.state === 'stopping') {
-      await finish(tx, job, 'cancelled', 'local_simulation_stopped', undefined, undefined, outcome);
+      await finish(
+        tx,
+        job,
+        outcome === 'unknown' ? 'uncertain' : 'cancelled',
+        'stop_requested',
+        undefined,
+        undefined,
+        outcome,
+      );
       return;
     }
     if (job.state !== 'dispatching') return;
     if (!output) {
-      await finish(tx, job, 'failed', 'simulation_failed', undefined, undefined, outcome);
+      await finish(
+        tx,
+        job,
+        outcome === 'unknown' ? 'uncertain' : 'failed',
+        reason,
+        undefined,
+        undefined,
+        outcome,
+      );
       return;
     }
 
@@ -195,7 +223,7 @@ async function complete(
       tx,
       job,
       'succeeded',
-      'simulation_completed',
+      reason,
       undefined,
       {
         result: output.text,
@@ -213,6 +241,41 @@ async function complete(
   if (published) notify(published);
 }
 
+// Counting and generation are separate requests. Recheck the lease, consent,
+// project access, current text and cost cap between the two requests.
+async function authorizeGeneration(jobId: string, leaseId: string) {
+  return db.transaction(async (tx) => {
+    const [job] = await tx
+      .select()
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.leaseId, leaseId),
+          eq(jobs.state, 'dispatching'),
+          gt(jobs.leaseUntil, sql`clock_timestamp()`),
+        ),
+      )
+      .for('update');
+    if (!job) return false;
+    const { input } = await authorizedInput(tx, job, 'start');
+    await checkDispatch(tx, job, input);
+    return true;
+  });
+}
+async function generateLocal(input: AgentContext, signal: AbortSignal): Promise<Generation> {
+  const output = await simulate(input, 'queued', signal).catch(() => undefined);
+  return {
+    output,
+    reason: output ? 'simulation_completed' : 'simulation_failed',
+    outcome: !output
+      ? 'release'
+      : output.usage
+        ? { input: Math.max(6000, inputBytes(input)), output: 1000 }
+        : 'unknown',
+  };
+}
+
 async function work() {
   const job = await claim();
   if (!job) return false;
@@ -220,17 +283,19 @@ async function work() {
   try {
     if (!job.leaseId) return true;
     running.set(job.id, controller);
-    const input = await markDispatch(job.id, job.leaseId);
-    if (!input) return true;
+    const leaseId = job.leaseId;
+    const dispatch = await markDispatch(job.id, leaseId);
+    if (!dispatch) return true;
+    const { input, quote } = dispatch;
     notifyRuns(job.channelId);
     // Never hold a PostgreSQL transaction across a provider call.
-    const output = await simulate(input, 'queued', controller.signal).catch(() => undefined);
-    const outcome = !output
-      ? 'release'
-      : output.usage
-        ? { input: Math.max(6000, inputBytes(input)), output: 1000 }
-        : 'unknown';
-    await complete(job.id, job.leaseId, output, outcome);
+    const generation =
+      quote.book === 'live'
+        ? await generateOpenAI(env.RELAY_OPENAI_API_KEY, input, quote, controller.signal, () =>
+            authorizeGeneration(job.id, leaseId),
+          )
+        : await generateLocal(input, controller.signal);
+    await complete(job.id, leaseId, generation);
     return true;
   } finally {
     if (running.get(job.id) === controller) running.delete(job.id);

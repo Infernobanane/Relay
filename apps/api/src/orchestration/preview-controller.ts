@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, Req } from '@nestjs/common';
+import { Body, ForbiddenException, Controller, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 
 import { agentPreview, previewRequest } from '../../../../libs/contracts/agents.ts';
@@ -26,7 +26,7 @@ export class PreviewController {
         ensureWriter(role);
         const selection = previewRequest.parse(body);
         const input = await agentInput(tx, projectId, channelId, entryId, selection);
-        const quote = await calculate(tx, input);
+        const quote = await calculate(tx, input, projectId);
         const expiresAt = new Date(Date.now() + 5 * 60_000);
         const { id } = one(
           await tx
@@ -70,6 +70,7 @@ export class PreviewController {
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
+    if (input.profile.connection.key !== 'simulation') throw new ForbiddenException();
     return simulate(input);
   }
 }
