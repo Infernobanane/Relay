@@ -2,13 +2,18 @@
 globalThis.fetch = async (target, init) => {
   const url = String(target);
   const body = JSON.parse(init.body);
+  const decoded = JSON.parse(body.input);
+  const planning =
+    decoded.task.startsWith('Entwirf das Inventar mit 30 Plätzen.\n\nPlanungsauftrag · ') &&
+    decoded.sources.length === 0;
   if (
     body.instructions !== 'Prüfe die Anforderungen.' ||
-    body.input !==
-      JSON.stringify({
-        task: 'Entwirf das Inventar mit 30 Plätzen.',
-        sources: ['Gleiche Gegenstände stapeln.'],
-      })
+    (!planning &&
+      body.input !==
+        JSON.stringify({
+          task: 'Entwirf das Inventar mit 30 Plätzen.',
+          sources: ['Gleiche Gegenstände stapeln.'],
+        }))
   )
     throw new Error('Nicht freigegebene Eingabe');
   if (url === 'https://api.openai.com/v1/responses/input_tokens')
@@ -30,7 +35,9 @@ globalThis.fetch = async (target, init) => {
         content: [
           {
             type: 'output_text',
-            text: 'Fasse gleiche Gegenstände in einem Platz zusammen.',
+            text: planning
+              ? '{"goal":"Unzulässig","steps":[]}'
+              : 'Fasse gleiche Gegenstände in einem Platz zusammen.',
             annotations: [],
           },
         ],

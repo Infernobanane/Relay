@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { id, revision } from './relay.ts';
+import { stepKey } from './plans.ts';
 import { amount, quote } from './billing.ts';
 
 export const testConnection = {
@@ -56,28 +57,36 @@ export const agentProfile = agentDraft.omit({ provider: true }).extend({
 export type AgentProfile = z.infer<typeof agentProfile>;
 
 export const maxSources = 5;
-export const previewRequest = z.strictObject({
-  profileId: id,
-  version: revision,
-  revision,
-  sourceIds: z
-    .array(id.toLowerCase())
-    .max(maxSources)
-    .refine((ids) => new Set(ids).size === ids.length),
-});
+export const previewRequest = z
+  .strictObject({
+    propose: z.boolean().optional(),
+    planId: id.nullable().optional(),
+    planKey: stepKey.nullable().optional(),
+    profileId: id,
+    version: revision,
+    revision,
+    sourceIds: z
+      .array(id.toLowerCase())
+      .max(maxSources)
+      .refine((ids) => new Set(ids).size === ids.length),
+  })
+  .refine((data) => !!data.planId === !!data.planKey && !(data.planId && data.propose));
 export type PreviewRequest = z.infer<typeof previewRequest>;
 const previewSource = z.strictObject({
   id,
   body: text(10000),
-  kind: z.enum(['message', 'knowledge']),
+  kind: z.enum(['message', 'knowledge', 'handoff']),
   revision: revision.nullable(),
 });
 export const agentContext = z.strictObject({
   profile: agentProfile,
   entryId: id,
   revision,
-  task: text(10000),
-  sources: z.array(previewSource).max(maxSources),
+  task: text(13000),
+  propose: z.boolean().optional(),
+  stepTitle: z.string().optional(),
+  testStep: z.boolean().optional(),
+  sources: z.array(previewSource).max(maxSources + 7),
 });
 export type AgentContext = z.infer<typeof agentContext>;
 export const agentPreview = agentContext.extend({

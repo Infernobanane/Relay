@@ -70,7 +70,8 @@ export class PreviewController {
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
-    if (input.profile.connection.key !== 'simulation') throw new ForbiddenException();
+    if (input.profile.connection.key !== 'simulation' || input.propose || input.stepTitle)
+      throw new ForbiddenException();
     return simulate(input);
   }
 }

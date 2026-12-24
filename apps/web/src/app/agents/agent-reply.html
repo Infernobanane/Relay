@@ -7,6 +7,9 @@
 @if (currentRevision() !== info.revision) {
   <strong class="danger">Veraltet · Aktuell ist Revision {{ currentRevision() }}</strong>
 }
+@if (info.stepName) {
+  <small>Planschritt · {{ info.stepName }}</small>
+}
 <p>{{ body() }}</p>
 <details class="small">
   <summary>

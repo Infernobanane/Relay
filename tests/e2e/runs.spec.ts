@@ -6,6 +6,7 @@ import { channel, feed, project, state, id } from '../../libs/contracts/relay.ts
 import { agentProfile, agentPreview } from '../../libs/contracts/agents.ts';
 import { runPlan, receipt, runRecord, type RunPlan } from '../../libs/contracts/runs.ts';
 import { Instance, origin } from './instance.ts';
+import { planData, knowledgeHits } from '../../libs/contracts/plans.ts';
 import { usage, units } from '../../libs/contracts/billing.ts';
 
 let instance: Instance;
@@ -835,7 +836,7 @@ test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwec
           book: 'live',
           scope,
           limit: '1',
-          perCall: '0.01',
+          perCall: '0.02',
         })
       ).ok(),
     ).toBe(true);
@@ -882,6 +883,43 @@ test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwec
   await expect(page.getByRole('article').filter({ hasText: 'Agent · OpenAI' })).toContainText(
     'Fasse gleiche Gegenstände',
   );
+  const proposed = agentPreview.parse(
+    await (
+      await post(lead, draftPath, {
+        profileId: agent.id,
+        version: 2,
+        sourceIds: [],
+        revision: 1,
+        propose: true,
+      })
+    ).json(),
+  );
+  const planning = await prepare(proposed.id);
+  expect((await start(lead, planning, proposed.id, randomUUID())).status()).toBe(403);
+  const invalid = await accepted(
+    await post(
+      lead,
+      'runs/' + planning.runId + '/steps/' + planning.stepId + '/start',
+      {
+        planVersion: planning.planVersion,
+        previewId: proposed.id,
+        attempt: 1,
+        confirmOpenAI: true,
+        publishToChannel: true,
+      },
+      randomUUID(),
+    ),
+  );
+  await expect
+    .poll(async () => (await history()).find((h) => h.jobId === invalid)?.state)
+    .toBe('failed');
+  expect(await instance.events(invalid)).toContain('invalid_plan');
+  expect((await history()).find((h) => h.jobId === invalid)).toMatchObject({
+    messageId: null,
+    result: null,
+    billing: { state: 'settled' },
+  });
+  expect(units((await report()).project?.spent ?? '0')).toBe(units('0.00064'));
   await instance.restart(0);
   const rotated = await accepted(await send((await preview()).id, 2));
   instance.mockOpenAI = 'new-e2e-fixture';
@@ -890,4 +928,268 @@ test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwec
   expect(await instance.events(rotated)).toContain('PRICE_UNKNOWN');
   expect((await report()).price).toBeNull();
   expect((await report()).calls[0]?.state).toBe('released');
+});
+
+test('Arbeitsplan · Atlas und Nova übergeben an Iris, Abnahme nur mit Beleg', async ({ page }, info) => {
+  page.setDefaultTimeout(12000);
+  const { lead, base, chat, task, agent, message, history } = await setup(page, 2);
+  const add = async (name: string) =>
+    agentProfile.parse(
+      await (
+        await post(lead, base + '/agents', { name, instructions: 'Prüfe den Schritt.', lead: false })
+      ).json(),
+    );
+  const nova = await add('Nova'),
+    iris = await add('Iris');
+  const path = chat + '/entries/' + task.id;
+  const readPlan = async () => planData.parse(await (await lead.get(api + path + '/plan')).json());
+  const invalid = await readPlan();
+  expect(invalid.next.steps.map((s) => s.profileId)).toEqual([agent.id, nova.id, iris.id]);
+  invalid.next.steps[0]!.requires = ['verify'];
+  expect(
+    (await post(lead, path + '/plan', { previous: null, revision: 1, draft: invalid.next })).status(),
+  ).toBe(400);
+  expect(await history()).toEqual([]);
+  const rule = await message('Prüfe Stapellogik und Bestand.', { kind: 'knowledge' });
+  await message('Stapellogik ohne Bestätigung', { kind: 'knowledge' });
+  const feedData = async () => feed.parse(await (await lead.get(api + chat + '/messages')).json());
+  const entry = (await feedData()).messages.find((m) => m.id === rule)?.entryId;
+  expect(
+    (
+      await lead.patch(api + chat + '/entries/' + entry, {
+        headers,
+        data: { revision: 1, confirm: true },
+      })
+    ).ok(),
+  ).toBe(true);
+  const search = async () =>
+    knowledgeHits.parse(await (await lead.get(api + chat + '/knowledge?q=Stapellogik')).json());
+  expect((await search()).map((r) => r.id)).toEqual([rule]);
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Arbeitsplan', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Arbeitsplan', exact: true });
+  await panel.getByRole('button', { name: 'Plan vorschlagen' }).click();
+  const planPreview = page.getByRole('dialog', { name: 'Plan vorschlagen' });
+  await planPreview.getByRole('button', { name: 'Planung starten' }).click();
+  await expect(panel.getByText('Vorschlag von Atlas')).toBeVisible({ timeout: 15000 });
+  expect(await history()).toHaveLength(1);
+  await panel.getByRole('button', { name: 'Bearbeiten' }).click();
+  const firstProfile = panel.getByRole('combobox', { name: 'Profil' }).first();
+  await firstProfile.selectOption(nova.id);
+  await firstProfile.selectOption(agent.id);
+  await panel.getByRole('button', { name: 'Entwurf speichern' }).click();
+  await expect(panel.getByRole('button', { name: 'Plan freigeben' })).toBeVisible();
+  const planId = (await readPlan()).previous;
+  const verify = () =>
+    post(lead, path + '/preview', {
+      planId,
+      planKey: 'verify',
+      profileId: iris.id,
+      revision: 1,
+      version: 1,
+      sourceIds: [],
+    });
+  expect((await verify()).status()).toBe(409);
+  await panel.getByRole('button', { name: 'Plan freigeben' }).click();
+  await expect(panel.getByText('Freigegeben von Mira')).toBeVisible();
+  expect((await verify()).status()).toBe(409);
+  await expect(panel.getByRole('button', { name: 'Schritt starten' })).toHaveCount(2);
+  await page.screenshot({ path: info.outputPath('plan.png') });
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+  const step = (title: string) => panel.getByRole('region', { name: title });
+  const preview = page.getByRole('dialog', { name: 'Schritt prüfen' });
+  const review = step('Inventar prüfen');
+  const runInventory = async (revision: number) => {
+    for (const name of ['Stapellogik', 'Speicherung']) {
+      await step(name).getByRole('button', { name: 'Schritt starten' }).click();
+      if (revision === 1 && name === 'Stapellogik') {
+        await preview.locator('summary').click();
+        await preview.getByRole('searchbox').fill('Stapellogik');
+        await preview.getByRole('button', { name: 'Suchen' }).click();
+        await preview.getByRole('checkbox', { name: /Bestätigtes Wissen/ }).check();
+        await preview.locator('summary').click();
+        await expect(preview.getByText('Prüfe Stapellogik und Bestand.').last()).toBeVisible();
+      }
+      await preview.getByRole('button', { name: 'Schritt starten' }).click();
+      await expect(preview).toHaveCount(0);
+    }
+    for (const name of ['Stapellogik', 'Speicherung']) {
+      await step(name).getByRole('button', { name: 'Ergebnis freigeben' }).click();
+      await expect(step(name).getByText('Abgenommen', { exact: true })).toBeVisible();
+      if (revision === 1 && name === 'Stapellogik') expect((await verify()).status()).toBe(409);
+    }
+    const progress = (await readPlan()).progress;
+    const inputs = ['build', 'store'].map((key) => progress.find((p) => p.key === key)?.messageId);
+    await review.getByRole('button', { name: 'Schritt starten' }).click();
+    await expect(preview.getByText(/Freigegebenes Ergebnis/)).toHaveCount(2);
+    await preview.getByRole('button', { name: 'Schritt starten' }).click();
+    await expect(review.getByText(/2 freigegebene Vorgängerergebnisse/)).toBeVisible({
+      timeout: 12000,
+    });
+    const result = (await history()).find((h) => h.revision === revision && h.profileName === 'Iris');
+    expect(result?.sourceIds).toEqual(inputs);
+    expect(result?.stepName).toBe('Inventar prüfen');
+    const reply = (await feedData()).messages.find((m) => m.id === result?.messageId);
+    expect(reply?.agent?.stepName).toBe('Inventar prüfen');
+  };
+  await runInventory(1);
+  await expect(review.getByText(/29, 30 und 31/).last()).toBeVisible();
+  const checked = (await readPlan()).progress.find((p) => p.key === 'verify');
+  const approve = { planId, key: 'verify', jobId: checked?.jobId, confirm: true };
+  expect((await post(lead, path + '/plan/release', approve)).status()).toBe(400);
+  expect(
+    (await post(lead, path + '/plan/release', { ...approve, evidenceId: checked?.messageId })).status(),
+  ).toBe(404);
+  const evidence = await message('Prüfprotokoll · 29, 30, 31 und Wiederbeitritt geprüft.');
+  const confirm = review.getByRole('button', { name: 'Als bestanden bestätigen' });
+  await expect(confirm).toBeDisabled();
+  await review.getByRole('combobox').selectOption(evidence);
+  await confirm.click();
+  await expect(review.getByText('Bestanden', { exact: true })).toBeVisible();
+  await review.getByRole('button', { name: 'Als Wissen vorschlagen' }).click();
+  await expect(review.getByText('Als Wissen vorgeschlagen', { exact: true })).toBeVisible();
+
+  const completed = await readPlan();
+  const knowledge = completed.progress.find((p) => p.key === 'verify')?.knowledgeId;
+  expect((await feedData()).entries.find((e) => e.id === knowledge)?.approvedBy).toBeNull();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  await panel.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.screenshot({ path: info.outputPath('plan-mobile.png') });
+  await message('Neue Stapellogik', { kind: 'knowledge', entryId: entry, revision: 1 });
+  expect(await search()).toEqual([]);
+  expect((await verify()).status()).toBe(404);
+  await message('Inventar mit 40 Plätzen.', { kind: 'task', entryId: task.id, revision: 1 });
+  await expect(panel.getByRole('alert')).toContainText('geändert');
+  const changed = await readPlan();
+  expect(changed.current).toBeNull();
+  expect(changed.next.steps[0]).toMatchObject({ profileId: agent.id, manual: true });
+  expect(changed.next.steps[2]?.criteria).toContain('39, 40 und 41');
+  expect(changed.progress).toEqual([]);
+  expect((await verify()).status()).toBe(409);
+  await panel.getByRole('button', { name: 'Arbeitsplan schließen' }).click();
+  await page.getByRole('button', { name: 'Arbeitsplan', exact: true }).click();
+  await panel.getByRole('button', { name: 'Bearbeiten' }).click();
+  await panel.getByRole('button', { name: 'Entwurf speichern' }).click();
+  await panel.getByRole('button', { name: 'Plan freigeben' }).click();
+  await runInventory(2);
+  await expect(review.getByText(/39, 40 und 41/).last()).toBeVisible();
+  await expect(confirm).toBeDisabled();
+});
+
+test('Arbeitsplan · Rechte, gemeinsame Schritte, Eingabelimit und gesperrte Altversionen', async ({
+  page,
+  request,
+}) => {
+  const { lead, base, chat, task, agent, message, history, prepare } = await setup(page, 0);
+  const path = chat + '/entries/' + task.id;
+  const readPlan = async () => planData.parse(await (await lead.get(api + path + '/plan')).json());
+  const nova = agentProfile.parse(
+    await (
+      await post(lead, base + '/agents', { name: 'Nova', lead: false, instructions: 'Prüfe.' })
+    ).json(),
+  );
+  const email = 'plan@example.org',
+    password = randomUUID();
+  const link = z
+    .object({ url: z.url() })
+    .parse(await (await post(lead, base + '/invitations', { email, role: 'developer' })).json());
+  expect(
+    (
+      await post(request, 'invitations/accept', {
+        token: new URL(link.url).hash.slice(1),
+        name: 'Lea',
+        password,
+      })
+    ).ok(),
+  ).toBe(true);
+  await login(request, email, password);
+  const draft = (await readPlan()).next;
+  const initial = { previous: null, revision: 1, draft };
+  expect((await post(request, path + '/plan', initial)).status()).toBe(403);
+  expect((await post(lead, path + '/plan', initial)).ok()).toBe(true);
+  expect((await post(lead, path + '/plan', initial)).status()).toBe(409);
+  const first = (await readPlan()).previous;
+  const approve = (planId: string | null, client = lead) =>
+    post(client, path + '/plan/approve', { planId, confirm: true });
+  expect((await approve(first, request)).status()).toBe(403);
+  expect((await approve(first)).ok()).toBe(true);
+  const draftStep = (
+    planId: string | null,
+    profileId = agent.id,
+    revision = 1,
+    sourceIds: string[] = [],
+    client = lead,
+  ) =>
+    post(client, path + '/preview', {
+      planId,
+      planKey: 'build',
+      profileId,
+      version: 1,
+      revision,
+      sourceIds,
+    });
+  expect((await draftStep(first, nova.id)).status()).toBe(409);
+  const sources: string[] = [];
+  for (let n = 0; n < 5; n++) sources.push(await message('K'.repeat(9800)));
+  expect((await draftStep(first, agent.id, 1, sources)).status()).toBe(422);
+  const pending = agentPreview.parse(await (await draftStep(first)).json());
+  const plan = await prepare(pending.id);
+  const job = await accepted(await start(lead, plan, pending.id, randomUUID()));
+  const other = agentPreview.parse(await (await draftStep(first, agent.id, 1, [], request)).json());
+  expect((await start(request, await prepare(other.id, request), other.id, randomUUID())).status()).toBe(
+    409,
+  );
+  draft.steps[0]!.profileId = nova.id;
+  const edit = { previous: first, revision: 1, draft };
+  expect(
+    (
+      await post(request, path + '/plan', { ...edit, draft: { ...draft, goal: 'Ziel geändert' } })
+    ).status(),
+  ).toBe(403);
+  expect((await post(request, path + '/plan', edit)).ok()).toBe(true);
+  const second = await readPlan();
+  expect(second.approvedBy).toBeNull();
+  expect(second.current?.steps[0]?.manual).toBe(true);
+  expect((await history()).find((h) => h.jobId === job)).toMatchObject({
+    state: 'blocked',
+    billing: { state: 'released' },
+  });
+  expect((await draftStep(first)).status()).toBe(409);
+  expect((await approve(second.previous)).ok()).toBe(true);
+  const ready = agentPreview.parse(await (await draftStep(second.previous, nova.id)).json());
+  const queued = await accepted(await start(lead, await prepare(ready.id), ready.id, randomUUID()));
+  await message('Jetzt mit 40 Plätzen.', { kind: 'task', entryId: task.id, revision: 1 });
+  expect((await history()).find((h) => h.jobId === queued)).toMatchObject({
+    state: 'blocked',
+    billing: { state: 'released' },
+  });
+  const fresh = await readPlan();
+  expect(fresh.next.steps[0]).toMatchObject({ manual: true, profileId: nova.id });
+  expect(fresh.next.steps[2]!.criteria).toContain('39, 40 und 41');
+  expect(
+    (
+      await post(lead, path + '/plan', { revision: 2, previous: fresh.previous, draft: fresh.next })
+    ).ok(),
+  ).toBe(true);
+  const third = await readPlan();
+  expect((await draftStep(third.previous, nova.id, 2)).status()).toBe(409);
+  expect((await approve(third.previous)).ok()).toBe(true);
+  const current = agentPreview.parse(await (await draftStep(third.previous, nova.id, 2)).json());
+  expect(current.task).toContain('40 Plätzen');
+  expect(current.sources).toEqual([]);
+  const tariff = {
+    inputRate: '1',
+    outputRate: '1',
+    validUntil: new Date(Date.now() + 86400000).toISOString(),
+  };
+  expect((await lead.patch(api + 'billing/simulation', { headers, data: tariff })).ok()).toBe(true);
+  expect((await draftStep(third.previous, nova.id, 2)).status()).toBe(409);
+  expect((await history()).every((h) => h.state === 'blocked')).toBe(true);
 });

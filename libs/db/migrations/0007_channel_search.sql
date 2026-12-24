@@ -1,0 +1,1 @@
+CREATE INDEX "channel_text_search" ON "messages" USING gin (to_tsvector('german', "body"));

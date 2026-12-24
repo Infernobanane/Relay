@@ -1,3 +1,4 @@
+import { localProposal, checks } from './planner.ts';
 import { setTimeout as wait } from 'node:timers/promises';
 import { type AgentContext, simulationResult } from '../../../../libs/contracts/agents.ts';
 
@@ -24,7 +25,11 @@ export async function simulate(
     0,
   );
   return simulationResult.parse({
-    text: `Testantwort von ${profile.name} für Revision ${revision}. Ich habe ${contents} erhalten.`,
+    text: context.propose
+      ? JSON.stringify(localProposal(task.split('\n\nPlanungsauftrag · ')[0] ?? task))
+      : context.stepTitle
+        ? `${profile.name} · ${context.stepTitle} · Revision ${revision}\n${context.testStep ? checks(task) : 'Simuliertes Ergebnis für „' + context.stepTitle + '“. Die fachliche Prüfung steht aus.'}\n${sources.filter((s) => s.kind === 'handoff').length} freigegebene Vorgängerergebnisse berücksichtigt.`
+        : `Testantwort von ${profile.name} für Revision ${revision}. Ich habe ${contents} erhalten.`,
     usage: scenario === 'missing-usage' ? null : { inputCharacters },
   });
 }

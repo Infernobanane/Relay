@@ -10,6 +10,7 @@ import { channelAccess, ensureWriter, one } from '../access/permissions.ts';
 import { notify, notifyRuns } from '../chat/live.ts';
 import { appendMessage, lockChannel } from '../chat/append-message.ts';
 import { db, type Transaction } from '../database.ts';
+import { parseSuggestion, describePlan } from '../providers/planner.ts';
 import { simulate } from '../providers/simulation.ts';
 import { agentInput } from './context.ts';
 import { audit, finish, type Job } from './job-state.ts';
@@ -100,6 +101,9 @@ async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publ
       profileId: step.profileId,
       version: step.version,
       sourceIds: step.sourceIds,
+      planId: step.planId,
+      planKey: step.planKey,
+      propose: step.propose,
     },
     phase,
   );
@@ -219,6 +223,12 @@ async function complete(
       await finish(tx, job, 'blocked', 'publication_revoked', undefined, { inputCharacters }, outcome);
       return;
     }
+    const suggested = authorized.input.propose ? parseSuggestion(output.text) : undefined;
+    if (authorized.input.propose && !suggested) {
+      await finish(tx, job, 'failed', 'invalid_plan', undefined, { inputCharacters }, outcome);
+      return;
+    }
+    const text = suggested ? describePlan(suggested) : output.text;
     const saved = await finish(
       tx,
       job,
@@ -226,7 +236,8 @@ async function complete(
       reason,
       undefined,
       {
-        result: output.text,
+        result: text,
+        suggestion: suggested,
         inputCharacters,
       },
       outcome,
@@ -234,7 +245,7 @@ async function complete(
     if (!job.publishToChannel) return;
     // Saving the result and publishing it are one commit. No composer commands
     // or user-supplied author fields are processed for provider output.
-    await appendMessage(tx, authorized.channel, { origin: 'agent', jobId }, output.text);
+    await appendMessage(tx, authorized.channel, { origin: 'agent', jobId }, text);
     await audit(tx, saved, 'publish', 'channel_message');
     return job.channelId;
   });

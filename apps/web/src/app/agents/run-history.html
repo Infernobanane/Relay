@@ -3,7 +3,13 @@
   @for (item of records(); track item.jobId) {
     <div class="run">
       <div class="between flex-wrap gap-2">
-        <strong>{{ item.profileName }} · Versuch {{ item.attempt }}</strong>
+        <strong
+          >{{ item.profileName }}
+          @if (item.stepName) {
+            · {{ item.stepName }}
+          }
+          · Versuch {{ item.attempt }}</strong
+        >
         <span
           class="status"
           role="status"
@@ -38,10 +44,12 @@
         @case ('failed') {
           <p>
             {{
-              item.billing?.book === 'live'
-                ? (errors.get(item.failure ?? '') ??
-                  'OpenAI konnte keine vollständige Antwort liefern. Bitte prüfe die Abrechnung.')
-                : 'Die lokale Simulation ist fehlgeschlagen.'
+              item.failure === 'invalid_plan'
+                ? 'Der Planvorschlag war ungültig. Es wurde kein Schritt gestartet.'
+                : item.billing?.book === 'live'
+                  ? (errors.get(item.failure ?? '') ??
+                    'OpenAI konnte keine vollständige Antwort liefern. Bitte prüfe die Abrechnung.')
+                  : 'Die lokale Simulation ist fehlgeschlagen.'
             }}
           </p>
         }

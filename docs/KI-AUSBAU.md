@@ -1,6 +1,6 @@
 # Relay · Ausbauplan für KI und Integrationen
 
-**Stand der Umsetzung.** [Profile, lokale Vorschau, Warteschlange und Antworten im Chat](../README.md#atlas-lokal-testen) aus R01 bis R03 sowie die [Kostenverwaltung](../README.md#kosten-und-budgets) und [OpenAI-Anbindung](../README.md#openai-freigeben) aus R04 und R05 sind implementiert. Die Automatiktests verwenden simulierte Antworten. Der Owner entscheidet über den ersten kostenpflichtigen Test. Ab R06 beschreiben die Pakete den weiteren Ausbau. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
+**Stand der Umsetzung.** [Profile, lokale Vorschau, Warteschlange und Antworten im Chat](../README.md#atlas-lokal-testen) aus R01 bis R03 sowie die [Kostenverwaltung](../README.md#kosten-und-budgets) und [OpenAI-Anbindung](../README.md#openai-freigeben) aus R04 und R05 sind implementiert. Die Automatiktests verwenden simulierte Antworten. Der Owner entscheidet über den ersten kostenpflichtigen Test. R06 ergänzt [Arbeitspläne, belegte Abnahmen und manuelle Übergaben](../README.md#arbeitsplan-und-übergaben). Ab R07 beschreiben die Pakete den weiteren Ausbau. Die [technischen Arbeitspakete](KI-ARBEITSPAKETE.md) enthalten Abhängigkeiten, Datenmodell, API und Abnahmetests.
 
 ## Was das Team zuerst nutzen kann
 
@@ -94,12 +94,12 @@ Die Anzeige unterscheidet gemeldeten Verbrauch, offene Reservierungen und ungekl
 
 ## Welche Daten dürfen Relay verlassen?
 
-| Ziel                | Im ersten Ausbau erlaubt                                                                                                | Gesperrt oder gesondert freizugeben                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Modell-API          | Aktuelle Auftragsrevision, Profilanweisungen, ausdrücklich ausgewählte Beiträge und bestätigtes Wissen desselben Kanals | Gesamter Verlauf, andere Kanäle, Zugangsdaten, Fotos und Videos                                   |
-| GitHub              | Lesen ausgewählter Textdateien eines freigegebenen Repositorys an einem bestimmten Commit                               | Fremde Repositorys, gesperrte Pfade, direkte Änderungen an geschützten Branches                   |
-| Externer MCP-Server | Ein geprüftes Werkzeug mit den in der Vorschau sichtbaren Argumenten                                                    | Freie Zieladressen, beliebige Befehle und selbstständig entdeckte Werkzeuge                       |
-| Externer MCP-Client | Profilauflistung und gezielte Anfrage mit eigenen Berechtigungen                                                        | Allgemeine Chatabfrage, Zugriff über Benutzer-Cookies oder automatische Veröffentlichung im Kanal |
+| Ziel                | Im ersten Ausbau erlaubt                                                                                                        | Gesperrt oder gesondert freizugeben                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Modell-API          | Aktuelle Revision, Anweisungen, bestätigte Plandetails, ausgewählte Texte und freigegebene Vorgängerergebnisse desselben Kanals | Gesamter Verlauf, andere Kanäle, Zugangsdaten, Fotos und Videos                                   |
+| GitHub              | Lesen ausgewählter Textdateien eines freigegebenen Repositorys an einem bestimmten Commit                                       | Fremde Repositorys, gesperrte Pfade, direkte Änderungen an geschützten Branches                   |
+| Externer MCP-Server | Ein geprüftes Werkzeug mit den in der Vorschau sichtbaren Argumenten                                                            | Freie Zieladressen, beliebige Befehle und selbstständig entdeckte Werkzeuge                       |
+| Externer MCP-Client | Profilauflistung und gezielte Anfrage mit eigenen Berechtigungen                                                                | Allgemeine Chatabfrage, Zugriff über Benutzer-Cookies oder automatische Veröffentlichung im Kanal |
 
 Eine Lesefreigabe für Code oder Werkzeugausgaben erlaubt die Weitergabe an einen Modellanbieter erst nach eigener Freigabe. Die Projektleitung muss auch den Empfängerkreis eines Kanals berücksichtigen. Ist die Quelle für diesen Kreis zu vertraulich, bleibt sie aus Anfrage und Kanalantwort ausgeschlossen. Quellenangaben dürfen keine gesperrten Namen, Pfade oder Ausschnitte preisgeben.
 

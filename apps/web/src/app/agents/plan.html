@@ -1,0 +1,330 @@
+<dialog
+  #dialog
+  aria-labelledby="plan-heading"
+  (close)="close()"
+  (cancel)="busy() ? $event.preventDefault() : undefined"
+>
+  <header class="between">
+    <div>
+      <p class="eyebrow">Auftrag · Revision {{ task()?.revision }}</p>
+      <h2 id="plan-heading">Arbeitsplan</h2>
+    </div>
+    <div class="inline-row">
+      @if (!editing()) {
+        <button class="icon" aria-label="Plan aktualisieren" [disabled]="busy()" (click)="load()">
+          <svg lucideRefreshCw />
+        </button>
+      }
+      <button
+        class="icon"
+        aria-label="Arbeitsplan schließen"
+        [disabled]="busy()"
+        (click)="dialog.close()"
+      >
+        <svg lucideX />
+      </button>
+    </div>
+  </header>
+  @if (obsolete()) {
+    <p role="alert">Der Auftrag hat sich geändert. Öffne den Plan an der aktuellen Revision.</p>
+  } @else if (data(); as info) {
+    @if (editing()) {
+      <div class="stack">
+        <label
+          >Planziel<textarea
+            maxlength="400"
+            [(ngModel)]="draft.goal"
+            [disabled]="!ws.lead()"
+            rows="2"
+          ></textarea>
+        </label>
+        @for (step of draft.steps; track step.key; let i = $index) {
+          <section class="stack">
+            <div class="plan-row">
+              <strong>Schritt {{ i + 1 }}</strong>
+              @if (ws.lead() && draft.steps.length > 1) {
+                <button class="link" (click)="remove(step.key)">Entfernen</button>
+              }
+            </div>
+            <div class="grid-fields">
+              <label
+                >Titel<input maxlength="80" [disabled]="!ws.lead()" [(ngModel)]="step.title"
+              /></label>
+              <label
+                >Profil<select [ngModel]="step.profileId ?? ''" (ngModelChange)="assign(step, $event)">
+                  <option value="" disabled>Profil wählen</option>
+                  @for (agent of agents(); track agent.id) {
+                    <option [value]="agent.id">
+                      {{ agent.name }} ·
+                      {{ agent.connection.key === 'openai' ? 'OpenAI' : 'Simulation' }}
+                    </option>
+                  }
+                </select></label
+              >
+              <label
+                >Ergebnis<textarea
+                  rows="2"
+                  maxlength="320"
+                  [(ngModel)]="step.result"
+                  [disabled]="!ws.lead()"
+                ></textarea>
+              </label>
+              <label
+                >Abnahmekriterien<textarea
+                  rows="2"
+                  maxlength="320"
+                  [(ngModel)]="step.criteria"
+                  [disabled]="!ws.lead()"
+                ></textarea>
+              </label>
+            </div>
+            <label class="inline-row"
+              ><input type="checkbox" [(ngModel)]="step.test" [disabled]="!ws.lead()" />Prüfschritt mit
+              Beleg</label
+            >
+            @if (draft.steps.length > 1) {
+              <fieldset>
+                <legend>Vorgänger</legend>
+                <div class="inline-row flex-wrap">
+                  @for (other of draft.steps; track other.key; let j = $index) {
+                    @if (other.key !== step.key) {
+                      <label class="inline-row"
+                        ><input
+                          #box
+                          type="checkbox"
+                          [checked]="step.requires.includes(other.key)"
+                          [disabled]="!ws.lead()"
+                          (change)="depend(step, other.key, box.checked)"
+                        />{{ j + 1 }} · {{ other.title }}</label
+                      >
+                    }
+                  }
+                </div>
+              </fieldset>
+            }
+          </section>
+        }
+        @if (ws.lead() && draft.steps.length < limit) {
+          <button class="secondary" (click)="add()"><svg lucidePlus />Schritt hinzufügen</button>
+        }
+        <p class="small">
+          Speichern erstellt eine neue Version. Wartende Schritte der bisherigen Version werden gesperrt.
+          Die Projektleitung muss den neuen Stand freigeben.
+        </p>
+        <div class="plan-row">
+          <button class="secondary" [disabled]="busy()" (click)="editing.set(false); load()">
+            Abbrechen
+          </button>
+          <button class="primary" [disabled]="busy()" (click)="save()">Entwurf speichern</button>
+        </div>
+      </div>
+    } @else {
+      @let plan = info.current ?? info.next;
+      <div class="intro">
+        <div class="plan-row">
+          <strong>{{
+            info.current
+              ? 'Version ' + info.version
+              : info.proposedBy
+                ? 'Vorschlag von ' + info.proposedBy
+                : 'Lokale Vorlage'
+          }}</strong>
+          <span>{{ info.approvedBy ? 'Freigegeben von ' + info.approvedBy : 'Entwurf' }}</span>
+        </div>
+        <h3>{{ plan.goal }}</h3>
+        @if (info.approvedBy) {
+          <div class="inline-row">
+            <div class="meter" aria-hidden="true">
+              @for (s of plan.steps; track s.key) {
+                <span [class.done]="progress(s.key)?.releasedBy"></span>
+              }
+            </div>
+            <small>{{ done() }} von {{ plan.steps.length }} abgenommen</small>
+          </div>
+        } @else {
+          <p>
+            Jeder Schritt wird einzeln gestartet. Nur geprüfte Ergebnisse gelangen zum nächsten Profil.
+          </p>
+        }
+      </div>
+      <div class="steps">
+        @for (step of plan.steps; track step.key; let i = $index) {
+          @let agent = this.agent(step);
+          @let valid = agent && agent.version === step.version;
+          @let status = progress(step.key);
+          @let wait = waiting(step);
+          <section [attr.aria-label]="step.title">
+            <div class="plan-row">
+              <div class="inline-row">
+                <span class="number" [class.ready]="status?.releasedBy">
+                  @if (status?.releasedBy) {
+                    <svg lucideCheck />
+                  } @else {
+                    {{ i + 1 }}
+                  }
+                </span>
+                <div>
+                  <h3>{{ step.title }}</h3>
+                  <div class="small">
+                    {{ valid ? agent?.name : 'Profil neu wählen' }} ·
+                    {{ agent?.connection?.key === 'openai' ? 'OpenAI' : 'Simulation'
+                    }}{{ step.manual ? ' · Manuell' : '' }}
+                  </div>
+                </div>
+              </div>
+              @if (status?.releasedBy) {
+                <strong class="accent">{{ step.test ? 'Bestanden' : 'Abgenommen' }}</strong>
+              } @else if (status?.messageId) {
+                <strong class="accent">Zur Prüfung</strong>
+              } @else if (
+                status && ['queued', 'dispatching', 'claimed', 'stopping'].includes(status.state)
+              ) {
+                <strong role="status">In Arbeit</strong>
+              } @else if (info.approvedBy && !wait && valid) {
+                <button class="secondary" [disabled]="busy()" (click)="start(step)">
+                  Schritt starten <svg lucideArrowRight />
+                </button>
+              } @else if (wait) {
+                <span class="small">Wartet auf {{ wait }}</span>
+              }
+            </div>
+            <p>{{ step.result }}</p>
+            <details>
+              <summary>
+                {{ step.test ? 'Prüfkriterien' : 'Abnahme'
+                }}{{ cost(step.key) ? ' · Bis ' + money(cost(step.key)!.maximum) : '' }}
+              </summary>
+              <p>{{ step.criteria }}</p>
+              @if (step.requires.length) {
+                <p class="small">Benötigte Ergebnisse</p>
+                @for (s of plan.steps; track s.key) {
+                  @if (step.requires.includes(s.key)) {
+                    <p>{{ s.title }} · {{ progress(s.key)?.releasedBy ? 'Freigegeben' : 'Offen' }}</p>
+                  }
+                }
+              }
+            </details>
+            @if (status?.messageId; as resultId) {
+              <div class="answer">
+                <p>{{ feed.byId().get(resultId)?.body }}</p>
+                @if (status?.releasedBy) {
+                  <p class="small">Bestätigt von {{ status?.releasedBy }}</p>
+                  @if (status?.evidenceId; as evidenceId) {
+                    <p>Beleg · {{ feed.byId().get(evidenceId)?.body }}</p>
+                  }
+                  @if (status?.knowledgeId) {
+                    <small>Als Wissen vorgeschlagen</small>
+                  } @else {
+                    <button
+                      class="link"
+                      [disabled]="busy()"
+                      (click)="change('/knowledge', { planId: info.previous, key: step.key })"
+                    >
+                      Als Wissen vorschlagen
+                    </button>
+                  }
+                } @else if (ws.lead() && feed.byId().has(resultId)) {
+                  @if (step.test) {
+                    <label
+                      >Beleg aus dem Kanal
+                      <select
+                        [ngModel]="proofs.get(step.key) ?? ''"
+                        (ngModelChange)="proofs.set(step.key, $event)"
+                      >
+                        <option value="">Menschlichen Prüfbericht wählen</option>
+                        @for (message of evidence(); track message.id) {
+                          <option [value]="message.id">
+                            {{ message.author }} · {{ message.body.slice(0, 100) }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                    @if (proofs.get(step.key); as proofId) {
+                      <p>{{ feed.byId().get(proofId)?.body }}</p>
+                    }
+                    <p class="small">
+                      Bestätige nur tatsächlich durchgeführte Tests. Ein Prüfplan allein genügt nicht.
+                    </p>
+                  }
+                  <button
+                    class="secondary"
+                    [disabled]="busy() || (step.test && !proofs.get(step.key))"
+                    (click)="
+                      change('/release', {
+                        planId: info.previous,
+                        key: step.key,
+                        jobId: status?.jobId,
+                        confirm: true,
+                        evidenceId: proofs.get(step.key),
+                      })
+                    "
+                  >
+                    {{ step.test ? 'Als bestanden bestätigen' : 'Ergebnis freigeben' }}
+                  </button>
+                }
+              </div>
+            } @else if (
+              status && ['uncertain', 'blocked', 'failed', 'cancelled'].includes(status.state)
+            ) {
+              <p class="danger">
+                Kein freigegebenes Ergebnis. Prüfe vor einem neuen Versuch den Lauf am Auftrag.
+              </p>
+            }
+          </section>
+        }
+      </div>
+      @if (info.current) {
+        <div class="plan-row totals">
+          <strong>Obergrenze für je einen Versuch</strong>
+          @for (total of totals(); track total.name) {
+            <span
+              >{{ total.name }} · {{ total.amount }}
+              @if (total.remaining; as left) {
+                <small class="block">Im Projekt frei · {{ money(left) }}</small>
+              }
+            </span>
+          }
+        </div>
+        <p class="small">
+          Inklusive möglicher Quellen. Erst beim Start reserviert Relay den Betrag der konkreten
+          Vorschau.
+        </p>
+      }
+      <footer class="plan-row">
+        <button class="link" [disabled]="busy()" (click)="start()">
+          <svg lucideBot />Plan vorschlagen
+        </button>
+        <div class="inline-row flex-wrap">
+          @if (ws.lead() && info.current) {
+            <button class="secondary" (click)="edit(info.next)" [disabled]="busy()">
+              {{ info.proposedBy ? 'Vorschlag übernehmen' : 'Neu planen' }}
+            </button>
+          }
+          @if (ws.lead() || info.approvedBy) {
+            <button
+              [class]="info.current ? 'secondary' : 'primary'"
+              (click)="edit(plan)"
+              [disabled]="busy()"
+            >
+              <svg lucidePencil />{{ ws.lead() ? 'Bearbeiten' : 'Profile zuweisen' }}
+            </button>
+          }
+          @if (ws.lead() && !info.approvedBy && info.current) {
+            <button
+              class="primary"
+              [disabled]="busy()"
+              (click)="change('/approve', { planId: info.previous, confirm: true })"
+            >
+              Plan freigeben
+            </button>
+          }
+        </div>
+      </footer>
+    }
+  } @else if (!error()) {
+    <p role="status">Plan wird geladen …</p>
+  }
+  @if (error()) {
+    <p class="danger mt-3" role="alert">{{ error() }}</p>
+  }
+</dialog>

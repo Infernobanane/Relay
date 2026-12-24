@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { LucideBot, LucideX } from '@lucide/angular';
+import { knowledgeHits } from '../../../../../libs/contracts/plans';
 import { type Entry } from '../../../../../libs/contracts/relay';
 import {
   agentPreview,
@@ -31,6 +32,15 @@ export class AgentPreviewDialog {
     () =>
       this.ws.activeAgents().find((agent) => agent.id === this.profileId())?.connection.key === 'openai',
   );
+  protected readonly purpose = signal<{
+    propose?: boolean;
+    planId?: string;
+    planKey?: string;
+    profileId?: string;
+  }>({});
+  protected readonly hits = signal<string[] | null>(null);
+  protected readonly searchError = signal('');
+  private searchTicket = 0;
   protected readonly selection = signal<string[]>([]);
   protected readonly limit = maxSources;
   protected readonly preview = signal<AgentPreview | undefined>(undefined);
@@ -74,8 +84,36 @@ export class AgentPreviewDialog {
   private path = '';
   private request = 0;
 
-  open(entry: Entry, channelId: string) {
-    const profile = this.ws.coordinator();
+  protected async search(raw: string) {
+    const query = raw.trim();
+    const ticket = ++this.searchTicket;
+    this.searchError.set('');
+    if (!query) {
+      this.hits.set(null);
+      return;
+    }
+    try {
+      const data = await this.ws.api.request(
+        'channels/' + this.channelId + '/knowledge?q=' + encodeURIComponent(query),
+        knowledgeHits,
+      );
+      if (ticket === this.searchTicket) this.hits.set(data.map((d) => d.id));
+    } catch (error) {
+      if (ticket === this.searchTicket) this.searchError.set(failure(error));
+    }
+  }
+
+  open(
+    entry: Entry,
+    channelId: string,
+    purpose: { propose?: boolean; planId?: string; planKey?: string; profileId?: string } = {},
+  ) {
+    const profile = purpose.profileId
+      ? this.ws.activeAgents().find((a) => a.id === purpose.profileId)
+      : this.ws.coordinator();
+    this.purpose.set(purpose);
+    this.hits.set(null);
+    this.searchError.set('');
     if (!profile) return;
     this.task.set(entry);
     this.channelId = channelId;
@@ -87,6 +125,7 @@ export class AgentPreviewDialog {
   }
 
   protected reset() {
+    this.searchTicket++;
     this.request++;
     this.plan.set(undefined);
     this.starting.set(false);
@@ -121,6 +160,7 @@ export class AgentPreviewDialog {
         profileId: profile.id,
         version: profile.version,
         sourceIds: this.selection(),
+        ...this.purpose(),
       });
       if (ticket === this.request) this.preview.set(data);
     } catch (error) {

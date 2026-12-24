@@ -5,7 +5,11 @@
   (cancel)="starting() ? $event.preventDefault() : undefined"
 >
   <div class="between">
-    <h2 id="preview-title">Auftrag prüfen</h2>
+    <h2 id="preview-title">
+      {{
+        purpose().propose ? 'Plan vorschlagen' : purpose().planId ? 'Schritt prüfen' : 'Auftrag prüfen'
+      }}
+    </h2>
     <button class="icon" [disabled]="starting()" aria-label="Schließen" (click)="dialog.close()">
       <svg lucideX />
     </button>
@@ -21,8 +25,8 @@
       } @else {
         <strong class="inline-row"><svg lucideBot />Simulation</strong>
         <span
-          >Die Simulation ist lokal und kostenlos. Der Schnelltest bleibt hier. Wenn du den Lauf
-          startest, teilst du die Antwort mit allen in <strong>#{{ ws.selected()?.name }}</strong
+          >Die Simulation ist lokal und kostenlos. Wenn du den Lauf startest, teilst du die Antwort mit
+          allen in <strong>#{{ ws.selected()?.name }}</strong
           >, auch mit Gästen.</span
         >
       }
@@ -32,7 +36,7 @@
         Der Auftrag, das Profil oder eine Quelle hat sich geändert. Bitte öffne die Vorschau erneut.
       </p>
     } @else {
-      @if (ws.activeAgents().length > 1) {
+      @if (!purpose().planId && !purpose().propose && ws.activeAgents().length > 1) {
         <label
           >Agent
           <select #agent [disabled]="starting()" (change)="profileId.set(agent.value); load()">
@@ -48,26 +52,46 @@
         <details>
           <summary>Quellen auswählen · {{ selection().length }} von {{ limit }}</summary>
           <p class="small">Nur Text aus diesem Kanal. Anhänge bleiben privat.</p>
+          <div class="inline-row my-2">
+            <input
+              type="search"
+              aria-label="Bestätigtes Wissen suchen"
+              placeholder="Bestätigtes Wissen suchen"
+              maxlength="120"
+              #term
+              (keydown.enter)="search(term.value)"
+              (input)="!term.value && search('')"
+            />
+            <button class="secondary" (click)="search(term.value)">Suchen</button>
+          </div>
+          @if (searchError()) {
+            <p role="alert">{{ searchError() }}</p>
+          }
+          @if (hits()?.length === 0) {
+            <p class="small">Keine bestätigten Treffer in diesem Kanal.</p>
+          }
           <div class="choices">
             @for (source of sources(); track source.id) {
-              <label class="inline-row">
-                <input
-                  type="checkbox"
-                  #box
-                  [checked]="selection().includes(source.id)"
-                  [disabled]="
-                    starting() || (!selection().includes(source.id) && selection().length >= limit)
-                  "
-                  (change)="select(source.id, box.checked)"
-                />
-                <span class="min-w-0">
-                  <small
-                    >{{ source.kind ? 'Bestätigtes Wissen' : source.author }} ·
-                    {{ source.createdAt | date: 'dd.MM., HH:mm' }}</small
-                  >
-                  <span class="block truncate">{{ source.body }}</span>
-                </span>
-              </label>
+              @if (!hits() || hits()?.includes(source.id)) {
+                <label class="inline-row">
+                  <input
+                    type="checkbox"
+                    #box
+                    [checked]="selection().includes(source.id)"
+                    [disabled]="
+                      starting() || (!selection().includes(source.id) && selection().length >= limit)
+                    "
+                    (change)="select(source.id, box.checked)"
+                  />
+                  <span class="min-w-0">
+                    <small
+                      >{{ source.kind ? 'Bestätigtes Wissen' : source.author }} ·
+                      {{ source.createdAt | date: 'dd.MM., HH:mm' }}</small
+                    >
+                    <span class="block truncate">{{ source.body }}</span>
+                  </span>
+                </label>
+              }
             }
           </div>
         </details>
@@ -101,8 +125,14 @@
         @for (source of info.sources; track source.id) {
           <section>
             <h3>
-              {{ source.kind === 'knowledge' ? 'Wissen · Revision ' + source.revision : 'Beitrag' }} ·
-              Quelle {{ $index + 1 }}
+              {{
+                source.kind === 'handoff'
+                  ? 'Freigegebenes Ergebnis'
+                  : source.kind === 'knowledge'
+                    ? 'Wissen · Revision ' + source.revision
+                    : 'Beitrag'
+              }}
+              · Quelle {{ $index + 1 }}
             </h3>
             <p>{{ source.body }}</p>
           </section>
@@ -160,7 +190,7 @@
       @if (!stale() && !result()) {
         @if (error()) {
           <button class="secondary" (click)="load()">Vorschau erneuern</button>
-        } @else if (!plan() && !external()) {
+        } @else if (!plan() && !external() && !purpose().planId && !purpose().propose) {
           <button class="secondary" [disabled]="busy() || !preview()" (click)="simulate()">
             Simulation testen
           </button>
@@ -180,7 +210,11 @@
                     : 'Mit OpenAI starten'
                   : plan()?.latest
                     ? 'Erneut starten'
-                    : 'Lauf starten'
+                    : purpose().propose
+                      ? 'Planung starten'
+                      : purpose().planId
+                        ? 'Schritt starten'
+                        : 'Lauf starten'
             }}
           </button>
         }

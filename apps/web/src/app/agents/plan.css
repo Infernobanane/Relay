@@ -1,0 +1,143 @@
+dialog {
+  width: min(94vw, 48rem);
+  max-height: 92dvh;
+  overflow-y: auto;
+  padding: clamp(0.95rem, 3vw, 1.65rem);
+}
+.eyebrow,
+.accent,
+.link {
+  color: var(--accent);
+}
+.eyebrow {
+  font-size: 0.82rem;
+  font-weight: 650;
+  margin-bottom: 0.3rem;
+}
+.plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.intro,
+section {
+  border-radius: 0.85rem;
+  padding: 1rem 1.15rem;
+}
+.intro {
+  background: var(--tint);
+  font-size: 0.85rem;
+}
+.intro .plan-row {
+  color: var(--accent);
+}
+.intro h3 {
+  margin: 0.5rem 0;
+  font-size: 1.13rem;
+}
+.meter {
+  display: flex;
+  flex: 1;
+  gap: 0.28rem;
+}
+.meter span {
+  height: 0.35rem;
+  flex: 1;
+  border-radius: 1rem;
+  background: var(--stroke);
+}
+.meter .done,
+.number.ready {
+  background: var(--cta);
+  color: var(--ink);
+}
+.steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.72rem;
+  margin: 1rem 0;
+}
+section {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 0.875rem;
+  min-width: 0;
+}
+section p {
+  margin: 0.6rem 0 0.32rem;
+  white-space: pre-wrap;
+}
+.number {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.72rem;
+  font-weight: 700;
+  background: var(--tint);
+  color: var(--accent);
+}
+summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.link {
+  padding-inline: 0.15rem;
+}
+.answer {
+  border-top: 1px solid var(--line);
+  margin-top: 0.65rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.answer button {
+  justify-self: start;
+}
+footer {
+  padding-top: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.totals {
+  margin-bottom: 0.35rem;
+  font-size: 0.875rem;
+}
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+textarea,
+.answer select {
+  margin-top: 0.4rem;
+}
+.grid-fields {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+legend {
+  margin-bottom: 0.4rem;
+}
+@media (max-width: 570px) {
+  .grid-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  section,
+  .intro {
+    padding: 0.8rem;
+  }
+  .plan-row button {
+    max-width: 100%;
+  }
+  footer button,
+  footer .inline-row {
+    width: 100%;
+  }
+  .plan-row > .inline-row {
+    min-width: 0;
+  }
+}

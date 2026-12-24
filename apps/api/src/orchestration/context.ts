@@ -1,6 +1,10 @@
-import { and, eq, gt, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
+import { handoffs, readTexts, lastPlan } from './planning.ts';
+import { BillingError, calculate } from '../billing/ledger.ts';
+import { stepTask, plannerInstruction } from '../../../../libs/contracts/plans.ts';
+import { units } from '../../../../libs/contracts/billing.ts';
+import { and, eq, gt } from 'drizzle-orm';
 import { agentContext, type PreviewRequest } from '../../../../libs/contracts/agents.ts';
-import { agentPreviews, entries, messages, revisions } from '../../../../libs/db/schema.ts';
+import { agentPreviews, entries, messages, revisions, taskPlans } from '../../../../libs/db/schema.ts';
 import { checkId, conflict, one } from '../access/permissions.ts';
 import type { Transaction } from '../database.ts';
 import { profiles } from './profiles.ts';
@@ -66,32 +70,51 @@ export async function agentInput(
   );
   if (task.revision !== selection.revision) conflict();
 
-  const rows = selection.sourceIds.length
-    ? await tx
-        .select({ id: messages.id, body: messages.body, revision: revisions.revision })
-        .from(messages)
-        .leftJoin(revisions, eq(revisions.messageId, messages.id))
-        .leftJoin(entries, eq(entries.id, revisions.entryId))
-        .where(
-          and(
-            eq(messages.channelId, channelId),
-            eq(messages.origin, 'human'),
-            inArray(messages.id, selection.sourceIds),
-            ne(messages.body, ''),
-            or(
-              isNull(revisions.id),
-              and(
-                eq(entries.kind, 'knowledge'),
-                isNotNull(entries.approvedBy),
-                eq(entries.revision, revisions.revision),
-              ),
-            ),
-          ),
-        )
-    : [];
-  const sources = selection.sourceIds.map((id) => {
-    const item = one(rows.filter((row) => row.id === id));
-    return { ...item, kind: item.revision === null ? 'message' : 'knowledge' };
+  const sources = await readTexts(tx, channelId, selection.sourceIds);
+  const base = { profile, entryId, revision: task.revision, task: task.body, sources };
+  if (selection.propose) {
+    if (!profile.lead) conflict();
+    return agentContext.parse({
+      ...base,
+      propose: true,
+      task: task.body + '\n\nPlanungsauftrag · ' + plannerInstruction,
+    });
+  }
+  if (!selection.planId || !selection.planKey) return agentContext.parse(base);
+  const plan = one(
+    await tx
+      .select()
+      .from(taskPlans)
+      .where(
+        and(
+          eq(taskPlans.id, selection.planId),
+          eq(taskPlans.entryId, entryId),
+          eq(taskPlans.channelId, channelId),
+          eq(taskPlans.revision, task.revision),
+        ),
+      ),
+  );
+  if (!plan.approvedBy) conflict();
+  const step = one(plan.draft.steps.filter((s) => s.key === selection.planKey));
+  if (step.profileId !== profile.id || step.version !== profile.version) conflict();
+  const prior = await handoffs(tx, plan, step.key);
+  const context = agentContext.parse({
+    ...base,
+    stepTitle: step.title,
+    testStep: step.test,
+    task: stepTask(task.body, plan.draft.goal, step),
+    sources: [...sources, ...prior],
   });
-  return agentContext.parse({ profile, entryId, revision: task.revision, task: task.body, sources });
+  if (phase === 'start') {
+    if ((await lastPlan(tx, entryId))?.id !== plan.id) conflict();
+    const approved = one(plan.costs.filter((p) => p.key === step.key));
+    const q = await calculate(tx, context, projectId);
+    if (
+      approved.priceId !== q.priceId ||
+      approved.grantId !== q.grantId ||
+      units(q.maximumCost) > units(approved.maximum)
+    )
+      throw new BillingError('PRICE_CHANGED');
+  }
+  return context;
 }

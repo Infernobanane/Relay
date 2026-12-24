@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { numeric, jsonb } from 'drizzle-orm/pg-core';
+import type { PlanDraft, StepCost, Suggestion } from '../contracts/plans.ts';
 import type { Quote } from '../contracts/billing.ts';
 import {
   check,
@@ -152,6 +153,7 @@ export const messages = pgTable(
       columns: [t.channelId, t.jobId],
       foreignColumns: [jobs.channelId, jobs.id],
     }),
+    index('channel_text_search').using('gin', sql`to_tsvector('german', ${t.body})`),
     unique().on(t.channelId, t.position),
     unique().on(t.channelId, t.userId, t.clientMessageId),
     unique().on(t.channelId, t.id),
@@ -295,6 +297,42 @@ export const agentLeads = pgTable(
   ],
 );
 
+export const taskPlans = pgTable(
+  'task_plans',
+  {
+    id: id(),
+    channelId: uuid().notNull(),
+    entryId: uuid().notNull(),
+    revision: integer().notNull(),
+    version: integer().notNull(),
+    draft: jsonb().$type<PlanDraft>().notNull(),
+    costs: jsonb().$type<StepCost[]>().notNull(),
+    createdBy: text()
+      .notNull()
+      .references(() => user.id),
+    approvedBy: text().references(() => user.id),
+    createdAt: created(),
+    approvedAt: instant(),
+  },
+  (t) => [
+    unique().on(t.entryId, t.version),
+    foreignKey({
+      name: 'plan_entry_fk',
+      columns: [t.channelId, t.entryId],
+      foreignColumns: [entries.channelId, entries.id],
+    }),
+    foreignKey({
+      name: 'plan_revision_fk',
+      columns: [t.entryId, t.revision],
+      foreignColumns: [revisions.entryId, revisions.revision],
+    }),
+  ],
+);
+const planning = () => ({
+  propose: boolean().notNull().default(false),
+  planId: uuid().references(() => taskPlans.id),
+  planKey: text(),
+});
 // Only references are retained for revalidation, never a copy of the channel text.
 export const agentPreviews = pgTable(
   'agent_previews',
@@ -312,6 +350,7 @@ export const agentPreviews = pgTable(
     sourceIds: uuid().array().notNull(),
     expiresAt: instant().notNull(),
     quote: jsonb().$type<Quote>(),
+    ...planning(),
   },
   (t) => [
     index().on(t.expiresAt),
@@ -375,11 +414,17 @@ export const runSteps = pgTable(
     id: id(),
     ...runRef(),
     position: integer().notNull(),
+    ...planning(),
+    handoffIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     profileId: uuid().notNull(),
     version: integer().notNull(),
     sourceIds: uuid().array().notNull(),
   },
   (t) => [
+    index().on(t.planId, t.planKey),
     unique().on(t.runId, t.position),
     unique().on(t.runId, t.id),
     foreignKey({
@@ -444,6 +489,7 @@ export const jobs = pgTable(
     dispatchedAt: instant(),
     finishedAt: instant(),
     result: text(),
+    suggestion: jsonb().$type<Suggestion>(),
     inputCharacters: integer(),
   },
   (t) => [
@@ -462,6 +508,30 @@ export const jobs = pgTable(
       foreignColumns: [runSteps.runId, runSteps.id],
     }),
   ],
+);
+
+export const releases = pgTable(
+  'plan_releases',
+  {
+    planId: uuid()
+      .notNull()
+      .references(() => taskPlans.id),
+    key: text().notNull(),
+    jobId: uuid()
+      .notNull()
+      .unique()
+      .references(() => jobs.id),
+    messageId: uuid()
+      .notNull()
+      .references(() => messages.id),
+    approvedBy: text()
+      .notNull()
+      .references(() => user.id),
+    evidenceId: uuid().references(() => messages.id),
+    knowledgeId: uuid().references(() => entries.id),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.planId, t.key] })],
 );
 
 // Several request keys may refer to a single job. Never reuse a key for a

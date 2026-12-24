@@ -22,6 +22,7 @@ import { attachLive } from './chat/live.ts';
 import { scheduleCleanup } from './storage/cleanup.ts';
 import { AgentsController } from './orchestration/agents-controller.ts';
 import { PreviewController } from './orchestration/preview-controller.ts';
+import { PlansController } from './orchestration/plans-controller.ts';
 import { RunsController } from './orchestration/runs-controller.ts';
 import { startWorkers } from './orchestration/worker.ts';
 import { BillingError } from './billing/ledger.ts';
@@ -76,6 +77,7 @@ class ApiErrors implements ExceptionFilter {
     AgentsController,
     PreviewController,
     RunsController,
+    PlansController,
     BillingController,
   ],
 })

@@ -38,10 +38,30 @@ import { notifyRuns } from '../chat/live.ts';
 import { currentPreview } from './context.ts';
 import { audit, finish, receiptFor } from './job-state.ts';
 import { abortLocal } from './worker.ts';
+import { lockChannel } from '../chat/append-message.ts';
+import { checkAvailable, stepName } from './planning.ts';
 import { reserve } from '../billing/ledger.ts';
 
-function fingerprint(selection: { profileId: string; version: number; sourceIds: string[] }) {
-  return digest(JSON.stringify([selection.profileId, selection.version, selection.sourceIds]));
+function fingerprint(selection: {
+  profileId: string;
+  version: number;
+  sourceIds: string[];
+  planId: string | null;
+  planKey: string | null;
+  propose: boolean;
+}) {
+  return digest(
+    JSON.stringify([
+      selection.profileId,
+      selection.version,
+      selection.sourceIds,
+      ...(selection.propose
+        ? ['proposal']
+        : selection.planId
+          ? [selection.planId, selection.planKey]
+          : []),
+    ]),
+  );
 }
 
 async function latest(tx: Transaction, stepId: string) {
@@ -63,8 +83,11 @@ export class RunsController {
     return db.transaction(async (tx) => {
       const { projectId, role } = await channelAccess(person.id, channelId, tx);
       ensureWriter(role);
-      const { selection } = await currentPreview(tx, person, channelId, previewId);
-      const { entryId, revision, profileId, version, sourceIds } = selection;
+      const { selection, input } = await currentPreview(tx, person, channelId, previewId);
+      const { entryId, revision, profileId, version, sourceIds, planId, planKey, propose } = selection;
+      const handoffIds = input.sources
+        .filter((source) => source.kind === 'handoff')
+        .map((source) => source.id);
       const hash = fingerprint(selection);
       const userId = person.id;
       // Concurrent preparations from multiple tabs converge on the first step.
@@ -88,7 +111,19 @@ export class RunsController {
       const runId = run.id;
       await tx
         .insert(runSteps)
-        .values({ projectId, channelId, runId, position: 1, profileId, version, sourceIds })
+        .values({
+          projectId,
+          channelId,
+          runId,
+          position: 1,
+          profileId,
+          version,
+          sourceIds,
+          planId,
+          planKey,
+          propose,
+          handoffIds,
+        })
         .onConflictDoNothing();
       const step = one(
         await tx
@@ -157,6 +192,10 @@ export class RunsController {
           .from(runSteps)
           .where(and(eq(runSteps.runId, run.id), eq(runSteps.id, stepId))),
       );
+      if (step.planId || step.propose) {
+        if (!data.publishToChannel) throw new ForbiddenException();
+        await lockChannel(tx, run.channelId);
+      }
       const { selection, input } = await currentPreview(
         tx,
         person,
@@ -180,6 +219,7 @@ export class RunsController {
         accepted = last;
       } else {
         if (data.attempt !== (last?.attempt ?? 0) + 1 || (last && isPending(last.state))) conflict();
+        if (step.planId && step.planKey) await checkAvailable(tx, step.planId, step.planKey);
         accepted = one(
           await tx
             .insert(jobs)
@@ -246,13 +286,14 @@ export class RunsController {
     const { id: userId } = await requireUser(req);
     const { role } = await channelAccess(userId, channelId);
     ensureWriter(role);
-    return db
+    const records = await db
       .select({
         jobId: jobs.id,
         failure: sql<
           string | null
         >`case when ${jobs.state}='failed' then (select ${auditEvents.reason} from ${auditEvents} where ${auditEvents.jobId}=${jobs.id} and ${auditEvents.action}='finish' order by ${auditEvents.createdAt} desc limit 1) end`,
         messageId: messages.id,
+        stepName,
         billing: {
           book: reservations.book,
           state: reservations.state,
@@ -270,7 +311,7 @@ export class RunsController {
         startedBy: user.name,
         sourceIds: sql<
           string[]
-        >`case when ${jobs.state} = 'blocked' then '{}'::uuid[] else ${runSteps.sourceIds} end`,
+        >`case when ${jobs.state} = 'blocked' then '{}'::uuid[] else ${runSteps.sourceIds} || ${runSteps.handoffIds} end`,
         attempt: jobs.attempt,
         state: jobs.state,
         createdAt: jobs.createdAt,
@@ -296,5 +337,6 @@ export class RunsController {
       )
       .where(and(eq(jobs.channelId, channelId), role === 'lead' ? undefined : eq(runs.userId, userId)))
       .orderBy(desc(jobs.createdAt), desc(jobs.id));
+    return records.map((row) => ({ ...row, stepName: row.stepName ?? undefined }));
   }
 }

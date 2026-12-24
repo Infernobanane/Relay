@@ -32,6 +32,7 @@ import type { Channel, Entry } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
 import { Composer } from './composer';
 import { ChannelFeed } from './channel-feed';
+import { TaskPlanDialog } from '../agents/plan';
 import { AgentPreviewDialog } from '../agents/preview';
 import { RunHistory } from '../agents/run-history';
 import { AgentReply } from '../agents/agent-reply';
@@ -45,6 +46,7 @@ import type { RunRecord } from '../../../../../libs/contracts/runs';
   imports: [
     Composer,
     AgentPreviewDialog,
+    TaskPlanDialog,
     RunHistory,
     AgentReply,
     LucideBot,

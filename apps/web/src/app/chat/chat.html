@@ -133,6 +133,9 @@
                         <button class="source" (click)="preview.open(entry, channel().id)">
                           <svg lucideBot />{{ agent.name }} fragen
                         </button>
+                        <button class="secondary" (click)="planner.open(entry, channel().id)">
+                          Arbeitsplan
+                        </button>
                       }
                     } @else if (!entry.done && ws.lead()) {
                       <button class="secondary" (click)="change(entry, { confirm: true })">
@@ -286,3 +289,4 @@
   }
 </div>
 <relay-agent-preview #preview />
+<relay-task-plan #planner [preview]="preview" />

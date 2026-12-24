@@ -20,7 +20,7 @@ export async function finish(
   state: Exclude<JobState, 'queued' | 'claimed' | 'dispatching' | 'stopping'>,
   reason: string,
   actorId?: string,
-  output?: { result?: string; inputCharacters: number | null },
+  output?: { result?: string; suggestion?: Job['suggestion']; inputCharacters: number | null },
   outcome: Outcome = job.dispatchedAt ? 'unknown' : 'release',
 ) {
   await settle(tx, job.id, outcome);

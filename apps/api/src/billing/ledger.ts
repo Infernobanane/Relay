@@ -1,3 +1,4 @@
+import { planBytes } from '../../../../libs/contracts/plans.ts';
 import { grant, keyVersion } from '../providers/connection.ts';
 import { HttpException } from '@nestjs/common';
 import { and, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
@@ -108,6 +109,8 @@ export async function calculate(
     throw new BillingError('PRICE_UNKNOWN');
   // Bound UTF-8 bytes plus framing. The provider verifies the count before generation.
   const maxInput = live ? inputBytes(input) + 512 : Math.max(8000, inputBytes(input));
+  if ((input.stepTitle || input.propose) && inputBytes(input) > planBytes)
+    throw new BillingError('INPUT_TOO_LONG');
   if (live && maxInput > 64000) throw new BillingError('INPUT_TOO_LONG');
   return {
     ...asPrice(price),

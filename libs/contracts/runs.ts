@@ -39,6 +39,7 @@ export const runRecord = receipt.extend({
     .object({ book, state: bookingState, maximum: amount, actual: amount.nullable() })
     .nullable(),
   failure: z.string().nullable(),
+  stepName: z.string().optional(),
   messageId: id.nullable(),
   withheld: z.boolean(),
   runId: id,

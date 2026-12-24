@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R05 sind implementiert. Der kostenpflichtige Abnahmetest für R05 und R06 bis R12 stehen aus.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R06 sind implementiert. Offen sind der kostenpflichtige Abnahmetest für R05 sowie R07 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -17,7 +17,7 @@ Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R05 sind imp
 | [R11](#r11) | Begrenzte automatische Übergaben                     | R05, R06                                     |
 | [R12](#r12) | Freigegebener GitHub-Pull-Request                    | R08                                          |
 
-R06 kann mit simulierten Profilen parallel zur Anbindung des ersten Anbieters entstehen. R07, R08 und R09 lassen sich getrennt liefern. Die GitHub-App funktioniert unabhängig von MCP. Automatische Übergaben erfordern weder externe MCP-Clients noch Schreibzugriff auf GitHub.
+R06 lässt sich vollständig mit simulierten Profilen erproben. R07, R08 und R09 lassen sich getrennt liefern. Die GitHub-App funktioniert unabhängig von MCP. Automatische Übergaben erfordern weder externe MCP-Clients noch Schreibzugriff auf GitHub.
 
 ## Anschlüsse im aktuellen Code
 
@@ -126,11 +126,17 @@ Der Betreiber hinterlegt Schlüssel als Server-Secrets. Der Tarif bindet den Sch
 
 ### Pläne, Übergaben und bestätigtes Wissen
 
-Atlas liefert einen strukturierten Vorschlag mit Ziel, Ergebnis pro Schritt, zulässigem Profil, Abhängigkeiten und Abnahmekriterien. Der Server validiert das Schema, eindeutige Schritte, Zyklenfreiheit, Profilrechte, Kosten und Schrittzahl. Nach Änderungen bestätigt ein Mensch den geprüften Stand. Manuelle Zuweisungen haben bei Neuplanung Vorrang. Unzulässige Zuordnungen erfordern eine neue Wahl.
+**Umgesetzt.** Die [Anleitung](../README.md#arbeitsplan-und-übergaben) zeigt den Ablauf im Chat. Der [Planvertrag](../libs/contracts/plans.ts) begrenzt Vorschläge auf ein bis acht eindeutige Schritte ohne Zyklen. Die [Migration](../libs/db/migrations/0006_plans.sql) trennt gemeinsame, versionierte Pläne von individuellen Ausführungen. Jede Ausführung bleibt an die startende Person, ihre Sitzung und eine bestätigte Vorschau gebunden.
 
-Auftrag und aktuelle Revision sind Pflichtkontext. Die serverseitige Suche berücksichtigt zuerst ausschließlich bestätigte, gültige Wissensrevisionen desselben Kanals. Für längere Verläufe PostgreSQL-Volltextsuche über die zulässigen Quellen einsetzen. Fundstellen, freigegebene Vorgängerergebnisse und ausgewählte Chatbeiträge erhalten ein gemeinsames Eingabelimit. Eine Zusammenfassung behält die Zugriffsbeschränkung ihrer Quellen. Agenten dürfen Wissen vorschlagen. Eine Bestätigung bleibt der Projektleitung vorbehalten.
+- `GET /api/v1/channels/{channelId}/entries/{entryId}/plan` liefert die aktuelle Version, die lokale Vorlage oder den letzten zulässigen Vorschlag, Profile und Fortschritt. Der Aufruf eines Koordinationsprofils nutzt die normale Vorschau mit `propose: true`. Ein ungültiges Modellergebnis beendet den Lauf ohne Plan oder Chatbeitrag. Gemeldeter Verbrauch wird trotzdem gebucht.
+- `POST` an den Planpfad speichert einen Entwurf mit Auftragsrevision und ID der bisherigen Version. Manuelle Zuordnungen haben bei gleichem Schrittschlüssel Vorrang. Nur die Projektleitung darf Ziele, Schritte und Abhängigkeiten ändern und über `/approve` eine konkrete Fassung freigeben. Änderungen an Profil, Tarif oder Projektfreigabe erfordern eine aktuelle Prüfung.
+- Der normale Start mit `planId` und `planKey` in der Vorschau prüft die Vorgänger erneut. Der Server bindet jeden Schritt an Profilversion und Tarif. Alle Texte teilen sich pro Planung oder Schritt ein Limit von 48.000 UTF-8-Bytes einschließlich der internen JSON-Darstellung. Die Planobergrenze deckt einen Versuch je Schritt mit maximaler Eingabe ab. Die konkrete Vorschau und die Reservierung verwenden die tatsächliche Textauswahl.
+- `/release` bindet ein geprüftes, im Kanal veröffentlichtes Ergebnis an einen Schritt. Prüfungen brauchen zusätzlich einen menschlichen Beleg aus demselben Kanal. `/knowledge` übernimmt ein geprüftes Ergebnis nach einer Nutzeraktion als Vorschlag. Die Bestätigung erfolgt getrennt durch die Projektleitung.
+- `GET /api/v1/channels/{channelId}/knowledge?q=…` sucht in aktuellen, bestätigten Wissensrevisionen des Kanals mit deutscher PostgreSQL-Volltextsuche und [GIN-Index](../libs/db/migrations/0007_channel_search.sql). Die Suche liefert höchstens 20 Treffer. Die Vorschau darf bis zu fünf zusätzliche Quellen auswählen. Der Server prüft auch die Quellen indirekter Vorgänger erneut.
 
-**Abnahme.** Den [Inventarauftrag](KI-AUSBAU.md#beispiel-für-das-roblox-projekt) mit 30 und anschließend 40 Plätzen durchspielen. Atlas koordiniert und programmiert, Nova speichert, Iris wartet auf beide Vorgänger. Ein ungültiger Plan löst keine Schritte aus. Der Nachweis eines bestandenen Tests erfordert eine Quelle und einen bestätigenden Menschen oder einen verifizierten Testlauf.
+Atlas schlägt Ziel, Ergebnis pro Schritt, Rolle, Abhängigkeiten und Abnahmekriterien vor. Der Server ordnet den Rollen zulässige Projektprofile zu und prüft Profilrechte, Auftragsrevision und Kosten. Entfällt eine manuelle Zuordnung, muss ein Mensch ein neues Profil wählen. Zusammenfassungen bleiben an die Zugriffsrechte ihrer Quellen gebunden.
+
+**Abnahme.** Die [Ende-zu-Ende-Tests](../tests/e2e/runs.spec.ts) spielen den [Inventarauftrag](KI-AUSBAU.md#beispiel-für-das-roblox-projekt) mit 30 und anschließend 40 Plätzen durch. Atlas übernimmt Planung und Stapellogik, Nova die Speicherung. Iris erhält erst nach der Freigabe beider Ergebnisse die Übergabe für die aktuelle Revision. Ein ungültiger Plan löst keine Schritte aus. Die Simulation prüft diesen Ablauf. Für ein bestandenes Testergebnis sind derzeit ein Beleg und die Bestätigung der Projektleitung erforderlich. Eine automatische Übernahme verifizierter Testläufe ist noch offen.
 
 ## R07
 
@@ -173,6 +179,8 @@ MCP steht für Model Context Protocol. Der Relay-Server verbindet sich über das
 ## R10
 
 ### Externe MCP-Clients dürfen Relay gezielt anfragen
+
+**Geplant.** Für eine [Bearbeitung mit dem Modell eines externen Clients](../README.md#relay-und-mcp) wäre neben den unten genannten Werkzeugen eine weitere Freigabe nötig. Ein Client könnte einen einzelnen freigegebenen Planschritt mit seiner Revision lesen und einen Ergebnisvorschlag zurückgeben. Relay müsste Zuordnung, Revision und Berechtigung erneut prüfen. Kanalveröffentlichung, Abnahme und Wissensbestätigung blieben menschliche Entscheidungen. Ein Aufruf von `ask_agent` verwendet weiterhin den in Relay konfigurierten Anbieter.
 
 Den MCP-Endpunkt getrennt von der Browser-API führen. Vor externer Freigabe die [MCP-Autorisierung für HTTP](https://modelcontextprotocol.io/specification/latest/basic/authorization) implementieren und die unterstützte Protokollversion mit dem Zielclient testen. Zugriffstokens auf Zielressource, Aussteller, Gültigkeit und Berechtigungen prüfen. Der Server akzeptiert weder Sitzungscookies noch Schlüssel anderer Dienste als MCP-Zugang.
 

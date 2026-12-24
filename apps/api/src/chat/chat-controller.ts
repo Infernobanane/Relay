@@ -19,6 +19,7 @@ import { db } from '../database.ts';
 import { channelAccess, ensureWriter, ensureLead, one, conflict } from '../access/permissions.ts';
 import { requireUser } from '../identity/auth.ts';
 import { notify } from './live.ts';
+import { blockWaiting, stepName } from '../orchestration/planning.ts';
 import { appendMessage, lockChannel } from './append-message.ts';
 
 const originalTask = alias(revisions, 'original_task');
@@ -49,7 +50,8 @@ export class ChatController {
           entryId: runs.entryId,
           revision: runs.revision,
           taskMessageId: originalTask.messageId,
-          sourceIds: runSteps.sourceIds,
+          sourceIds: sql<string[]>`${runSteps.sourceIds} || ${runSteps.handoffIds}`,
+          stepName,
           inputCharacters: jobs.inputCharacters,
         },
         kind: entries.kind,
@@ -111,7 +113,8 @@ export class ChatController {
     return {
       messages: rows.map((row) => ({
         ...row,
-        agent: row.origin === 'agent' ? row.agent : null,
+        agent:
+          row.origin === 'agent' ? { ...row.agent, stepName: row.agent?.stepName ?? undefined } : null,
         files: files
           .filter((file) => file.messageId === row.id)
           .map(({ id, name, mime, size }) => ({ id, name, mime, size })),
@@ -191,6 +194,8 @@ export class ChatController {
                 .values({ projectId, channelId, userId, kind: data.kind })
                 .returning();
         if (!entry) conflict();
+        if (data.kind === 'task' && data.entryId && data.revision)
+          await blockWaiting(tx, data.entryId, data.revision);
         await tx
           .insert(revisions)
           .values({ entryId: entry.id, messageId: message.id, revision: entry.revision, channelId });

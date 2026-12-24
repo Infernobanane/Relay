@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [MCP](#relay-und-mcp) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -55,6 +55,19 @@ Entwickler sehen und stoppen ihre eigenen Läufe. Die Projektleitung kann alle L
 
 Verliert der Auftraggeber während der Ausführung die Freigabe, verwirft Relay den Antworttext und zeigt **Zurückgehalten** an. Beim Upgrade bleiben bisherige Testantworten am Auftrag unter **Testantwort und Details**. Relay veröffentlicht sie auch nach einem Neustart nicht nachträglich.
 
+## Arbeitsplan und Übergaben
+
+Am Auftrag öffnest du **Arbeitsplan**. Die lokale Vorlage funktioniert ohne Schlüssel und erzeugt keine Anfrage. Für das Inventarbeispiel legst du als Projektleitung drei Profile an. Atlas übernimmt die Koordination, Nova die Speicherung und Iris die Prüfung. Mit nur einem Profil kannst du alle Schritte ausprobieren.
+
+1. Erstelle den Auftrag „Entwirf das Inventar mit 30 Plätzen“. Wähle **Arbeitsplan → Plan vorschlagen**. Prüfe Profil, Auftrag, Anweisungen und ausgewählte Quellen. Starte die Planung. Bei einem OpenAI-Profil ist bereits dieser Vorschlag ein eigener bestätigungspflichtiger Modellaufruf. Die lokale Simulation verwendet eine Vorlage.
+2. Prüfe unter **Bearbeiten** Ziel, Ergebnis, Profil, Abnahmekriterien und Vorgänger. Wähle bei Bedarf **Prüfschritt mit Beleg**. Speichere den Entwurf. Die Projektleitung prüft die Obergrenzen und wählt **Plan freigeben**. Das startet noch keinen Schritt.
+3. Starte **Stapellogik** und **Speicherung** einzeln. Beide können parallel laufen. Unter **Quellen auswählen** kannst du bestätigtes Wissen im aktuellen Kanal durchsuchen. Wähle nur die benötigten Texte. Die Vorschau zeigt auch alle zur Übergabe vorgesehenen Ergebnisse.
+4. Die Projektleitung prüft die Antworten und wählt jeweils **Ergebnis freigeben**. Erst dann lässt sich **Inventar prüfen** starten. Iris erhält die zwei freigegebenen Ergebnisse. Die Verweise im Chat führen zu den Originalbeiträgen.
+5. Für **Als bestanden bestätigen** muss die Projektleitung einen menschlichen Prüfbericht aus demselben Kanal auswählen und das Ergebnis selbst bestätigen. Die Simulation führt keine echten Spieltests aus. **Als Wissen vorschlagen** legt einen unbestätigten Eintrag an. Die Projektleitung kann ihn im Bereich **Wissen** bestätigen.
+6. Erhöhe die Kapazität über **Neue Revision** auf 40 Plätze. Öffne den Arbeitsplan erneut. Manuell gewählte Profile bleiben für passende Schritte erhalten. Gesperrte Profile musst du ersetzen. Prüfe die Fälle 39, 40 und 41 und gib die neue Fassung erneut frei.
+
+Entwickler dürfen im freigegebenen Plan Profile neu zuweisen. Jede gespeicherte Änderung erzeugt eine neue Version und sperrt wartende Schritte der bisherigen Fassung. Bereits verschickte Aufrufe können noch Kosten verursachen. Alte Ergebnisse bleiben ihrer Version zugeordnet. Automatische Folgeaufrufe sind deaktiviert.
+
 ## Kosten und Budgets
 
 Unter **Einstellungen → Kosten & Budgets** wählst du den UTC-Monat, den Kanal und entweder **Simulation** oder **Echte Kosten**. Die beiden Abrechnungen sind getrennt. Alle Limits für Instanz und Projekte starten jeden Monat bei **0 USD**. Der lokale Testtarif kostet anfangs 0 USD.
@@ -79,15 +92,24 @@ Die Vorschau bleibt lokal. Nach Bestätigung und Reservierung sendet Relay die a
 
 **Freigabe widerrufen** sperrt weitere Anfragen für das Projekt. Bereits versandte Aufrufe können Kosten verursachen. Ein Schlüsselwechsel erfordert einen neuen Tarif und neue Vorschauen. Bei Verbindungsabbruch nach möglichem Versand bleibt der Betrag bis zum Abgleich reserviert. Es gibt keine automatische Wiederholung.
 
+## Relay und MCP
+
+MCP steht für Model Context Protocol. Ob Relay selbst einen Modellschlüssel braucht, hängt davon ab, wo die Antwort erzeugt wird.
+
+- **Relay ruft das Modell auf.** Die aktuelle OpenAI-Anbindung benötigt einen API-Schlüssel auf dem Server. Das gilt auch, wenn ein externer Client künftig über MCP einen OpenAI-Agenten in Relay startet.
+- **Ein externer Client bearbeitet einen Auftrag.** Ein kompatibler Client könnte später einen ausdrücklich freigegebenen Schritt abrufen und ein Ergebnis zur Prüfung zurückgeben. Verwendet er sein eigenes Modell, braucht Relay für diesen Schritt keinen OpenAI-Schlüssel. Zugang, mögliche Kosten und Limits des Clients gelten weiterhin.
+
+Beide MCP-Richtungen sind geplant. In [R09](docs/KI-ARBEITSPAKETE.md#r09) soll Relay als Client freigegebene Werkzeuge nutzen. [R10](docs/KI-ARBEITSPAKETE.md#r10) sieht einen geschützten Relay-Server für externe Clients vor. Ein MCP-Zugang allein erteilt keine Berechtigung für die OpenAI-API. Aktuell kannst du die lokale Simulation ohne Modellschlüssel verwenden.
+
 ## Geplanter KI-Ausbau
 
-**R01 bis R05 sind implementiert.** Der [erste produktive Test](#openai-freigeben) steht aus. Als Nächstes folgt [R06 mit manueller Planung und Übergaben](docs/KI-ARBEITSPAKETE.md#r06).
+**R01 bis R06 sind implementiert.** Der [erste produktive Test](#openai-freigeben) steht aus. Als Nächstes ist [R07 mit weiteren Anbietern und Vergleichstests](docs/KI-ARBEITSPAKETE.md#r07) geplant.
 
 | Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |
 | 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen.          | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
 | 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                                 | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
-| 3 · Zusammenarbeit          | Weitere Modellanbieter anbinden, einen Plan vorschlagen lassen und Schritte gezielt an andere Agenten übergeben.         | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
+| 3 · Zusammenarbeit          | Planung und manuelle Übergaben sind verfügbar. Weitere Modellanbieter und Vergleichstests sind offen.                    | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
 | 4 · Externe Quellen         | GitHub-Dateien zu einem bestimmten Commit lesen und freigegebene Werkzeuge über das Model Context Protocol (MCP) nutzen. | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
 | 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen.  | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
