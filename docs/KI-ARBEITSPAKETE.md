@@ -1,6 +1,6 @@
 # Relay · Technische Arbeitspakete für den KI-Ausbau
 
-Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R07 sind implementiert. Offen sind die kostenpflichtigen Abnahmetests mit den Modellanbietern sowie R08 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
+Diese Liste konkretisiert den [Ausbauplan](KI-AUSBAU.md). **R01 bis R08 sind implementiert. Offen sind der Test mit einer echten GitHub App, die kostenpflichtigen Abnahmetests mit den Modellanbietern und R09 bis R12.** Die Bezeichnungen R01 bis R12 dienen der Planung im Repository. Die Reihenfolge folgt den Abhängigkeiten. Echte Aufrufe sind ohne Schlüssel, Tarif, Projektfreigabe, Budget und Bestätigung gesperrt.
 
 | Paket       | Liefergegenstand                                     | Benötigt                                     |
 | ----------- | ---------------------------------------------------- | -------------------------------------------- |
@@ -160,14 +160,16 @@ Die Relay-Grenzen gelten unabhängig vom größeren Kontextfenster eines Anbiete
 
 ## R08
 
-### GitHub lesend anbinden
+### GitHub lesend anbinden · implementiert
+
+[Einrichtung und Testablauf](../README.md#github-quellen) · [Server](../apps/api/src/github) · [Verträge](../libs/contracts/github.ts)
 
 1. Der Owner installiert eine GitHub App für explizit ausgewählte Repositorys. Für den Einstieg genügen die erforderlichen Metadaten und lesender Inhaltszugriff. Der Server erzeugt kurzlebige, auf die benötigte Installation und das Ziel beschränkte [Installationstokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app).
 2. In `repository_bindings` Installation, stabile Repository-ID, Projekt, erlaubte Kanäle, Branches und Pfade festlegen. Die Projektleitung darf die erteilte Freigabe weiter einschränken. Als erste Testquelle eignet sich eine einzelne Luau-Datei in einem Test-Repository.
-3. Den Branch einmal zu einer vollständigen Commit-ID auflösen. Alle [Dateiabrufe](https://docs.github.com/en/rest/repos/contents) für den Schritt verwenden diesen Stand. Nur freigegebene Textdateien zulassen. Pfade normalisieren, Größengrenzen setzen und Geheimnisdateien, Symlinks, Submodule und Binärdaten ausschließen.
+3. Den Branch einmal zu einer vollständigen Commit-ID auflösen. Der Client prüft jeden Pfad im [Git-Baum](https://docs.github.com/en/rest/git/trees) dieses Commits und lädt [Blobs](https://docs.github.com/en/rest/git/blobs) über ihre Objekt-ID. Nur freigegebene Textdateien zulassen. Pfade normalisieren, Größengrenzen setzen und Geheimnisdateien, Symlinks, Submodule und Binärdaten ausschließen.
 4. Vor der Weitergabe an ein Modell die ausgewählten Ausschnitte mit Pfad, Zeilen und Commit anzeigen. Eine neue Dateiauswahl verlangt eine neue Vorschau. Die Antwort verlinkt auf den verwendeten Stand und zeigt den letzten erfolgreichen Abgleich. Bei Ausfall bleibt die Aktualität als unbekannt markiert.
 
-**Abnahme.** Ein Branch-Wechsel während eines Aufrufs mischt keine Stände. Bei unzulässigen Pfaden, fremden Projekten oder entzogener Installation liefert Relay auch aus einem Cache keine Datei oder Metadaten. Bereits geleistete Weitergaben an externe Dienste lassen sich nicht rückwirkend zurückholen.
+**Abnahme.** Die [Unit-Tests](../tests/unit/github.spec.ts) und [Ende-zu-Ende-Tests](../tests/e2e/runs.spec.ts) verwenden eine simulierte GitHub App. Ein Branch-Wechsel während eines Aufrufs mischt keine Stände. Bei unzulässigen Pfaden, fremden Projekten oder entzogener Installation liefert Relay auch aus einem Cache keine Datei oder Metadaten. Bereits geleistete Weitergaben an externe Dienste lassen sich nicht rückwirkend zurückholen.
 
 ## R09
 
@@ -222,14 +224,14 @@ Die Freigabe gilt einmalig für die angezeigte Aktion, Quellrevision, exakten In
 
 ## Technische Zuständigkeiten
 
-| Geplanter Bereich            | Aufgabe und dauerhafte Daten                                                                                                                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/api/src/providers`     | Anbieterverbindungen, Modellfähigkeiten, Abbruch, Verbrauch und einheitliche Fehler. SDK-Objekte bleiben im Adapter.                                                                                               |
-| `apps/api/src/orchestration` | Planprüfung, Schritte, Worker, Versionen, Kontextaufbau und Quellen. Für R03 halten `jobs` und `run_steps` Ergebnis und Quellen. Für spätere Codeausschnitte sind separate Ergebnis- und Quelltabellen vorgesehen. |
-| `apps/api/src/billing`       | Preise, Kontingente, Reservierungen, Verbrauch und Abgleich. Nur dieser Dienst ändert Buchungen.                                                                                                                   |
-| `apps/api/src/github`        | Installation, Repository-Bindungen und Commit-Referenzen. `action_approvals` und `external_actions` halten Freigaben und den Ausgang einer Schreibaktion getrennt fest.                                            |
-| `apps/api/src/mcp`           | Getrennte Client- und Servermodule. `mcp_client_grants` hält Freigaben für eingehende Clients getrennt von den ausgehenden Werkzeugrechten.                                                                        |
-| `apps/web/src/app`           | Die Funktionen `agents`, `tasks` und `admin` nutzen die bestehenden Angular-Komponenten für Chat, Navigation und Einstellungen. Keine Anbieter-SDKs im Browser.                                                    |
+| Geplanter Bereich            | Aufgabe und dauerhafte Daten                                                                                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/api/src/providers`     | Anbieterverbindungen, Modellfähigkeiten, Abbruch, Verbrauch und einheitliche Fehler. SDK-Objekte bleiben im Adapter.                                                                             |
+| `apps/api/src/orchestration` | Planprüfung, Schritte, Worker, Versionen, Kontextaufbau und Quellen. Für R03 halten `jobs` und `run_steps` Ergebnis und Quellen. Die GitHub-Verweise stehen in `agent_previews` und `run_steps`. |
+| `apps/api/src/billing`       | Preise, Kontingente, Reservierungen, Verbrauch und Abgleich. Nur dieser Dienst ändert Buchungen.                                                                                                 |
+| `apps/api/src/github`        | Installation, Repository-Bindungen und Commit-Referenzen. Tabellen für Schreibfreigaben und deren Ergebnisse sind für R12 vorgesehen.                                                            |
+| `apps/api/src/mcp`           | Getrennte Client- und Servermodule. `mcp_client_grants` hält Freigaben für eingehende Clients getrennt von den ausgehenden Werkzeugrechten.                                                      |
+| `apps/web/src/app`           | Die Funktionen `agents`, `tasks` und `admin` nutzen die bestehenden Angular-Komponenten für Chat, Navigation und Einstellungen. Keine Anbieter-SDKs im Browser.                                  |
 
 ## Gemeinsamer API-Entwurf
 
@@ -238,6 +240,10 @@ Die Übersicht enthält vorhandene und geplante Routen unter `/api/v1`. Die aktu
 | Methode und Pfad                                       | Vertrag                                                                                                                    |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | `POST /projects/{projectId}/agents`                    | Projektleitung legt ein Profil aus einer freigegebenen Verbindung an.                                                      |
+| `GET /channels/{channelId}/github`                     | Freigaben nach aktueller Prüfung der Installation anzeigen.                                                                |
+| `POST /channels/{channelId}/github`                    | Owner mit Projektleitung legt die Freigabe an und entscheidet über den Modellversand.                                      |
+| `PATCH /channels/{channelId}/github/{id}`              | Projektleitung schränkt die Freigabe mit Versionsprüfung ein. Eine leere Pfadliste widerruft sie.                          |
+| `GET /channels/{channelId}/github/references/{jobId}`  | Geprüfte Quellen einer veröffentlichten Antwort samt Aktualität und letztem Abgleich liefern.                              |
 | `POST /channels/{channelId}/entries/{entryId}/preview` | Erwartete Revision, Profil und ausgewählte Quellen prüfen. Vorschau-ID mit Ablauf, Empfänger und Kostengrenze zurückgeben. |
 | `POST /channels/{channelId}/runs`                      | Aus bestätigter Vorschau eine Ausführung mit vorgesehenen Schritten anlegen. Noch kein Versand.                            |
 | `PATCH /runs/{runId}/steps/{stepId}`                   | Profil oder Abhängigkeiten mit erwarteter Planversion ändern. Betroffene Freigaben verwerfen.                              |

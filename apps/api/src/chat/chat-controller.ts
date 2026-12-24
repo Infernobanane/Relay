@@ -52,6 +52,7 @@ export class ChatController {
           taskMessageId: originalTask.messageId,
           sourceIds: sql<string[]>`${runSteps.sourceIds} || ${runSteps.handoffIds}`,
           stepName,
+          githubCount: sql<number | null>`jsonb_array_length(${runSteps.github}->'files')`,
           inputCharacters: jobs.inputCharacters,
         },
         kind: entries.kind,
@@ -114,7 +115,13 @@ export class ChatController {
       messages: rows.map((row) => ({
         ...row,
         agent:
-          row.origin === 'agent' ? { ...row.agent, stepName: row.agent?.stepName ?? undefined } : null,
+          row.origin === 'agent'
+            ? {
+                ...row.agent,
+                githubCount: row.agent?.githubCount ?? undefined,
+                stepName: row.agent?.stepName ?? undefined,
+              }
+            : null,
         files: files
           .filter((file) => file.messageId === row.id)
           .map(({ id, name, mime, size }) => ({ id, name, mime, size })),

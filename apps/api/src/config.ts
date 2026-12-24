@@ -18,6 +18,8 @@ const config = z.object({
   RELAY_OPENAI_API_KEY: z.string().trim().default(''),
   RELAY_ANTHROPIC_API_KEY: z.string().trim().default(''),
   RELAY_GEMINI_API_KEY: z.string().trim().default(''),
+  RELAY_GITHUB_APP_ID: z.string().trim().default(''),
+  RELAY_GITHUB_PRIVATE_KEY_BASE64: z.string().trim().default(''),
   RUN_WORKERS: z.coerce.number().int().min(0).max(2).default(2),
 });
 const result = config.safeParse(process.env);

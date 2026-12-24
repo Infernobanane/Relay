@@ -68,7 +68,9 @@ globalThis.fetch = async (target, init) => {
       body.input !==
         JSON.stringify({
           task: 'Entwirf das Inventar mit 30 Plätzen.',
-          sources: ['Gleiche Gegenstände stapeln.'],
+          sources: process.env.RELAY_GITHUB_APP_ID
+            ? ['local slots = 30']
+            : ['Gleiche Gegenstände stapeln.'],
         }))
   )
     throw new Error('Nicht freigegebene Eingabe');

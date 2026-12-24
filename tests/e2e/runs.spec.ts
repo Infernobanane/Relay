@@ -1,3 +1,4 @@
+import { githubStatus } from '../../libs/contracts/github.ts';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
@@ -23,9 +24,16 @@ async function login(client: APIRequestContext, email: string, password: string)
     (await client.post(origin + '/api/auth/sign-in/email', { data: { email, password }, headers })).ok(),
   ).toBe(true);
 }
-async function setup(page: Page, workers: number, agentName = 'Atlas', mockOpenAI = '') {
+async function setup(
+  page: Page,
+  workers: number,
+  agentName = 'Atlas',
+  mockOpenAI = '',
+  mockGithub = false,
+) {
   instance = new Instance();
   instance.mockOpenAI = mockOpenAI;
+  instance.mockGithub = mockGithub;
   await instance.start(workers);
   const lead = page.request;
   const email = 'lead@example.org';
@@ -1454,4 +1462,353 @@ test('Arbeitsplan · Rechte, gemeinsame Schritte, Eingabelimit und gesperrte Alt
   expect((await lead.patch(api + 'billing/simulation', { headers, data: tariff })).ok()).toBe(true);
   expect((await draftStep(third.previous, nova.id, 2)).status()).toBe(409);
   expect((await history()).every((h) => h.state === 'blocked')).toBe(true);
+});
+
+test('GitHub · Vorschau, fester Commit, Quellenlink und Entzug ohne Cache', async ({ page }, info) => {
+  const { lead, chat, task, agent, prepare, history } = await setup(page, 2, 'Atlas', '', true);
+  const url = api + chat + '/github';
+  const file = 'src/Inventar.luau';
+  const status = async () => githubStatus.parse(await (await lead.get(url)).json());
+  const inspect = async () => {
+    const result = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+  };
+  page.setDefaultTimeout(12000);
+  await page.setViewportSize({ width: 1440, height: 1190 });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'GitHub-Quellen' }).click();
+  await page.getByLabel('Repository', { exact: true }).fill('Studio/Spiel');
+  await page.getByLabel('Installations-ID').fill('742');
+  await page.getByLabel('Dateipfade').fill(file);
+  await page.getByRole('button', { name: 'Freigabe anlegen' }).click();
+  await expect(page.getByRole('heading', { name: 'Studio/Spiel' })).toBeVisible();
+  await inspect();
+  await page.screenshot({ path: info.outputPath('github-settings.png') });
+  const binding = (await status()).bindings[0]!;
+  expect(binding.external).toBe(false);
+  const draftPath = chat + '/entries/' + task.id + '/preview';
+  const draft = (from = 2) => ({
+    revision: 1,
+    profileId: agent.id,
+    version: 1,
+    sourceIds: [],
+    github: { bindingId: binding.id, version: 1, files: [{ path: file, from, to: 3 }] },
+  });
+  const invalid = draft();
+  invalid.github.files[0]!.path = 'src/Andere.luau';
+  expect((await post(lead, draftPath, invalid)).status()).toBe(404);
+  expect(
+    (
+      await post(lead, draftPath, { ...draft(), github: { ...draft().github, commit: 'a'.repeat(40) } })
+    ).status(),
+  ).toBe(400);
+  await page.getByRole('link', { name: 'Zurück zum Projekt' }).click();
+  await page.getByRole('button', { name: 'Atlas fragen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'GitHub-Quelle auswählen' }).click();
+  await dialog.getByRole('checkbox', { name: file }).check();
+  const check = dialog.getByRole('button', { name: 'Ausschnitte prüfen' });
+  const launch = dialog.getByRole('button', { name: 'Lauf starten' });
+  await expect(launch).toBeDisabled();
+  await dialog.getByLabel('Bis Zeile').fill('3');
+  await dialog.getByLabel('Von Zeile').fill('2');
+  await check.click();
+  await expect(dialog.locator('pre')).toHaveText('local slots = 30\nreturn slots');
+  await expect(dialog).not.toContainText('Nicht ausgewählt');
+  await expect(dialog).toContainText('a'.repeat(40));
+  await inspect();
+  await launch.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('github.png') });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await launch.scrollIntoViewIfNeeded();
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await dialog.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.screenshot({ path: info.outputPath('github-mobile.png') });
+  await page.setViewportSize({ width: 1440, height: 1190 });
+  await dialog.getByLabel('Von Zeile').fill('3');
+  await expect(launch).toBeDisabled();
+  await expect(dialog.locator('pre')).toHaveCount(0);
+  await dialog.getByLabel('Von Zeile').fill('2');
+  await check.click();
+  await expect(launch).toBeEnabled();
+  instance.githubState('changed');
+  await launch.click();
+  const refs = page.getByRole('button', { name: 'GitHub-Quellen prüfen' });
+  await refs.click();
+  const link = page.getByRole('link', { name: /Inventar.luau/ });
+  await expect(link).toHaveAttribute(
+    'href',
+    'https://github.com/Studio/Spiel/blob/' + 'a'.repeat(40) + '/' + file + '#L2-L3',
+  );
+  await expect(page.getByText(/Branch hat sich geändert/)).toBeVisible();
+  const [job] = await history();
+  expect(job?.githubCount).toBe(1);
+  const refUrl = url + '/references/' + job!.jobId;
+  await page.screenshot({ path: info.outputPath('github-reply.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await link.scrollIntoViewIfNeeded();
+  expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('github-reply-mobile.png') });
+  instance.githubState('offline');
+  await refs.click();
+  await expect(page.getByText(/Aktualität unbekannt.*Letzter Abgleich/)).toBeVisible();
+  await expect(link).toHaveCount(0);
+  const offline = (await (await lead.get(refUrl)).json()) as unknown;
+  expect(offline).toEqual({ state: 'unknown', files: [], checkedAt: expect.any(String) });
+  await page.reload();
+  await refs.click();
+  await expect(page.getByText(/Aktualität unbekannt.*Letzter Abgleich/)).toBeVisible();
+  await expect(link).toHaveCount(0);
+  instance.githubState('ok');
+  const preview = agentPreview.parse(await (await post(lead, draftPath, draft(3))).json());
+  const plan = await prepare(preview.id);
+  expect(plan.runId).not.toBe(job?.runId);
+  const id = await accepted(await start(lead, plan, preview.id, randomUUID()));
+  await expect
+    .poll(async () => (await history()).find((v) => v.jobId === id)?.state, { intervals: [100] })
+    .toBe('dispatching');
+  instance.githubState('revoked');
+  expect((await lead.get(refUrl)).status()).toBe(404);
+  const hidden = await status();
+  expect(hidden.bindings).toEqual([]);
+  expect(JSON.stringify(hidden)).not.toContain(file);
+  expect((await post(lead, draftPath + '/' + preview.id + '/simulate', {})).status()).toBe(404);
+  await expect.poll(async () => (await history()).find((v) => v.jobId === id)?.state).toBe('blocked');
+  expect((await history())[0]?.result).toBeNull();
+  expect(
+    (
+      await lead.patch(url + '/' + binding.id, {
+        headers,
+        data: { version: 1, paths: [], external: false },
+      })
+    ).ok(),
+  ).toBe(true);
+  instance.githubState('ok');
+  expect((await lead.get(refUrl)).status()).toBe(404);
+  expect((await status()).bindings).toEqual([]);
+});
+
+test('GitHub · kanalgebundene Rechte, getrennte Modellfreigabe und blockierte Warteschlange', async ({
+  page,
+  request,
+}) => {
+  const { lead, base, chat, task, agent, prepare, history } = await setup(
+    page,
+    0,
+    'Atlas',
+    'only-an-e2e-fixture',
+    true,
+  );
+  const path = chat + '/github';
+  const register = {
+    installationId: 742,
+    repository: 'Studio/Spiel',
+    branch: 'main',
+    paths: ['src/Inventar.luau', 'Plan.md'],
+    external: false,
+  };
+  const edit = (path: string, data: unknown, client = lead) =>
+    client.patch(api + path, { data, headers });
+  const read = async () => githubStatus.parse(await (await lead.get(api + path)).json()).bindings[0]!;
+  const email = 'second@example.org',
+    password = randomUUID();
+  const link = z
+    .object({ url: z.url() })
+    .parse(await (await post(lead, base + '/invitations', { email, role: 'guest' })).json());
+  expect(
+    (
+      await post(request, 'invitations/accept', {
+        token: new URL(link.url).hash.slice(1),
+        name: 'Alex',
+        password,
+      })
+    ).ok(),
+  ).toBe(true);
+  await login(request, email, password);
+  const member = state.parse(await (await request.get(api + 'state')).json()).user!;
+  expect((await request.get(api + path)).status()).toBe(403);
+  expect((await post(lead, path, register)).ok()).toBe(true);
+  let binding = await read();
+  const other = project.parse(await (await post(lead, 'projects', { name: 'Privat' })).json());
+  const [room] = channel
+    .array()
+    .parse(await (await lead.get(api + 'projects/' + other.id + '/channels')).json());
+  const from = (id: string) => ({
+    profileId: agent.id,
+    version: 1,
+    revision: 1,
+    sourceIds: [],
+    github: { bindingId: id, version: 1, files: [{ path: register.paths[0], from: 2, to: 2 }] },
+  });
+  const previewPath = chat + '/entries/' + task.id + '/preview';
+  expect(
+    (
+      await post(lead, 'channels/' + room!.id + '/entries/' + task.id + '/preview', from(binding.id))
+    ).status(),
+  ).toBe(404);
+  expect((await post(request, previewPath, from(binding.id))).status()).toBe(403);
+  expect((await edit(base + '/members/' + member.id, { role: 'lead' })).ok()).toBe(true);
+  expect((await post(request, path, register)).status()).toBe(403);
+  const restrict = (paths: string[], external = false, version = 1) =>
+    edit(path + '/' + binding.id, { version, paths, external }, request);
+  expect((await restrict(['Fake.md'])).status()).toBe(403);
+  expect((await restrict(register.paths, true)).status()).toBe(403);
+  const draft = agentPreview.parse(await (await post(lead, previewPath, from(binding.id))).json());
+  expect((await restrict([register.paths[0]!])).ok()).toBe(true);
+  expect((await restrict([])).status()).toBe(409);
+  expect((await post(lead, chat + '/runs', { previewId: draft.id })).status()).toBe(404);
+  const prices = {
+    validUntil: new Date(Date.now() + 86400000).toISOString(),
+    inputRate: '2',
+    cachedRate: '1',
+    outputRate: '8',
+  };
+  expect((await edit('billing/providers/openai', prices)).ok()).toBe(true);
+  expect((await edit(base + '/providers/openai', { enabled: true })).ok()).toBe(true);
+  const live = agentProfile.parse(
+    await (
+      await post(lead, base + '/agents', {
+        name: 'Nova',
+        lead: false,
+        instructions: agent.instructions,
+        provider: 'openai',
+      })
+    ).json(),
+  );
+  const payload = from(binding.id);
+  payload.github.version = 2;
+  payload.profileId = live.id;
+  expect((await post(lead, previewPath, payload)).status()).toBe(403);
+  expect((await restrict([], false, 2)).ok()).toBe(true);
+  expect((await post(lead, path, { ...register, external: true })).ok()).toBe(true);
+  binding = await read();
+  const preview = agentPreview.parse(
+    await (await post(lead, previewPath, { ...from(binding.id), profileId: live.id })).json(),
+  );
+  const plan = await prepare(preview.id);
+  expect((await start(lead, plan, preview.id, randomUUID())).status()).toBe(403);
+  const send = () =>
+    post(
+      lead,
+      'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+      {
+        previewId: preview.id,
+        planVersion: plan.planVersion,
+        attempt: 1,
+        publishToChannel: true,
+        confirmProvider: 'openai',
+      },
+      randomUUID(),
+    );
+  expect((await send()).status()).toBe(422);
+  for (const scope of ['instance', 'project']) {
+    expect(
+      (
+        await edit(base + '/budgets', {
+          scope,
+          book: 'live',
+          month: new Date().toISOString().slice(0, 7),
+          limit: '1',
+          perCall: '0.03',
+        })
+      ).ok(),
+    ).toBe(true);
+  }
+  const job = await accepted(await send());
+  const pending = agentPreview.parse(await (await post(lead, previewPath, from(binding.id))).json());
+  const blocked = await accepted(await start(lead, await prepare(pending.id), pending.id, randomUUID()));
+  instance.githubState('revoked');
+  await instance.restart(2);
+  await expect
+    .poll(async () => (await history()).filter((v) => v.state === 'blocked').length, { timeout: 15000 })
+    .toBe(2);
+  expect((await history()).map((r) => r.jobId).sort()).toEqual([job, blocked].sort());
+  expect((await history()).every((v) => v.billing?.state === 'released' && !v.result)).toBe(true);
+  instance.githubState('ok');
+  const retry = await accepted(
+    await post(
+      lead,
+      'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+      {
+        previewId: preview.id,
+        planVersion: plan.planVersion,
+        attempt: 2,
+        publishToChannel: true,
+        confirmProvider: 'openai',
+      },
+      randomUUID(),
+    ),
+  );
+  await expect
+    .poll(async () => (await history()).find((v) => v.jobId === retry)?.state, { timeout: 12000 })
+    .toBe('succeeded');
+  expect(JSON.stringify(await history())).not.toContain('local slots');
+});
+
+test('GitHub · eine entzogene Quelle sperrt auch indirekte Übergaben im Arbeitsplan', async ({
+  page,
+}) => {
+  const { lead, chat, task, agent, prepare, history } = await setup(page, 2, 'Atlas', '', true);
+  const path = chat + '/entries/' + task.id;
+  const readPlan = async () => planData.parse(await (await lead.get(api + path + '/plan')).json());
+  const draft = (await readPlan()).next;
+  for (const [index, step] of draft.steps.entries()) {
+    step.profileId = agent.id;
+    step.requires = index ? [draft.steps[index - 1]!.key] : [];
+  }
+  const file = 'src/Inventar.luau';
+  expect(
+    (
+      await post(lead, chat + '/github', {
+        installationId: 742,
+        repository: 'Studio/Spiel',
+        branch: 'main',
+        paths: [file],
+        external: false,
+      })
+    ).ok(),
+  ).toBe(true);
+  const [binding] = githubStatus.parse(await (await lead.get(api + chat + '/github')).json()).bindings;
+  const github = {
+    bindingId: binding!.id,
+    version: binding!.version,
+    files: [{ path: file, from: 2, to: 3 }],
+  };
+  expect((await post(lead, path + '/plan', { previous: null, revision: 1, draft })).ok()).toBe(true);
+  const planId = (await readPlan()).previous;
+  expect((await post(lead, path + '/plan/approve', { planId, confirm: true })).ok()).toBe(true);
+  const preview = (planKey: string) =>
+    post(lead, path + '/preview', {
+      planId,
+      planKey,
+      profileId: agent.id,
+      revision: 1,
+      version: 1,
+      sourceIds: [],
+      github: planKey === 'build' ? github : undefined,
+    });
+  for (const key of ['build', 'store']) {
+    const data = agentPreview.parse(await (await preview(key)).json());
+    expect(data.sources.map((s) => s.kind)).toEqual(key === 'build' ? ['github'] : ['handoff']);
+    const jobId = await accepted(await start(lead, await prepare(data.id), data.id, randomUUID()));
+    await expect
+      .poll(async () => (await history()).find((row) => row.jobId === jobId)?.state, { timeout: 15000 })
+      .toBe('succeeded');
+    const release = () => post(lead, path + '/plan/release', { planId, key, jobId, confirm: true });
+    instance.githubState('revoked');
+    expect((await release()).status()).toBe(404);
+    instance.githubState('ok');
+    expect((await release()).ok()).toBe(true);
+  }
+  const last = agentPreview.parse(await (await preview('verify')).json());
+  expect(last.sources.map((s) => s.kind)).toEqual(['handoff']);
+  expect(JSON.stringify(last)).not.toContain(file);
+  instance.githubState('revoked');
+  expect((await preview('verify')).status()).toBe(404);
+  expect((await post(lead, chat + '/runs', { previewId: last.id })).status()).toBe(404);
+  expect((await post(lead, path + '/plan/knowledge', { planId, key: 'store' })).status()).toBe(404);
 });

@@ -103,6 +103,11 @@
       <a class="row" routerLink="/settings/members" (click)="drawer.close()"
         ><svg lucideUsers />Mitglieder</a
       >
+      @if (ws.lead()) {
+        <a class="row" [class.active]="github" routerLink="/settings/github" (click)="drawer.close()"
+          ><svg lucideGitBranch />GitHub-Quellen</a
+        >
+      }
       @if (ws.writable()) {
         <a class="row" [class.active]="billing" routerLink="/settings/billing" (click)="drawer.close()">
           <svg lucideWallet />Kosten &amp; Budgets
@@ -139,7 +144,15 @@
         <div class="scroll">
           <div class="settings">
             <a class="inline-row mb-6" routerLink="/"><svg lucideArrowLeft />Zurück zum Projekt</a>
-            @if (billing) {
+            @if (github) {
+              @if (ws.lead() && ws.selected()) {
+                @for (item of [ws.selected()!]; track item.id) {
+                  <relay-github-settings />
+                }
+              } @else {
+                <p>Wähle als Projektleitung einen Kanal aus.</p>
+              }
+            } @else if (billing) {
               @if (ws.writable() && ws.active()) {
                 @for (project of [ws.active()!]; track project.id) {
                   <relay-billing />

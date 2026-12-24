@@ -1,3 +1,4 @@
+import { type Verified, verifyBinding } from '../github/access.ts';
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import {
   taskPlans,
@@ -160,11 +161,23 @@ export async function checkAvailable(tx: Transaction, planId: string, key: strin
 
 // Every handoff points to a successful, publicly shared result of this exact
 // plan. Recheck even indirect source revisions before forwarding derived text.
-export async function handoffs(tx: Transaction, plan: Plan, key: string) {
+export async function handoffs(
+  tx: Transaction,
+  plan: Plan,
+  key: string,
+  verified: Verified,
+  external = false,
+) {
   const step = one(plan.draft.steps.filter((s) => s.key === key));
   if (!step.requires.length) return [];
   const rows = await tx
-    .select({ key: releases.key, id: messages.id, body: messages.body, sources: runSteps.sourceIds })
+    .select({
+      key: releases.key,
+      id: messages.id,
+      body: messages.body,
+      sources: runSteps.sourceIds,
+      github: runSteps.github,
+    })
     .from(releases)
     .innerJoin(jobs, and(eq(jobs.id, releases.jobId), eq(jobs.state, 'succeeded')))
     .innerJoin(
@@ -195,6 +208,9 @@ export async function handoffs(tx: Transaction, plan: Plan, key: string) {
     one(plan.draft.steps.filter((s) => s.key === k)).requires.forEach(visit);
   }
   step.requires.forEach(visit);
+  for (const row of rows)
+    if (checked.has(row.key) && row.github)
+      await verifyBinding(tx, plan.channelId, row.github, verified, external);
   await readTexts(tx, plan.channelId, [...sources]);
   return step.requires.map((k) => {
     const { id, body } = one(rows.filter((row) => row.key === k));

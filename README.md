@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [MCP](#relay-und-mcp) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP](#relay-und-mcp) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -43,7 +43,7 @@ Das erste Agentenprofil ist optional. Bestehende Projekte starten ohne Agenten. 
 
 1. Wähle als Projektleitung das **+** neben **Agenten**. Übernimm den Vorschlag **Atlas** oder passe Name und Anweisungen an. Das erste aktive Profil übernimmt die Koordination. Die Krone zeigt an, wer diese Rolle hat.
 2. Erstelle einen **Auftrag** oder öffne einen vorhandenen. Wähle als Projektleitung oder Entwickler **Atlas fragen**. Bei mehreren aktiven Profilen kannst du in der Vorschau wechseln.
-3. Prüfe Modell, Profilanweisungen, aktuelle Auftragsrevision und Kosten. Unter **Quellen auswählen** kannst du bis zu fünf Textbeiträge oder bestätigte Wissenseinträge aus demselben Kanal ergänzen. Dateien bleiben außen vor.
+3. Prüfe Modell, Profilanweisungen, aktuelle Auftragsrevision und Kosten. Unter **Quellen auswählen** kannst du bis zu fünf Textbeiträge oder bestätigte Wissenseinträge aus demselben Kanal ergänzen. Chat-Anhänge bleiben außen vor. [Freigegebene GitHub-Ausschnitte](#github-quellen) zählen zu den fünf Quellen.
 4. Wähle **Simulation testen** für eine sofortige Testantwort im Dialog. **Abbrechen** schließt die Vorschau. Beide Aktionen lassen die Warteschlange unverändert.
 5. Mit **Lauf starten** teilst du die erfolgreiche Antwort mit allen im angezeigten Kanal, auch mit Gästen. Am Auftrag erscheinen Status und Versuch. **Stopp** beendet einen wartenden Versuch oder fordert den Abbruch eines laufenden Versuchs an.
 6. Wähle am Auftrag **Zur Antwort im Chat**. Der Beitrag trägt die Kennzeichnung **Agent · Simulation**. Die Auftragszeile führt zur ursprünglichen Fassung. Unter **Details** findest du die verlinkten Quellen, das Modell, die Profilversion, die Eingabelänge und die Aufruf-ID.
@@ -88,7 +88,7 @@ Unter **Einstellungen → Kosten & Budgets** wählst du den UTC-Monat, den Kanal
 4. Bearbeite als Projektleitung ein Agentenprofil und wähle unter **Modell** die Option **OpenAI**. Teste zuerst mit einem erfundenen Auftrag ohne vertrauliche Informationen. Öffne am Auftrag die Vorschau. Prüfe den Zielkanal, die Anweisungen, die Auftragsrevision und bis zu fünf selbst ausgewählte Textquellen. Bestätige den Versand und wähle **Mit OpenAI starten**.
 5. Prüfe die Antwort **Agent · OpenAI** im Kanal. Gleiche in **Kosten & Budgets → Echte Kosten → Abgleich der Instanz** die Anbieter-ID und den gemeldeten Verbrauch mit OpenAI ab. Die automatisierten Tests verwenden ausschließlich nachgebildete Antworten. Der erste kostenpflichtige Test und Abgleich liegen beim Owner.
 
-Die Vorschau bleibt lokal. Nach Bestätigung und Reservierung sendet Relay die angezeigten Texte zur Tokenzählung und anschließend zur Generierung an OpenAI. Anhänge, sonstiger Verlauf, Autorennamen und interne IDs werden nicht zusätzlich übermittelt. Texte können selbst personenbezogene Angaben enthalten. Relay setzt `store: false`. Beachte die [Datenverarbeitung bei OpenAI](https://platform.openai.com/docs/guides/your-data). Alle Kanalmitglieder einschließlich Gäste sehen veröffentlichte Antworten.
+Beim Prüfen einer GitHub-Quelle kontaktiert Relay GitHub. Kein Modellanbieter erhält die Vorschau. Nach Bestätigung und Reservierung sendet Relay die angezeigten Texte zur Tokenzählung und anschließend zur Generierung an OpenAI. Anhänge, sonstiger Verlauf, Autorennamen und interne IDs werden nicht zusätzlich übermittelt. Texte können selbst personenbezogene Angaben enthalten. Relay setzt `store: false`. Beachte die [Datenverarbeitung bei OpenAI](https://platform.openai.com/docs/guides/your-data). Alle Kanalmitglieder einschließlich Gäste sehen veröffentlichte Antworten.
 
 **Freigabe widerrufen** sperrt weitere Anfragen für das Projekt. Bereits versandte Aufrufe können Kosten verursachen. Ein Schlüsselwechsel erfordert einen neuen Tarif und neue Vorschauen. Bei Verbindungsabbruch nach möglichem Versand bleibt der Betrag bis zum Abgleich reserviert. Es gibt keine automatische Wiederholung.
 
@@ -115,6 +115,22 @@ Alle externen Anbieter sind zunächst gesperrt. Du kannst einen einzelnen Anbiet
 
 Die Projektleitung kann freigegebene Antworten aus allen für sie sichtbaren Läufen des Kanals vergleichen. Entwickler sehen im Vergleich ihre eigenen Läufe. Planvorschläge und einzelne Planschritte gehören nicht zum Vergleich. Die [Tests](tests/e2e/runs.spec.ts) verwenden erfundene Antworten und Beispielpreise. Daraus lässt sich keine Rangfolge der Modelle ableiten.
 
+## GitHub-Quellen
+
+Relay kann ausgewählte Zeilen aus einem GitHub-Repository in einen Auftrag übernehmen. **Der Zugriff ist optional und nur lesend.** Das Relay-Repository erhält keine automatische Freigabe. Für einen ersten Test reichen ein eigenes Test-Repository, eine kleine Luau-Datei und das Profil **Simulation**. Ein Modellschlüssel ist dafür nicht nötig.
+
+1. Registriere eine [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) mit **Contents → Read-only** und den obligatorischen Leserechten für **Metadata**. Deaktiviere Webhooks. Installiere sie mit **Only select repositories** ausschließlich für das Test-Repository. Notiere die numerische App-ID und die Installations-ID aus der URL der Installation.
+2. Erzeuge in den App-Einstellungen einen privaten Schlüssel. Hinterlege `RELAY_GITHUB_APP_ID` und `RELAY_GITHUB_PRIVATE_KEY_BASE64` auf dem Server wie im [Betriebshandbuch](infra/BETRIEB.md#github-app) beschrieben. Erstelle den App-Container neu. Schlüssel gehören weder in den Chat noch in die Oberfläche.
+3. Öffne als Owner mit Projektleitung **Einstellungen → GitHub-Quellen**. Wähle den Kanal, gib Repository (etwa `Studio/Spiel`), Installations-ID, Branch (etwa `main`) und die vollständigen Dateipfade ein, je einen pro Zeile. Wähle zunächst nur `src/Inventar.luau`. Lass den Versand an externe Modelle ausgeschaltet und klicke auf **Freigabe anlegen**.
+4. Öffne einen Auftrag über **Atlas fragen → GitHub-Quelle auswählen**. Wähle die Datei und einen vorhandenen Zeilenbereich. Mit **Ausschnitte prüfen** siehst du den genauen Text, den Pfad und die vollständige Commit-ID. Änderungen an der Auswahl erfordern eine neue Vorschau. Mit **Simulation testen** erhältst du eine lokale Testantwort. **Lauf starten** veröffentlicht die Antwort im Kanal, auch für Gäste.
+5. Wähle an der Antwort **GitHub-Quellen prüfen**. Relay prüft den Zugriff erneut und vergleicht den Branch mit dem verwendeten Commit. Der Link öffnet die damaligen Zeilen direkt auf GitHub. Dafür brauchst du dort selbst Leserechte. Bei einem Ausfall bleiben die Links verborgen und die Aktualität unbekannt. Relay zeigt den letzten erfolgreichen Abgleich der Freigabe.
+
+**Grenzen.** Pro Kanal sind sechs Freigaben mit je bis zu 20 genauen Dateipfaden möglich. Pro Vorschau kannst du aus einer Freigabe bis zu drei Dateien wählen, je einen Bereich mit höchstens 160 Zeilen und 8 KiB. Eine Datei darf maximal 128 KiB haben. Relay akzeptiert ausgewählte UTF-8-Textformate mit einfachen ASCII-Pfaden und sperrt unter anderem versteckte Dateien, typische Geheimnisdateien, Symlinks, Submodule und Git-LFS-Verweise. Die [Pfadregeln](libs/contracts/github.ts) und die Prüfung auf auffällige Inhalte erkennen nicht jedes Geheimnis. Prüfe deshalb vor der Freigabe die ganze Datei und vor jedem Versand den Ausschnitt.
+
+**Wer sieht was?** Mitglieder mit Schreibzugriff auf den Kanal können die freigegebenen Dateien abschnittsweise lesen. Die Projektleitung kann Pfade entfernen, den Modellversand sperren oder eine Freigabe widerrufen. Zum Erweitern legt der Owner die Freigabe neu an. Die geänderte Freigabe macht alte Vorschauen ungültig. Der Server speichert für die Quellen Dateiverweise und Zeilenbereiche. Eine Modellantwort kann Code enthalten und bleibt als Ergebnis im Verlauf erhalten.
+
+**Externe Modelle.** Aktiviere die Weitergabe nur für geeignete Dateien. Es gelten zusätzlich die Projektfreigabe des Anbieters, die Kostenlimits und die ausdrückliche Bestätigung der angezeigten Texte bei jedem Start. An das Modell gehen die ausgewählten Textausschnitte ohne zusätzliche Repository-, Pfad- oder Commit-Angaben. Ein Widerruf kann bereits übermittelte Inhalte nicht zurückholen.
+
 ## Relay und MCP
 
 MCP steht für Model Context Protocol. Ob Relay selbst einen Modellschlüssel braucht, hängt davon ab, wo die Antwort erzeugt wird.
@@ -126,15 +142,15 @@ Beide MCP-Richtungen sind geplant. In [R09](docs/KI-ARBEITSPAKETE.md#r09) soll R
 
 ## Geplanter KI-Ausbau
 
-**R01 bis R07 sind implementiert.** Die kostenpflichtigen Tests mit den Anbietern stehen aus. Als Nächstes ist [R08 mit lesendem GitHub-Zugriff](docs/KI-ARBEITSPAKETE.md#r08) geplant.
+**R01 bis R08 sind implementiert.** Offen sind ein Test mit einer echten GitHub App und die kostenpflichtigen Tests mit den Modellanbietern. Als Nächstes folgt [R09 mit Relay als MCP-Client](docs/KI-ARBEITSPAKETE.md#r09).
 
-| Stufe                       | Geplantes Ergebnis                                                                                                       | Arbeitspakete                           | Personentage |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | -----------: |
-| 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen.          | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
-| 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                                 | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
-| 3 · Zusammenarbeit          | Implementiert. Arbeitspläne, manuelle Übergaben, drei Modellanbieter und persönliche Modellvergleiche.                   | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
-| 4 · Externe Quellen         | GitHub-Dateien zu einem bestimmten Commit lesen und freigegebene Werkzeuge über das Model Context Protocol (MCP) nutzen. | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
-| 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen.  | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
+| Stufe                       | Geplantes Ergebnis                                                                                                      | Arbeitspakete                           | Personentage |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -----------: |
+| 1 · Testbetrieb             | Erledigt. Profile anlegen, Simulationen starten und stoppen, Antworten im Kanal mit Quellen und Revision lesen.         | [R01–R03](docs/KI-ARBEITSPAKETE.md#r01) |         7–12 |
+| 2 · Erstes Modell           | Implementiert. OpenAI mit Projektfreigabe und Kostenverwaltung. Der Live-Test steht aus.                                | [R04–R05](docs/KI-ARBEITSPAKETE.md#r04) |         6–10 |
+| 3 · Zusammenarbeit          | Implementiert. Arbeitspläne, manuelle Übergaben, drei Modellanbieter und persönliche Modellvergleiche.                  | [R06–R07](docs/KI-ARBEITSPAKETE.md#r06) |         8–14 |
+| 4 · Externe Quellen         | GitHub-Lesezugriff mit Commit und Zeilen ist implementiert. Freigegebene MCP-Werkzeuge folgen in R09.                   | [R08–R09](docs/KI-ARBEITSPAKETE.md#r08) |         7–12 |
+| 5 · Optionale Erweiterungen | Externen MCP-Clients Zugriff geben, Übergaben begrenzt automatisieren und GitHub-Pull-Requests nach Freigabe erstellen. | [R10–R12](docs/KI-ARBEITSPAKETE.md#r10) |        14–26 |
 
 Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich der abgeschlossenen Pakete R01 bis R03 beträgt **13–22 Personentage**. Die Schätzungen umfassen Entwicklung, Tests und Review. Die drei Erweiterungen aus Stufe 5 lassen sich einzeln umsetzen.
 
@@ -194,4 +210,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Die Tests prüfen Agentenbeiträge in zwei Browsern, verspätete Antworten, Widerruf vor Veröffentlichung, parallele Starts, Stopp, Wiederanlauf vor und nach einem möglichen Aufruf, parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.
+Die Tests prüfen Agentenbeiträge in zwei Browsern, verspätete Antworten, Widerruf vor Veröffentlichung, parallele Starts, Stopp, Wiederanlauf vor und nach einem möglichen Aufruf, parallele Einrichtung und Einladungsannahme, Projektgrenzen, Medienzugriff, Rollenwechsel, Sperren, Revisionen, Neustarts und die Darstellung bei 320, 390, 768 und 1440 Pixeln. Für GitHub verwenden die Tests eine simulierte App und synthetische Dateien. Sie prüfen Branch-Wechsel, Rechteentzug, Projektgrenzen, ausstehende Aufträge und die Trennung von Lese- und Modellfreigabe. Automatisierte axe-Prüfungen decken einen Teil der Barrierefreiheit ab.

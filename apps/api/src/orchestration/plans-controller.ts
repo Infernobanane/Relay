@@ -1,3 +1,4 @@
+import { loadFiles, verifyBinding } from '../github/access.ts';
 import { randomUUID } from 'node:crypto';
 import {
   NotFoundException,
@@ -261,6 +262,12 @@ export class PlansController {
   ) {
     const person = await requireUser(req),
       data = releaseStep.parse(body);
+    const verified = await loadFiles(
+      person.id,
+      channelId,
+      { planId: data.planId, planKey: data.key },
+      data.jobId,
+    );
     await db.transaction(async (tx) => {
       const { task, previous, role } = await forChange(tx, person.id, channelId, entryId);
       ensureLead(role);
@@ -272,7 +279,7 @@ export class PlansController {
         throw new BadRequestException();
       const record = one(
         await tx
-          .select({ messageId: messages.id, sources: runSteps.sourceIds })
+          .select({ messageId: messages.id, sources: runSteps.sourceIds, github: runSteps.github })
           .from(jobs)
           .innerJoin(runSteps, eq(jobs.stepId, runSteps.id))
           .innerJoin(messages, eq(messages.jobId, jobs.id))
@@ -286,7 +293,8 @@ export class PlansController {
             ),
           ),
       );
-      await handoffs(tx, previous, data.key);
+      await handoffs(tx, previous, data.key, verified);
+      if (record.github) await verifyBinding(tx, channelId, record.github, verified);
       await readTexts(tx, channelId, record.sources);
       await tx.insert(releases).values({
         planId: data.planId,
@@ -310,6 +318,12 @@ export class PlansController {
   ) {
     const person = await requireUser(req),
       data = proposeKnowledge.parse(body);
+    const verified = await loadFiles(
+      person.id,
+      channelId,
+      { planId: data.planId, planKey: data.key },
+      'released',
+    );
     await db.transaction(async (tx) => {
       const { task, previous, channel } = await forChange(tx, person.id, channelId, entryId);
       if (!previous?.approvedBy || previous.id !== data.planId || previous.revision !== task.revision)
@@ -321,6 +335,7 @@ export class PlansController {
             body: messages.body,
             already: releases.knowledgeId,
             sources: runSteps.sourceIds,
+            github: runSteps.github,
             name: agentVersions.name,
           })
           .from(releases)
@@ -337,7 +352,8 @@ export class PlansController {
           .where(match),
       );
       if (source.already) conflict();
-      await handoffs(tx, previous, data.key);
+      await handoffs(tx, previous, data.key, verified);
+      if (source.github) await verifyBinding(tx, channelId, source.github, verified);
       await readTexts(tx, channelId, source.sources);
       const text =
         'Vorschlag von ' +

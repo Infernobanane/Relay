@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { id, revision } from './relay.ts';
+import { fileSelection, reference } from './github.ts';
 import { stepKey } from './plans.ts';
 import { amount, quote } from './billing.ts';
 
@@ -51,6 +52,7 @@ export type AgentProfile = z.infer<typeof agentProfile>;
 export const maxSources = 5;
 export const previewRequest = z
   .strictObject({
+    github: fileSelection.optional(),
     propose: z.boolean().optional(),
     planId: id.nullable().optional(),
     planKey: stepKey.nullable().optional(),
@@ -62,14 +64,24 @@ export const previewRequest = z
       .max(maxSources)
       .refine((ids) => new Set(ids).size === ids.length),
   })
+  .refine((data) => data.sourceIds.length + (data.github?.files.length ?? 0) <= maxSources)
   .refine((data) => !!data.planId === !!data.planKey && !(data.planId && data.propose));
 export type PreviewRequest = z.infer<typeof previewRequest>;
-const previewSource = z.strictObject({
-  id,
-  body: text(10000),
-  kind: z.enum(['message', 'knowledge', 'handoff']),
-  revision: revision.nullable(),
-});
+const previewSource = z.union([
+  z.strictObject({
+    id,
+    body: text(10000),
+    kind: z.enum(['message', 'knowledge', 'handoff']),
+    revision: revision.nullable(),
+  }),
+  z.strictObject({
+    id: z.string(),
+    body: z.string().min(1).max(8192),
+    kind: z.literal('github'),
+    revision: z.null(),
+    file: reference,
+  }),
+]);
 export const agentContext = z.strictObject({
   profile: agentProfile,
   entryId: id,

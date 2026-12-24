@@ -34,9 +34,12 @@
       Jeweils die letzte erfolgreiche Antwort auf denselben Auftrag mit identischen Anweisungen und
       Quellen. Es werden keine neuen Anfragen gesendet.
     </p>
-    @if (first.sourceIds.length) {
+    @if (first.sourceIds.length || first.githubCount) {
       <details>
-        <summary>Gemeinsame Quellen · {{ first.sourceIds.length }}</summary>
+        <summary>Gemeinsame Quellen · {{ first.sourceIds.length + first.githubCount }}</summary>
+        @if (first.githubCount) {
+          <p>Die GitHub-Quellen kannst du an der jeweiligen Antwort im Chat prüfen.</p>
+        }
         @for (id of first.sourceIds; track id; let i = $index) {
           <p>{{ feed.byId().get(id)?.body }}</p>
           <button class="link" (click)="go(id)" [disabled]="busy()">
@@ -93,7 +96,7 @@
                   <option [ngValue]="1">1 · Unbrauchbar</option>
                 </select>
               </label>
-              @if (item.sourceIds.length) {
+              @if (item.sourceIds.length || item.githubCount) {
                 <label
                   >Durch Quellen belegt
                   <select

@@ -1,3 +1,6 @@
+import { NotFoundException } from '@nestjs/common';
+import { type Verified, verifyBinding, pinKey } from '../github/access.ts';
+import type { GithubPin } from '../../../../libs/contracts/github.ts';
 import { handoffs, readTexts, lastPlan } from './planning.ts';
 import { BillingError, calculate } from '../billing/ledger.ts';
 import { stepTask, plannerInstruction } from '../../../../libs/contracts/plans.ts';
@@ -15,6 +18,7 @@ export async function currentPreview(
   channelId: string,
   id: string,
   entryId?: string,
+  verified?: Verified,
 ) {
   const selection = one(
     await tx
@@ -31,7 +35,15 @@ export async function currentPreview(
         ),
       ),
   );
-  const input = await agentInput(tx, selection.projectId, channelId, selection.entryId, selection);
+  const input = await agentInput(
+    tx,
+    selection.projectId,
+    channelId,
+    selection.entryId,
+    selection,
+    'start',
+    verified,
+  );
   return { selection, input };
 }
 
@@ -42,8 +54,9 @@ export async function agentInput(
   projectId: string,
   channelId: string,
   entryId: string,
-  selection: PreviewRequest,
+  selection: Omit<PreviewRequest, 'github'> & { github?: GithubPin | null },
   phase: 'start' | 'publish' = 'start',
+  verified?: Verified,
 ) {
   const profile = one((await profiles(tx, projectId)).filter((p) => p.id === selection.profileId));
   if (profile.version !== selection.version) conflict();
@@ -70,7 +83,16 @@ export async function agentInput(
   );
   if (task.revision !== selection.revision) conflict();
 
-  const sources = await readTexts(tx, channelId, selection.sourceIds);
+  const external = profile.connection.key !== 'simulation';
+  if (selection.github) {
+    if (!verified?.pin || pinKey(verified.pin) !== pinKey(selection.github))
+      throw new NotFoundException();
+    await verifyBinding(tx, channelId, selection.github, verified, external);
+  }
+  const sources = [
+    ...(await readTexts(tx, channelId, selection.sourceIds)),
+    ...(selection.github ? verified!.sources : []),
+  ];
   const base = { profile, entryId, revision: task.revision, task: task.body, sources };
   if (selection.propose) {
     if (!profile.lead) conflict();
@@ -97,7 +119,7 @@ export async function agentInput(
   if (!plan.approvedBy) conflict();
   const step = one(plan.draft.steps.filter((s) => s.key === selection.planKey));
   if (step.profileId !== profile.id || step.version !== profile.version) conflict();
-  const prior = await handoffs(tx, plan, step.key);
+  const prior = await handoffs(tx, plan, step.key, verified, external);
   const context = agentContext.parse({
     ...base,
     stepTitle: step.title,

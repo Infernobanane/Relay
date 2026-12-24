@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Pool } from 'pg';
 export const origin = 'http://localhost:4399';
@@ -10,6 +10,10 @@ const docker = (...args: string[]) => execFileSync('docker', args, { encoding: '
 
 export class Instance {
   mockOpenAI = '';
+  mockGithub = false;
+  githubState(state: 'ok' | 'revoked' | 'offline' | 'changed') {
+    writeFileSync(this.media + '/github-state', state);
+  }
   readonly code = secret();
   readonly name = 'relay-e2e-' + randomUUID();
   private media = '';
@@ -49,6 +53,7 @@ export class Instance {
       process.execPath,
       [
         ...(this.mockOpenAI ? ['--import', './tests/e2e/mock-openai.mjs'] : []),
+        ...(this.mockGithub ? ['--import', './tests/e2e/mock-github.mjs'] : []),
         'dist/server/apps/api/src/main.js',
       ],
       {
@@ -56,6 +61,8 @@ export class Instance {
         env: {
           ...process.env,
           RELAY_OPENAI_API_KEY: this.mockOpenAI,
+          RELAY_GITHUB_APP_ID: '',
+          RELAY_GITHUB_PRIVATE_KEY_BASE64: '',
           RELAY_ANTHROPIC_API_KEY: this.mockOpenAI ? 'test-anthropic' : '',
           RELAY_GEMINI_API_KEY: this.mockOpenAI ? 'test-gemini' : '',
           PORT: '4399',

@@ -46,3 +46,14 @@ code {
     flex-basis: 100%;
   }
 }
+
+.source {
+  display: block;
+  color: var(--accent);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+  margin: 0.3rem 0;
+}

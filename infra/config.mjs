@@ -17,6 +17,8 @@ writeFileSync(
     'RELAY_OPENAI_API_KEY=',
     'RELAY_ANTHROPIC_API_KEY=',
     'RELAY_GEMINI_API_KEY=',
+    'RELAY_GITHUB_APP_ID=',
+    'RELAY_GITHUB_PRIVATE_KEY_BASE64=',
     'DATABASE_URL=postgres://relay:' + password + '@127.0.0.1:5437/relay',
     '',
   ].join('\n'),

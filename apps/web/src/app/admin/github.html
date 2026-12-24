@@ -1,0 +1,149 @@
+<header>
+  <p class="small">{{ ws.active()?.name }} · Einstellungen</p>
+  <h1 class="inline-row"><svg lucideGitBranch /> GitHub-Quellen</h1>
+  <p class="small">
+    Mitglieder mit Schreibzugriff können freigegebene Zeilen im Auftrag auswählen. Antworten im Kanal
+    sehen auch Gäste.
+  </p>
+</header>
+<div class="inline-row">
+  <label class="flex-1"
+    >Kanal
+    <select #channel [disabled]="busy()" (change)="pick(channel.value)">
+      @for (c of ws.channels(); track c.id) {
+        <option [value]="c.id" [selected]="c.id === ws.selected()?.id">
+          #{{ c.name }}{{ c.private ? ' · Privat' : '' }}
+        </option>
+      }
+    </select></label
+  >
+  <button
+    class="secondary self-end"
+    aria-label="Freigaben aktualisieren"
+    [disabled]="busy()"
+    (click)="load()"
+  >
+    <svg lucideRefreshCw />
+  </button>
+</div>
+@if (busy()) {
+  <p role="status">Freigaben werden geprüft …</p>
+}
+@if (data(); as info) {
+  @if (!info.configured) {
+    <section class="notice">
+      <h2>GitHub App einrichten</h2>
+      <p>
+        Der Owner installiert die App für ausgewählte Repositorys mit Lesezugriff auf Inhalte und
+        Metadaten. App-ID und privater Schlüssel gehören auf den Relay-Server. Die Anleitung steht in der
+        README.
+      </p>
+    </section>
+  }
+  @for (item of info.bindings; track item.id) {
+    <section class="panel stack">
+      <div>
+        <h2>{{ item.repository }}</h2>
+        <p class="small inline-row">
+          <svg lucideGitBranch />{{ item.branch }} ·
+          {{ item.external ? 'Externe Modelle nach Bestätigung' : 'Nur Simulation' }}
+        </p>
+      </div>
+      @for (path of item.paths; track path) {
+        <div class="between flex-wrap file">
+          <span class="inline-row min-w-0"
+            ><svg lucideFileCode /><code>{{ path }}</code></span
+          >
+          @if (item.paths.length > 1) {
+            <button
+              [disabled]="busy()"
+              (click)="restrict(item, remove(item.paths, path), item.external)"
+              [attr.aria-label]="'Entfernen · ' + path"
+            >
+              Entfernen
+            </button>
+          }
+        </div>
+      }
+      <div class="inline-row flex-wrap">
+        @if (item.external) {
+          <button class="secondary" [disabled]="busy()" (click)="restrict(item, item.paths)">
+            Nur Simulation erlauben
+          </button>
+        }
+        <ng-container *ngTemplateOutlet="revoke; context: { $implicit: item }" />
+      </div>
+    </section>
+  } @empty {
+    @if (info.configured && !info.unavailable.length) {
+      <p class="small">Für #{{ ws.selected()?.name }} ist noch keine Datei freigegeben.</p>
+    }
+  }
+  @for (item of info.unavailable; track item.id) {
+    <section class="panel stack">
+      <h2>Freigabe {{ item.id.slice(0, 8) }} nicht erreichbar</h2>
+      <p class="small">Repository und Dateien bleiben verborgen, bis GitHub den Zugriff bestätigt.</p>
+      <ng-container *ngTemplateOutlet="revoke; context: { $implicit: item }" />
+    </section>
+  }
+  @if (ws.person()?.owner && info.configured && info.bindings.length + info.unavailable.length < 6) {
+    <form class="panel stack" (ngSubmit)="grant()">
+      <h2>Neue Freigabe für #{{ ws.selected()?.name }}</h2>
+      <label
+        >Repository<input
+          name="repository"
+          placeholder="Organisation/Projekt"
+          [(ngModel)]="repository"
+          required
+          maxlength="140"
+      /></label>
+      <div class="pair">
+        <label
+          >Installations-ID<input
+            name="installation"
+            type="number"
+            min="1"
+            [(ngModel)]="installationId"
+            required
+        /></label>
+        <label>Branch<input name="branch" [(ngModel)]="branch" required maxlength="120" /></label>
+      </div>
+      <label
+        >Dateipfade<textarea
+          name="paths"
+          rows="3"
+          placeholder="src/Inventar.luau"
+          [(ngModel)]="paths"
+          required
+        ></textarea>
+        <small>Ein Pfad pro Zeile, maximal 20 Dateien. Keine Ordner oder Platzhalter.</small></label
+      >
+      <label class="inline-row"
+        ><input type="checkbox" name="external" [(ngModel)]="external" />Ausgewählte Ausschnitte nach
+        Bestätigung an externe Modelle senden dürfen</label
+      >
+      <button class="primary" [disabled]="busy()">Freigabe anlegen</button>
+    </form>
+  }
+  @if (info.bindings.length) {
+    <p class="small">
+      Einschränkungen machen bisherige Vorschauen ungültig. Zum Erweitern muss der Owner die Freigabe neu
+      anlegen.
+    </p>
+  }
+}
+@if (error()) {
+  <p role="alert" class="danger">{{ error() }}</p>
+}
+<ng-template #revoke let-item>
+  @if (confirm() === item.id) {
+    <button class="secondary danger" [disabled]="busy()" (click)="restrict(item)">
+      Widerruf bestätigen
+    </button>
+    <button (click)="confirm.set('')">Abbrechen</button>
+  } @else {
+    <button class="danger" [disabled]="busy()" (click)="confirm.set(item.id)">
+      Freigabe widerrufen
+    </button>
+  }
+</ng-template>

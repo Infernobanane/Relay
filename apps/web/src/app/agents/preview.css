@@ -63,3 +63,18 @@ label.summary {
     width: 100%;
   }
 }
+
+section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+pre {
+  margin-top: 0.55rem;
+  border-radius: 0.65rem;
+  background: var(--tint);
+  padding: 0.8rem;
+  white-space: pre-wrap;
+  tab-size: 2;
+  font-size: 0.84rem;
+  line-height: 1.6;
+}

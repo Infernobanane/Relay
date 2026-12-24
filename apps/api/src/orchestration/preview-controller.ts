@@ -1,3 +1,4 @@
+import { loadFiles, previewFiles, rememberCheck } from '../github/access.ts';
 import { Body, ForbiddenException, Controller, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 
@@ -20,12 +21,16 @@ export class PreviewController {
     @Body() body: unknown,
   ) {
     const { id: userId, sessionId } = await requireUser(req);
+    const data = previewRequest.parse(body);
+    const verified = await loadFiles(userId, channelId, data);
+    if (verified?.pin) await rememberCheck(db, channelId, verified.pin);
+    const selection = { ...data, github: verified?.pin ?? null };
     return db.transaction(
       async (tx) => {
         const { projectId, role } = await channelAccess(userId, channelId, tx);
         ensureWriter(role);
-        const selection = previewRequest.parse(body);
-        const input = await agentInput(tx, projectId, channelId, entryId, selection);
+
+        const input = await agentInput(tx, projectId, channelId, entryId, selection, 'start', verified);
         const quote = await calculate(tx, input, projectId);
         const expiresAt = new Date(Date.now() + 5 * 60_000);
         const { id } = one(
@@ -63,10 +68,11 @@ export class PreviewController {
     @Param('id') id: string,
   ) {
     const person = await requireUser(req);
+    const verified = await previewFiles(person, id, channelId);
     const { input } = await db.transaction(
       async (tx) => {
         ensureWriter((await channelAccess(person.id, channelId, tx)).role);
-        return currentPreview(tx, person, channelId, id, entryId);
+        return currentPreview(tx, person, channelId, id, entryId, verified);
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );

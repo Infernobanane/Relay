@@ -11,10 +11,50 @@
   <small>Planschritt · {{ info.stepName }}</small>
 }
 <p>{{ body() }}</p>
+@if (info.githubCount && ws.writable()) {
+  <button class="reference" [disabled]="busy()" (click)="check()">
+    <svg lucideLink />{{ busy() ? 'GitHub wird geprüft …' : 'GitHub-Quellen prüfen' }}
+  </button>
+  @if (refs(); as data) {
+    <div role="status" class="small">
+      {{
+        data.state === 'unknown'
+          ? 'Aktualität unbekannt · Zugriff nicht bestätigt'
+          : data.state === 'current'
+            ? 'Commit aktuell'
+            : 'Branch hat sich geändert'
+      }}
+      @if (last()) {
+        · Letzter Abgleich {{ last() | date: 'dd.MM.yyyy, HH:mm:ss' }}
+      }
+    </div>
+    @for (file of data.files; track file.path) {
+      <a
+        class="source"
+        [href]="
+          'https://github.com/' +
+          file.repository +
+          '/blob/' +
+          file.commit +
+          '/' +
+          file.path +
+          '#L' +
+          file.from +
+          '-L' +
+          file.to
+        "
+        target="_blank"
+        rel="noopener noreferrer"
+        >{{ file.repository }}/{{ file.path }} · Zeilen {{ file.from }}–{{ file.to }} ·
+        {{ file.commit.slice(0, 8) }}</a
+      >
+    }
+  }
+}
 <details class="small">
   <summary>
-    {{ info.model }} · {{ info.sourceIds.length }}
-    {{ info.sourceIds.length === 1 ? 'Quelle' : 'Quellen' }} · Details
+    {{ info.model }} · {{ info.sourceIds.length + (info.githubCount ?? 0) }}
+    {{ info.sourceIds.length + (info.githubCount ?? 0) === 1 ? 'Quelle' : 'Quellen' }} · Details
   </summary>
   <div>
     Profilversion {{ info.version }} ·

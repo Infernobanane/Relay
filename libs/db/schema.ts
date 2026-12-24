@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { numeric, jsonb } from 'drizzle-orm/pg-core';
 import type { PlanDraft, StepCost, Suggestion } from '../contracts/plans.ts';
+import type { GithubPin } from '../contracts/github.ts';
 import type { Quote } from '../contracts/billing.ts';
 import {
   check,
@@ -328,7 +329,34 @@ export const taskPlans = pgTable(
     }),
   ],
 );
+export const repositoryBindings = pgTable(
+  'repository_bindings',
+  {
+    id: id(),
+    ...location(),
+    checkedAt: created(),
+    installationId: text().notNull(),
+    repositoryId: text().notNull(),
+    repository: text().notNull(),
+    branch: text().notNull(),
+    paths: text().array().notNull(),
+    external: boolean().notNull().default(false),
+    version: integer().notNull().default(1),
+    userId: userRef(),
+    ...dates(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'binding_channel_fk',
+      columns: [t.projectId, t.channelId],
+      foreignColumns: [channels.projectId, channels.id],
+    }),
+    unique().on(t.channelId, t.repositoryId, t.branch),
+  ],
+);
+
 const planning = () => ({
+  github: jsonb().$type<GithubPin>(),
   propose: boolean().notNull().default(false),
   planId: uuid().references(() => taskPlans.id),
   planKey: text(),

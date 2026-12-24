@@ -26,6 +26,7 @@ import { PlansController } from './orchestration/plans-controller.ts';
 import { RunsController } from './orchestration/runs-controller.ts';
 import { startWorkers } from './orchestration/worker.ts';
 import { BillingError } from './billing/ledger.ts';
+import { GithubController } from './github/controller.ts';
 import { BillingController } from './billing/controller.ts';
 
 @Catch()
@@ -57,6 +58,7 @@ class ApiErrors implements ExceptionFilter {
       403: 'Keine Berechtigung.',
       404: 'Nicht gefunden oder nicht freigegeben.',
       409: 'Eintrag existiert bereits oder wurde geändert.',
+      503: 'GitHub ist derzeit nicht erreichbar. Bitte prüfe die Verbindung und versuche es erneut.',
       413: 'Datei zu groß. Maximal 64 MiB pro Datei.',
       415: 'Bitte nutze PNG, JPEG, WebP, MP4 oder WebM.',
     };
@@ -79,6 +81,7 @@ class ApiErrors implements ExceptionFilter {
     RunsController,
     PlansController,
     BillingController,
+    GithubController,
   ],
 })
 class RelayModule {}

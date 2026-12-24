@@ -1,3 +1,4 @@
+import { jobFiles, refresh, type Verified } from '../github/access.ts';
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { and, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
@@ -63,7 +64,12 @@ async function claim() {
   });
 }
 
-async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publish') {
+async function authorizedInput(
+  tx: Transaction,
+  job: Job,
+  phase: 'start' | 'publish',
+  verified: Verified,
+) {
   const { run, step } = one(
     await tx
       .select({ run: runs, step: runSteps })
@@ -103,11 +109,13 @@ async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publ
       profileId: step.profileId,
       version: step.version,
       sourceIds: step.sourceIds,
+      github: step.github,
       planId: step.planId,
       planKey: step.planKey,
       propose: step.propose,
     },
     phase,
+    verified,
   );
   if (phase === 'publish' && input.profile.connection.key !== 'simulation') {
     const record = one(
@@ -122,7 +130,7 @@ async function authorizedInput(tx: Transaction, job: Job, phase: 'start' | 'publ
   return { input, channel };
 }
 
-async function markDispatch(jobId: string, leaseId: string) {
+async function markDispatch(jobId: string, leaseId: string, verified: Verified) {
   return db.transaction(async (tx) => {
     const [job] = await tx
       .select()
@@ -140,7 +148,7 @@ async function markDispatch(jobId: string, leaseId: string) {
     let input: AgentContext;
     let quote;
     try {
-      input = (await authorizedInput(tx, job, 'start')).input;
+      input = (await authorizedInput(tx, job, 'start', verified)).input;
       quote = await checkDispatch(tx, job, input);
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
@@ -176,7 +184,9 @@ async function complete(
   jobId: string,
   leaseId: string,
   { output, outcome, reason, unresolvedId }: Generation,
+  verified: Verified,
 ) {
+  if (output) verified = await refresh(verified).catch(() => undefined);
   const published = await db.transaction(async (tx) => {
     const [job] = await tx
       .select()
@@ -218,7 +228,7 @@ async function complete(
     const inputCharacters = output.usage?.inputCharacters ?? null;
     let authorized;
     try {
-      authorized = await authorizedInput(tx, job, 'publish');
+      authorized = await authorizedInput(tx, job, 'publish', verified);
     } catch (error) {
       if (!(error instanceof HttpException)) throw error;
       // Discard the text even from the private history after a revocation.
@@ -256,7 +266,8 @@ async function complete(
 
 // Counting and generation are separate requests. Recheck the lease, consent,
 // project access, current text and cost cap between the two requests.
-async function authorizeGeneration(jobId: string, leaseId: string) {
+async function authorizeGeneration(jobId: string, leaseId: string, verified: Verified) {
+  await refresh(verified);
   return db.transaction(async (tx) => {
     const [job] = await tx
       .select()
@@ -271,7 +282,7 @@ async function authorizeGeneration(jobId: string, leaseId: string) {
       )
       .for('update');
     if (!job) return false;
-    const { input } = await authorizedInput(tx, job, 'start');
+    const { input } = await authorizedInput(tx, job, 'start', verified);
     await checkDispatch(tx, job, input);
     return true;
   });
@@ -297,7 +308,8 @@ async function work() {
     if (!job.leaseId) return true;
     running.set(job.id, controller);
     const leaseId = job.leaseId;
-    const dispatch = await markDispatch(job.id, leaseId);
+    const verified = await jobFiles(job).catch(() => undefined);
+    const dispatch = await markDispatch(job.id, leaseId, verified);
     if (!dispatch) return true;
     const { input, quote } = dispatch;
     notifyRuns(job.channelId);
@@ -307,10 +319,10 @@ async function work() {
     const generation =
       key !== 'simulation'
         ? await generate[key](credential(key), input, quote, controller.signal, () =>
-            authorizeGeneration(job.id, leaseId),
+            authorizeGeneration(job.id, leaseId, verified),
           )
         : await generateLocal(input, controller.signal);
-    await complete(job.id, leaseId, generation);
+    await complete(job.id, leaseId, generation, verified);
     return true;
   } finally {
     if (running.get(job.id) === controller) running.delete(job.id);

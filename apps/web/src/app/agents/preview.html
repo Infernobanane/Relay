@@ -51,8 +51,8 @@
       }
       @if (sources().length) {
         <details>
-          <summary>Quellen auswählen · {{ selection().length }} von {{ limit }}</summary>
-          <p class="small">Nur Text aus diesem Kanal. Anhänge bleiben privat.</p>
+          <summary>Quellen auswählen · {{ count() }} von {{ limit }}</summary>
+          <p class="small">Hier stehen Texte aus diesem Kanal. Anhänge bleiben privat.</p>
           <div class="inline-row my-2">
             <input
               type="search"
@@ -79,9 +79,7 @@
                     type="checkbox"
                     #box
                     [checked]="selection().includes(source.id)"
-                    [disabled]="
-                      starting() || (!selection().includes(source.id) && selection().length >= limit)
-                    "
+                    [disabled]="starting() || (!selection().includes(source.id) && count() >= limit)"
                     (change)="select(source.id, box.checked)"
                   />
                   <span class="min-w-0">
@@ -96,6 +94,15 @@
             }
           </div>
         </details>
+      }
+      @if (task()) {
+        <relay-github-picker
+          [channelId]="channelId"
+          [disabled]="starting()"
+          [external]="external()"
+          [remaining]="limit - selection().length"
+          (selection)="github.set($event); load()"
+        />
       }
       @if (preview(); as info) {
         <div class="between flex-wrap gap-2">
@@ -125,17 +132,30 @@
         </section>
         @for (source of info.sources; track source.id) {
           <section>
-            <h3>
-              {{
-                source.kind === 'handoff'
-                  ? 'Freigegebenes Ergebnis'
-                  : source.kind === 'knowledge'
-                    ? 'Wissen · Revision ' + source.revision
-                    : 'Beitrag'
-              }}
-              · Quelle {{ $index + 1 }}
-            </h3>
-            <p>{{ source.body }}</p>
+            @if (source.kind === 'github') {
+              <h3>GitHub · Quelle {{ $index + 1 }}</h3>
+              <p class="small">
+                {{ source.file.repository }} · {{ source.file.path }} · Zeilen {{ source.file.from }}–{{
+                  source.file.to
+                }}
+              </p>
+              <p class="small">
+                Commit <code>{{ source.file.commit }}</code>
+              </p>
+              <pre><code>{{source.body}}</code></pre>
+            } @else {
+              <h3>
+                {{
+                  source.kind === 'handoff'
+                    ? 'Freigegebenes Ergebnis'
+                    : source.kind === 'knowledge'
+                      ? 'Wissen · Revision ' + source.revision
+                      : 'Beitrag'
+                }}
+                · Quelle {{ $index + 1 }}
+              </h3>
+              <p>{{ source.body }}</p>
+            }
           </section>
         }
         @if (result(); as output) {
@@ -174,8 +194,10 @@
               (change)="confirmed.set(consent.checked)"
             />
             <span
-              >Ich bestätige den Versand der angezeigten Texte an {{ providerName() }} für maximal
-              {{ info.maximumCost.replace('.', ',') }} USD.</span
+              >Ich bestätige den Versand der angezeigten Texte{{
+                github() ? ' einschließlich der GitHub-Ausschnitte' : ''
+              }}
+              an {{ providerName() }} für maximal {{ info.maximumCost.replace('.', ',') }} USD.</span
             >
           </label>
         }

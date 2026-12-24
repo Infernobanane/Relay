@@ -1,0 +1,80 @@
+@if (items(); as bindings) {
+  <div class="between">
+    <strong class="inline-row"><svg lucideGitBranch />GitHub</strong>
+    <button (click)="clear()" [disabled]="disabled()">Ohne GitHub</button>
+  </div>
+  @if (current(); as item) {
+    <label
+      >Repository und Branch
+      <select #binding [disabled]="disabled()" (change)="clear(binding.value)">
+        @for (b of bindings; track b.id) {
+          <option [value]="b.id">{{ b.repository }} · {{ b.branch }}</option>
+        }
+      </select></label
+    >
+    @if (external() && !item.external) {
+      <p class="small">Diese Freigabe gilt nur für die Simulation.</p>
+    } @else {
+      <p class="small">
+        Bis zu drei Dateien, je 160 Zeilen und 8 KiB. Prüfe die Ausschnitte vor dem Start auf
+        vertrauliche Inhalte.
+      </p>
+      @for (path of item.paths; track path) {
+        <div class="entry">
+          <label class="inline-row"
+            ><input
+              type="checkbox"
+              #box
+              [checked]="!!chosen(path)"
+              [disabled]="
+                disabled() || (!chosen(path) && (files().length >= 3 || files().length >= remaining()))
+              "
+              (change)="toggle(path, box.checked)"
+            />{{ path }}</label
+          >
+          @if (chosen(path); as file) {
+            <div class="inline-row range">
+              <label
+                >Von Zeile<input
+                  type="number"
+                  min="1"
+                  #from
+                  [value]="file.from"
+                  [disabled]="disabled()"
+                  (input)="update(path, 'from', from.valueAsNumber)"
+              /></label>
+              <label
+                >Bis Zeile<input
+                  type="number"
+                  min="1"
+                  #to
+                  [value]="file.to"
+                  [disabled]="disabled()"
+                  (input)="update(path, 'to', to.valueAsNumber)"
+              /></label>
+            </div>
+          }
+        </div>
+      }
+      @if (files().length) {
+        @if (!candidate()) {
+          <p role="alert" class="small">Prüfe die Zeilennummern und die Anzahl der Quellen.</p>
+        }
+        <button
+          class="secondary"
+          [disabled]="disabled() || !candidate()"
+          (click)="selection.emit(candidate())"
+        >
+          Ausschnitte prüfen
+        </button>
+      }
+    }
+  }
+} @else {
+  <button class="pick" (click)="open()" [disabled]="disabled() || busy()">
+    <svg lucideGitBranch />{{ busy() ? 'Freigaben werden geprüft …' : 'GitHub-Quelle auswählen' }}
+  </button>
+}
+@if (error()) {
+  <p role="status" class="small">{{ error() }}</p>
+}

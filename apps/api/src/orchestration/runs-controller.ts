@@ -1,3 +1,5 @@
+import { previewFiles, pinKey } from '../github/access.ts';
+import type { GithubPin } from '../../../../libs/contracts/github.ts';
 import {
   Body,
   ForbiddenException,
@@ -49,6 +51,7 @@ function fingerprint(selection: {
   profileId: string;
   version: number;
   sourceIds: string[];
+  github: GithubPin | null;
   planId: string | null;
   planKey: string | null;
   propose: boolean;
@@ -58,6 +61,7 @@ function fingerprint(selection: {
       selection.profileId,
       selection.version,
       selection.sourceIds,
+      ...(selection.github ? [pinKey(selection.github)] : []),
       ...(selection.propose
         ? ['proposal']
         : selection.planId
@@ -83,10 +87,18 @@ export class RunsController {
   async prepare(@Req() req: Request, @Param('channelId') channelId: string, @Body() body: unknown) {
     const person = await requireUser(req);
     const { previewId } = prepareRun.parse(body);
+    const verified = await previewFiles(person, previewId, channelId);
     return db.transaction(async (tx) => {
       const { projectId, role } = await channelAccess(person.id, channelId, tx);
       ensureWriter(role);
-      const { selection, input } = await currentPreview(tx, person, channelId, previewId);
+      const { selection, input } = await currentPreview(
+        tx,
+        person,
+        channelId,
+        previewId,
+        undefined,
+        verified,
+      );
       const { entryId, revision, profileId, version, sourceIds, planId, planKey, propose } = selection;
       const handoffIds = input.sources
         .filter((source) => source.kind === 'handoff')
@@ -126,6 +138,7 @@ export class RunsController {
           planKey,
           propose,
           handoffIds,
+          github: selection.github,
         })
         .onConflictDoNothing();
       const step = one(
@@ -170,6 +183,11 @@ export class RunsController {
         ...(consent ? [consent] : []),
       ]),
     );
+    // A retry with an accepted key can still return its receipt during a GitHub outage.
+    const proof = await previewFiles(person, data.previewId).then(
+      (verified) => ({ verified }),
+      (error: unknown) => ({ error }),
+    );
     const job = await db.transaction(async (tx) => {
       // Serialize reuse of a key across runs, then attempts on a specific plan.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId + ':' + key}))`);
@@ -190,6 +208,8 @@ export class RunsController {
         return one(await tx.select().from(jobs).where(eq(jobs.id, previous.jobId)));
       }
 
+      if ('error' in proof) throw proof.error;
+      const { verified } = proof;
       const step = one(
         await tx
           .select()
@@ -206,6 +226,7 @@ export class RunsController {
         run.channelId,
         data.previewId,
         run.entryId,
+        verified,
       );
       if (input.profile.connection.key !== (consent ?? 'simulation')) throw new ForbiddenException();
       if (
@@ -298,7 +319,7 @@ export class RunsController {
       ensureWriter(role);
       const item = one(
         await tx
-          .select({ sourceIds: runSteps.sourceIds })
+          .select({ sourceIds: runSteps.sourceIds, github: runSteps.github })
           .from(jobs)
           .innerJoin(messages, and(eq(messages.jobId, jobs.id), eq(messages.channelId, channelId)))
           .innerJoin(runs, eq(runs.id, jobs.runId))
@@ -314,7 +335,8 @@ export class RunsController {
             ),
           ),
       );
-      if ((item.sourceIds.length === 0) !== (data.evidence === 'none')) throw new BadRequestException();
+      if ((item.sourceIds.length === 0 && !item.github) !== (data.evidence === 'none'))
+        throw new BadRequestException();
       await tx
         .insert(answerReviews)
         .values({ jobId, userId, ...data })
@@ -345,7 +367,7 @@ export class RunsController {
         >`case when ${jobs.state}='succeeded' and ${messages.id} is not null
           and ${runSteps.planId} is null and not ${runSteps.propose} then
           first_value(${jobs.id}) over (partition by ${runs.entryId},${runs.revision},
-          ${agentVersions.instructions} collate "C",${runSteps.sourceIds},${runSteps.planId},
+          ${agentVersions.instructions} collate "C",${runSteps.sourceIds},${runSteps.github},${runSteps.planId},
           ${runSteps.propose},${jobs.state},(${messages.id} is not null)
           order by ${jobs.createdAt},${jobs.id}) end`,
         durationMs: sql<
@@ -368,6 +390,7 @@ export class RunsController {
         model: agentVersions.model,
         version: runSteps.version,
         startedBy: user.name,
+        githubCount: sql<number>`case when ${jobs.state}='blocked' then 0 else coalesce(jsonb_array_length(${runSteps.github}->'files'),0) end`,
         sourceIds: sql<
           string[]
         >`case when ${jobs.state} = 'blocked' then '{}'::uuid[] else ${runSteps.sourceIds} || ${runSteps.handoffIds} end`,

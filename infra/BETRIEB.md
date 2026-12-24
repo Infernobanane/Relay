@@ -71,6 +71,8 @@ export COMPOSE_PROJECT_NAME=relay-restore-test
 export RELAY_OPENAI_API_KEY=
 export RELAY_ANTHROPIC_API_KEY=
 export RELAY_GEMINI_API_KEY=
+export RELAY_GITHUB_APP_ID=
+export RELAY_GITHUB_PRIVATE_KEY_BASE64=
 export RUN_WORKERS=0
 export COMPOSE_FILE=compose.yaml:infra/local.yaml
 backup="$HOME/relay-backups/ZEITSTEMPEL"
@@ -103,6 +105,23 @@ Nach einem Schlüsselwechsel den App-Container mit den gleichen Compose-Dateien 
 Gleiche unter **Kosten & Budgets → Echte Kosten** ungeklärte Aufrufe und Nachbelastungen mit den Anbieterbelegen ab. Der UTC-Monat der Reservierung bleibt bei der Korrektur erhalten. Prüfe bei einer Sperre die Preise, den Verbrauch, die Aufruf-IDs und alle offenen Reservierungen, bevor du den Betrieb über **Sperre prüfen** wieder freigibst.
 
 Nach einem Neustart übernimmt ein Worker offene Jobs, sobald die bisherige Zuordnung abgelaufen ist. Das dauert höchstens 30 Sekunden zuzüglich der Wartezeit in der Schlange. Ein bereits begonnener Aufruf ohne gespeichertes Ergebnis erscheint als **Klärung nötig**. Prüfe den Verlauf am Auftrag, bevor du bewusst einen neuen Versuch startest. Eine abgemeldete oder gesperrte Sitzung verhindert die Ausführung wartender Jobs. Das gilt auch für die beim Restore gelöschten Sitzungen.
+
+## GitHub App
+
+Für die [optionalen GitHub-Quellen](../README.md#github-quellen) benötigt nur `relay-app` ausgehenden HTTPS-Zugriff auf `api.github.com`. Lege den privaten PEM-Schlüssel außerhalb des Checkouts mit Dateimodus 600 ab. Die App-ID ist die numerische ID der GitHub App. Die Installations-ID trägst du später pro Freigabe in Relay ein.
+
+Setze die Werte über deine geschützte Serverkonfiguration. Ein Beispiel für eine Shell ohne Befehlsprotokollierung der expandierten Werte ist unten angegeben. Ersetze die Beispiel-ID und den Pfad. Verwende beim lokalen Betrieb zusätzlich die ursprünglichen Compose-Dateien.
+
+```sh
+export RELAY_GITHUB_APP_ID=123456
+export RELAY_GITHUB_PRIVATE_KEY_BASE64="$(base64 < "$HOME/relay-secrets/github-app.pem" | tr -d '\n')"
+docker compose up -d --build --wait relay-app
+unset RELAY_GITHUB_PRIVATE_KEY_BASE64 RELAY_GITHUB_APP_ID
+```
+
+Der Export gilt für diesen Aufruf. Stelle bei einer späteren Neuerstellung des Containers beide Werte erneut bereit oder verwende die geschützte lokale `.env`. Base64 ist keine Verschlüsselung. Halte die Systemzeit synchron, da die App kurzlebige signierte Anmeldungen nutzt. Installationstokens sind auf ein Repository und lesenden Zugriff beschränkt. Relay speichert weder Tokens noch einen Dateicache in der Datenbank. Datenbanksicherungen können Pfade, Objekt-IDs, Zeilenbereiche und veröffentlichte Antworten enthalten.
+
+Bei Verdacht auf einen Schlüsselverlust sperre die Installation auf GitHub, widerrufe den betroffenen Schlüssel, ersetze ihn auf dem Server und prüfe die Kanalrechte. Die Projektleitung kann eine lokale Freigabe auch während eines GitHub-Ausfalls vollständig widerrufen. Für Testwiederherstellungen bleiben beide GitHub-Variablen leer.
 
 ## Laufender Betrieb
 

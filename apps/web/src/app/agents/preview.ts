@@ -1,3 +1,5 @@
+import { GithubPicker } from './github-picker';
+import type { FileSelection } from '../../../../../libs/contracts/github';
 import { Component, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { LucideBot, LucideX } from '@lucide/angular';
@@ -20,13 +22,13 @@ import { isPending, receipt, runPlan, type RunPlan } from '../../../../../libs/c
   selector: 'relay-agent-preview',
   templateUrl: './preview.html',
   styleUrl: './preview.css',
-  imports: [DatePipe, LucideBot, LucideX],
+  imports: [GithubPicker, DatePipe, LucideBot, LucideX],
 })
 export class AgentPreviewDialog {
   protected readonly ws = inject(Workspace);
   private readonly feed = inject(ChannelFeed);
   protected readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly task = signal<Entry | undefined>(undefined);
+  protected readonly task = signal<Entry | undefined>(undefined);
   protected readonly profileId = signal('');
   protected readonly confirmed = signal(false);
   protected readonly provider = computed(
@@ -53,7 +55,11 @@ export class AgentPreviewDialog {
   protected readonly plan = signal<RunPlan | undefined>(undefined);
   protected readonly starting = signal(false);
   private startKey = '';
-  private channelId = '';
+  protected channelId = '';
+  protected readonly github = signal<FileSelection | null | undefined>(undefined);
+  protected readonly count = computed(
+    () => this.selection().length + (this.github()?.files.length ?? 0),
+  );
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly sources = computed(() => {
@@ -136,6 +142,7 @@ export class AgentPreviewDialog {
     this.plan.set(undefined);
     this.starting.set(false);
     this.task.set(undefined);
+    this.github.set(undefined);
     this.preview.set(undefined);
     this.result.set(undefined);
     this.selection.set([]);
@@ -158,7 +165,10 @@ export class AgentPreviewDialog {
     this.error.set('');
     const task = this.task();
     const profile = this.ws.activeAgents().find((agent) => agent.id === this.profileId());
-    if (!task || !profile) return;
+    if (!task || !profile || this.github() === null) {
+      this.busy.set(false);
+      return;
+    }
     this.busy.set(true);
     try {
       const data = await this.ws.api.request(this.path, agentPreview, {
@@ -166,11 +176,15 @@ export class AgentPreviewDialog {
         profileId: profile.id,
         version: profile.version,
         sourceIds: this.selection(),
+        github: this.github(),
         ...this.purpose(),
       });
       if (ticket === this.request) this.preview.set(data);
     } catch (error) {
-      if (ticket === this.request) this.error.set(failure(error));
+      if (ticket === this.request)
+        this.error.set(
+          failure(error) + (this.github() ? ' Prüfe die Dateifreigabe und den Zeilenbereich.' : ''),
+        );
     } finally {
       if (ticket === this.request) this.busy.set(false);
     }
