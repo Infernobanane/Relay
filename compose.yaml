@@ -59,6 +59,7 @@ services:
 networks:
   proxy-net:
     external: true
+    name: ${RELAY_PROXY_NETWORK:-proxy-net}
   relay-data:
     internal: true
 volumes:

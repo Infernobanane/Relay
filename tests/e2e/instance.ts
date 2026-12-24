@@ -17,6 +17,7 @@ const secret = () => randomBytes(32).toString('hex');
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
 
 export class Instance {
+  publicUrl = origin;
   mockOpenAI = '';
   mockGithub = false;
   mcpDemo = false;
@@ -83,7 +84,7 @@ export class Instance {
           RELAY_GEMINI_API_KEY: this.mockOpenAI ? 'test-gemini' : '',
           PORT: '4399',
           RUN_WORKERS: String(workers),
-          PUBLIC_URL: origin,
+          PUBLIC_URL: this.publicUrl,
           MEDIA_DIR: this.media,
           DATABASE_URL: this.database,
           BETTER_AUTH_SECRET: this.authSecret,

@@ -1,0 +1,8 @@
+# cloudflared läuft direkt auf dem Docker-Host. PostgreSQL bleibt intern.
+services:
+  relay-app:
+    ports: ['127.0.0.1:${PORT:-4316}:${PORT:-4316}']
+networks:
+  proxy-net:
+    external: false
+    name: ${COMPOSE_PROJECT_NAME}_proxy-net

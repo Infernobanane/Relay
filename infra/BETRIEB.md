@@ -1,10 +1,10 @@
 # Betrieb von Relay
 
-Diese Anleitung gilt für eine einzelne App-Instanz hinter einem bestehenden Nginx Proxy Manager. Verwende für den ersten Test eine leere Datenbank und synthetische Daten. Prüfe vor dem Einsatz mit echten Projektdaten die HTTPS-Konfiguration, den Zugriff mit zwei Konten, eine Wiederherstellung sowie die Last auf deinem Server.
+Diese Anleitung gilt für eine einzelne App-Instanz hinter einem [Cloudflare Tunnel](#cloudflare-tunnel-und-access) oder Nginx Proxy Manager. Verwende für den ersten Test eine leere Datenbank und synthetische Daten. Prüfe vor dem Einsatz mit echten Projektdaten die HTTPS-Konfiguration, den Zugriff mit zwei Konten, eine Wiederherstellung sowie die Last auf deinem Server.
 
 ## Erstinstallation auf dem VPS
 
-Vorausgesetzt sind Docker mit Compose v2 und BuildKit, Git, Node.js 24 zur Konfiguration, eine eigene Domain und ein bereits vom Proxy verwendetes externes Docker-Netz namens `proxy-net`. Wenn dein Netz anders heißt, ergänze unter `networks.proxy-net` in der Compose-Datei `name` mit dessen tatsächlichem Namen. Die App vertraut bei HTTPS genau einem vorgeschalteten Proxy. Nur vertrauenswürdige Dienste dürfen Zugriff auf dieses Netz haben.
+Vorausgesetzt sind Docker mit Compose v2 und BuildKit, Git, Node.js 24 zur Konfiguration, eine eigene Domain und ein bereits vom Proxy verwendetes externes Docker-Netz namens `proxy-net`. Wenn dein Netz anders heißt, trage seinen Namen als `RELAY_PROXY_NETWORK` in `.env` ein. Die App vertraut bei HTTPS genau einem vorgeschalteten Proxy. Nur vertrauenswürdige Dienste dürfen Zugriff auf dieses Netz haben.
 
 ```sh
 git clone https://github.com/Infernobanane/Relay.git
@@ -32,6 +32,30 @@ Im Nginx Proxy Manager einen Proxy Host für die Domain anlegen.
 Der Proxy muss Host, Origin und Cookies korrekt weitergeben und die Client-IP für den letzten Hop setzen. API-Antworten dürfen nicht zwischengespeichert werden. Die produktive Compose-Datei veröffentlicht keine Hostports. PostgreSQL ist nur über das interne Netz erreichbar. Verwende die lokale Override-Datei ausschließlich auf deinem Entwicklungsrechner.
 
 Prüfe `https://relay.example.org/api/health` auf HTTP 200 und öffne `/setup`. Nach erfolgreicher Einrichtung ist der Code verbraucht. Im Browser gibt es keine öffentliche Registrierung. Weder SMTP noch Modellschlüssel sind erforderlich. Einladungslinks sind vertraulich und sollten ausschließlich an die vorgesehene Person gehen.
+
+## Cloudflare Tunnel und Access
+
+Am Beispiel `https://relay.example.org/setup` ist **`PUBLIC_URL=https://relay.example.org`** die öffentliche Herkunft. Der Browser spricht HTTPS mit Cloudflare. Der Tunnel kann intern über HTTP mit Relay auf **`PORT=4316`** sprechen. Der interne Port gehört nur dann zur öffentlichen Adresse, wenn er tatsächlich in der Browser-URL steht. Verwende eine eigene Subdomain für die gesamte App, einschließlich `/api` und der Live-Verbindung.
+
+Für eine vorhandene `.env` im Projektordner die Beispieldomain ersetzen und ausführen:
+
+```sh
+git pull --ff-only
+npm run config:repair -- https://relay.example.org 4316
+```
+
+Für eine neue Installation verwende stattdessen `npm run config:init -- https://relay.example.org 4316`. Wähle anschließend **eine** der folgenden Varianten.
+
+| Wo läuft cloudflared?                   | HTTP-Ziel der Tunnelroute | Startbefehl                                                                |
+| --------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
+| Eigener Container im selben Docker-Netz | `http://relay-app:4316`   | `docker compose up -d --build --wait`                                      |
+| Dienst auf dem Docker-Host              | `http://127.0.0.1:4316`   | `docker compose -f compose.yaml -f infra/tunnel.yaml up -d --build --wait` |
+
+Im ersten Fall muss das bestehende Netz des Tunnel-Containers auch Relay zur Verfügung stehen. Setze bei Bedarf `RELAY_PROXY_NETWORK` auf dessen Namen. Standard ist `proxy-net`. Im zweiten Fall veröffentlicht [infra/tunnel.yaml](tunnel.yaml) ausschließlich die App an der Loopback-Adresse. PostgreSQL bleibt intern. Wenn ein zusätzlicher Reverse Proxy zwischen Tunnel und Relay sitzt, bleibt das Tunnelziel der Proxy. Leite dort an den Relay-Dienst weiter und erhalte die ursprüngliche Herkunft.
+
+- Verwende denselben öffentlichen Hostnamen in der Cloudflare-Access-Anwendung und der Tunnelroute. Behalte den Zugriffsschutz auch für die API bei. Leite `Origin` und Cookies unverändert weiter. Erlaube WebSocket-Upgrades. Deaktiviere Cache-Regeln für `/api/*`.
+- Melde dich über Access an, prüfe `/api/health` und öffne `/setup`. Der benötigte Wert ist `SETUP_TOKEN` aus der lokalen `.env`. Ein vorhandener reiner Hash wird bei der Reparatur durch einen neuen Code mit passendem Hash ersetzt. Ein Cloudflare-Tunnel-Token oder Access-Cookie gehört nicht in das Relay-Formular.
+- Bei 403 mit **„Nicht zugelassene Herkunft“** vergleiche den `Origin` der fehlgeschlagenen Anfrage mit der effektiven Konfiguration. Gib nur die benötigten beiden Werte aus, beispielsweise mit `docker compose exec relay-app node -p "JSON.stringify([process.env.PUBLIC_URL,process.env.PORT])"`. Nach einer Änderung erstelle den Container mit dem passenden Startbefehl neu. Bei einer Access-Anmeldeseite oder einem von Cloudflare erzeugten Fehler prüfe die Access-Sitzung und die Richtlinie für diesen Host.
 
 ## Port oder Domain ändern
 
