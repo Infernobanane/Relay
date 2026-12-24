@@ -24,7 +24,7 @@ Im Nginx Proxy Manager einen Proxy Host für die Domain anlegen.
 | ------------------ | --------------------------------- |
 | Scheme             | http                              |
 | Forward Hostname   | relay-app                         |
-| Forward Port       | 4317                              |
+| Forward Port       | 4316                              |
 | Websockets Support | aktiv                             |
 | SSL                | gültiges Zertifikat und Force SSL |
 | Advanced           | `client_max_body_size 66m;`       |
