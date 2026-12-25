@@ -7,14 +7,14 @@ import { z } from 'zod';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 export type Endpoint = { url: URL; token: string; local: boolean };
-const limit = 32768;
+
 export function publicAddress(address: string) {
   if (!isIP(address) || address.includes('%') || address === '168.63.129.16') return false;
   const ip = ipaddr.parse(address);
   return ip.range() === 'unicast' && (ip.kind() === 'ipv4' || (ip.toByteArray()[0]! & 0xe0) === 0x20);
 }
 
-export function endpoint(raw: string, token: string): Endpoint {
+export function endpoint(raw: string, token: string, model = false): Endpoint {
   // Keep the raw configuration out of URL parse errors in startup logs.
   if (!URL.canParse(raw)) throw new Error('Invalid MCP service');
   const url = new URL(raw);
@@ -28,19 +28,21 @@ export function endpoint(raw: string, token: string): Endpoint {
     url.href !== raw ||
     !/^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}$/.test(url.hostname) ||
     /\.(?:localhost|local|internal|home|lan|arpa)$/.test(url.hostname) ||
-    !/^\/(?:[A-Za-z0-9_-]+\/)*mcp$/.test(url.pathname) ||
+    !(
+      model ? /^\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_.-]*$/ : /^\/(?:[A-Za-z0-9_-]+\/)*mcp$/
+    ).test(url.pathname) ||
     (token && !/^[\x21-\x7e]{1,2048}$/.test(token))
   )
     throw new Error('Invalid MCP service');
   return { url, token, local: false };
 }
-async function resolve(target: Endpoint) {
+async function resolve(target: Endpoint, model: boolean) {
   if (target.local) {
     if (target.url.href !== 'http://127.0.0.1:' + target.url.port + '/mcp' || target.token)
       throw new Error();
     return '127.0.0.1';
   }
-  const { url } = endpoint(target.url.href, target.token);
+  const { url } = endpoint(target.url.href, target.token, model);
   const addresses = await lookup(url.hostname, { all: true });
   if (!addresses.length || addresses.some((a) => !publicAddress(a.address))) throw new Error();
   return addresses[0]!.address;
@@ -48,21 +50,29 @@ async function resolve(target: Endpoint) {
 
 // Resolve once per operation. Connect to that exact address with the approved
 // TLS hostname. No proxy, redirects, SSE subscriptions or auth discovery.
-export function boundedFetch(target: Endpoint, deadline: AbortSignal): FetchLike {
+export function boundedFetch(target: Endpoint, deadline: AbortSignal, model = false): FetchLike {
+  const limit = model ? 256 * 1024 : 32768;
+  let sessionId: string | undefined;
   let pin: Promise<string> | undefined;
+  let extraPages = model ? 4 : 0;
   const sequence = ['initialize', 'notifications/initialized', 'tools/list', 'tools/call'];
   return async (url, init) => {
     if (String(url) !== target.url.href) throw new Error();
     if (init?.method === 'GET') return new Response(null, { status: 405 });
-    if (init?.method !== 'POST' || typeof init.body !== 'string' || Buffer.byteLength(init.body) > 4096)
+    if (
+      init?.method !== 'POST' ||
+      typeof init.body !== 'string' ||
+      Buffer.byteLength(init.body) > (model ? 128 * 1024 : 4096)
+    )
       throw new Error();
     const body = init.body;
     const message = z
       .object({ method: z.string(), id: z.number().optional() })
       .parse(JSON.parse(body) as unknown);
-    if (message.method !== sequence.shift()) throw new Error();
+    if (message.method === 'tools/list' && sequence[0] === 'tools/call' && extraPages > 0) extraPages--;
+    else if (message.method !== sequence.shift()) throw new Error();
     const signal = init.signal ? AbortSignal.any([deadline, init.signal]) : deadline;
-    const address = await (pin ??= resolve(target));
+    const address = await (pin ??= resolve(target, model));
     signal.throwIfAborted();
     const headers = new Headers(init.headers);
     const { hostname, host, pathname, port } = target.url;
@@ -87,6 +97,7 @@ export function boundedFetch(target: Endpoint, deadline: AbortSignal): FetchLike
             ...(headers.has('mcp-protocol-version')
               ? { 'MCP-Protocol-Version': headers.get('mcp-protocol-version')! }
               : {}),
+            ...(sessionId ? { 'Mcp-Session-Id': sessionId } : {}),
             ...(target.token ? { Authorization: 'Bearer ' + target.token } : {}),
           },
         },
@@ -95,18 +106,25 @@ export function boundedFetch(target: Endpoint, deadline: AbortSignal): FetchLike
             res.destroy();
             reject(new Error('Invalid MCP response'));
           };
+          const session = res.headers['mcp-session-id'];
+          const mime = res.headers['content-type']?.split(';')[0]?.trim();
+          const stream = model && mime === 'text/event-stream';
           const notification = message.method === 'notifications/initialized';
           if (
             res.statusCode !== (notification ? 202 : 200) ||
             res.headers['content-encoding'] ||
-            res.headers['mcp-session-id'] ||
-            (!notification &&
-              res.headers['content-type']?.split(';')[0]?.trim() !== 'application/json') ||
+            (session !== undefined &&
+              (!model ||
+                typeof session !== 'string' ||
+                !/^[\x21-\x7e]{1,256}$/.test(session) ||
+                (message.method !== 'initialize' && session !== sessionId))) ||
+            (!notification && !stream && mime !== 'application/json') ||
             Number(res.headers['content-length']) > limit
           ) {
             fail();
             return;
           }
+          if (typeof session === 'string') sessionId = session;
           const chunks: Buffer[] = [];
           let size = 0;
           res.on('error', reject);
@@ -125,6 +143,10 @@ export function boundedFetch(target: Endpoint, deadline: AbortSignal): FetchLike
                 return;
               }
               const raw = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+              if (stream) {
+                accept(new Response(raw, { headers: { 'content-type': 'text/event-stream' } }));
+                return;
+              }
               const reply = z
                 .strictObject({
                   jsonrpc: z.literal('2.0'),

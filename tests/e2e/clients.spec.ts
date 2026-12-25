@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash, randomBytes } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -42,11 +42,13 @@ async function connect(token: string) {
     (await call('get_result', { requestId })).structuredContent;
   return { client, call, agents, ask, result };
 }
-async function setup(page: Page, workers: number) {
+async function setup(page: Page, workers: number, builtin = false) {
   const { jwks, sign } = await signingFixture(resource);
   instance = new Instance();
-  instance.mcpIssuer = issuer;
-  instance.mcpKeys = jwks;
+  if (!builtin) {
+    instance.mcpIssuer = issuer;
+    instance.mcpKeys = jwks;
+  }
   instance.mockOpenAI = 'mock-openai-only';
   await instance.start(workers);
   const web = page.request;
@@ -112,7 +114,7 @@ async function setup(page: Page, workers: number) {
       );
     return { base, chat, path, read, profile, share, revoke, ledger };
   }
-  return { web, post, patch, sign, room };
+  return { web, post, patch, sign, room, credentials };
 }
 test('MCP-Server · Authentifizierung, getrennte Projekte und private Ergebnisse', async ({
   page,
@@ -352,8 +354,114 @@ test('MCP-Server · Leserechte, Warteschlange und persönliche Freigabe mit Budg
   instance.mcpIssuer = '';
   instance.mcpKeys = '';
   await instance.restart(0);
-  expect((await web.get(resource)).status()).toBe(404);
-  expect((await web.get(origin + '/.well-known/oauth-protected-resource/mcp')).status()).toBe(404);
+  expect((await web.get(resource)).status()).toBe(403);
+  expect((await web.get(origin + '/.well-known/oauth-protected-resource/mcp')).status()).toBe(200);
   expect((await a.read()).grants[0]?.active).toBe(false);
   expect(await (await web.get(api + a.chat + '/runs')).json()).toEqual([]);
+});
+
+test('Integriertes OAuth · Registrierung, Einwilligung, PKCE, Rotation und Widerruf', async ({
+  page,
+  request,
+}, info) => {
+  const { room, credentials } = await setup(page, 0, true);
+  const a = await room('Studio');
+  await a.profile('Atlas');
+  expect((await request.get(resource)).status()).toBe(401);
+  expect(
+    await (await request.get(origin + '/.well-known/oauth-protected-resource/mcp')).json(),
+  ).toMatchObject({ authorization_servers: [origin], resource });
+  expect(
+    await (await request.get(origin + '/.well-known/oauth-authorization-server')).json(),
+  ).toMatchObject({ issuer: origin, code_challenge_methods_supported: ['S256'] });
+  const callback = 'http://127.0.0.1:53121/callback';
+  const register = (url: string) =>
+    request.post(origin + '/oauth/register', {
+      data: {
+        redirect_uris: [url],
+        client_name: 'Lokaler MCP-Test',
+        token_endpoint_auth_method: 'none',
+      },
+    });
+  expect((await register('http://external.example.org/return')).status()).toBe(400);
+  const confidential = await request.post(origin + '/oauth/register', {
+    data: { redirect_uris: [callback], token_endpoint_auth_method: 'client_secret_basic' },
+  });
+  const registered = z
+    .object({ client_id: z.uuid(), client_secret: z.string() })
+    .parse(await confidential.json());
+  const credentialsHeader = Buffer.from(registered.client_id + ':' + registered.client_secret).toString(
+    'base64',
+  );
+  const badGrant = await request.post(origin + '/oauth/token', {
+    headers: { Authorization: 'Basic ' + credentialsHeader },
+    form: {
+      grant_type: 'authorization_code',
+      code: 'invalid',
+      code_verifier: 'x'.repeat(43),
+      redirect_uri: callback,
+    },
+  });
+  expect(await badGrant.json()).toMatchObject({ error: 'invalid_grant' });
+  const details = await register(callback);
+  expect(details.status()).toBe(201);
+  const { client_id } = z.object({ client_id: z.uuid() }).parse(await details.json());
+  const verifier = randomBytes(32).toString('base64url');
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: callback,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    resource,
+    state: 'initial',
+  });
+  const start = origin + '/oauth/authorize?' + params.toString();
+  await page.route(callback + '**', (route) => route.fulfill({ contentType: 'text/plain', body: 'OK' }));
+  await page.context().clearCookies();
+  await page.goto(start);
+  await page.getByLabel('E-Mail-Adresse').fill(credentials.email);
+  await page.locator('input[type="password"]').fill(credentials.password);
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(page.getByText('Verbindungsanfrage von Lokaler MCP-Test')).toBeVisible();
+  expect((await a.read()).grants).toHaveLength(0);
+  await page.getByText('Aufträge stellen und eigene Ergebnisse abrufen').click();
+  await page.getByText(/Ich bestätige diesen Zugriff/).click();
+  await page.screenshot({ path: info.outputPath('oauth.png') });
+  await page.getByRole('button', { name: 'Client freigeben' }).click();
+  await page.waitForURL(callback + '**');
+  const response = new URL(page.url()).searchParams;
+  expect(response.get('state')).toBe('initial');
+  const code = z.string().parse(response.get('code'));
+  const exchange = (code_verifier: string) =>
+    request.post(origin + '/oauth/token', {
+      form: {
+        client_id,
+        code,
+        redirect_uri: callback,
+        grant_type: 'authorization_code',
+        code_verifier,
+        resource,
+      },
+    });
+  expect((await exchange('x'.repeat(43))).status()).toBe(400);
+  const schema = z.object({ access_token: z.string(), refresh_token: z.string() });
+  const pair = schema.parse(await (await exchange(verifier)).json());
+  expect((await exchange(verifier)).status()).toBe(400);
+  const client = await connect(pair.access_token);
+  expect(await client.agents()).toMatchObject([{ name: 'Atlas', canInvoke: true }]);
+  const refresh = (refresh_token: string) =>
+    request.post(origin + '/oauth/token', {
+      form: { client_id, grant_type: 'refresh_token', refresh_token, resource },
+    });
+  const rotated = schema.parse(await (await refresh(pair.refresh_token)).json());
+  expect((await refresh(pair.refresh_token)).status()).toBe(400);
+  const grant = (await a.read()).grants[0]!;
+  expect((await a.revoke(grant.id)).ok()).toBe(true);
+  expect(
+    (
+      await request.get(resource, { headers: { Authorization: 'Bearer ' + rotated.access_token } })
+    ).status(),
+  ).toBe(401);
+  expect((await refresh(rotated.refresh_token)).status()).toBe(400);
 });

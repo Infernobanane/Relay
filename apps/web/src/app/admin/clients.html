@@ -35,9 +35,20 @@
       <p class="small">
         Endpunkt <code>{{ server.resource }}</code>
       </p>
-      <p class="small">
-        Aussteller <code>{{ server.issuer }}</code>
-      </p>
+      @if (server.builtin) {
+        <p>
+          Integrierte Anmeldung aktiv. Trage den Endpunkt in ChatGPT, Claude, Gemini CLI oder einem
+          anderen kompatiblen MCP-Client ein. Wähle Streamable HTTP mit OAuth und starte die Verbindung
+          im Client.
+        </p>
+        <p class="small">
+          Der Client braucht Zugriff auf die Adresse und muss die dynamische Registrierung unterstützen.
+        </p>
+      } @else {
+        <p class="small">
+          Aussteller <code>{{ server.issuer }}</code>
+        </p>
+      }
     </section>
   } @else {
     <section class="notice">
@@ -70,7 +81,11 @@
         <p class="payload">{{ r.instructions }}</p>
       </div>
       <p class="small">
-        {{ r.model }} · Höchstens {{ money(r.maximum) }} · Gültig bis
+        {{ r.model }} ·
+        @if (r.provider === 'mcp') {
+          {{ r.source }} ·
+        }
+        Höchstens {{ money(r.maximum) }} · Gültig bis
         {{ r.expiresAt | date: 'HH:mm:ss' }}
       </p>
       <p>
@@ -137,33 +152,48 @@
       }
     </section>
   }
-  @if (ws.person()?.owner && info.server) {
+  @if (pending(); as request) {
+    <section class="notice stack">
+      <h2>Verbindungsanfrage von {{ request.name }}</h2>
+      <p>
+        Prüfe die Rücksprungadresse. Der Name ist selbst gewählt. Gib nur eine Verbindung frei, die du
+        selbst im Client gestartet hast.
+      </p>
+      <code dir="ltr">{{ request.redirectUri }}</code>
+      <button class="secondary justify-self-start" [disabled]="busy()" (click)="respond()">
+        Verbindung ablehnen
+      </button>
+    </section>
+  }
+  @if (ws.person()?.owner && info.server && (!info.server.builtin || pending())) {
     @if (profile(); as current) {
       <form class="panel stack" (ngSubmit)="save()" #form="ngForm">
         <h2>Neue Freigabe für #{{ ws.selected()?.name }}</h2>
-        <p class="small">
-          Übernimm die Werte aus der OAuth-Konfiguration. Gib hier keine Schlüssel oder Tokens ein.
-        </p>
-        <div class="pair">
-          <label
-            >Client-ID<input
-              required
-              maxlength="160"
-              name="client"
-              placeholder="client_id"
-              [(ngModel)]="clientId"
-              (ngModelChange)="checked = false"
-          /></label>
-          <label
-            >Subjekt<input
-              required
-              maxlength="160"
-              name="subject"
-              placeholder="sub"
-              [(ngModel)]="subject"
-              (ngModelChange)="checked = false"
-          /></label>
-        </div>
+        @if (!pending()) {
+          <p class="small">
+            Übernimm die Werte aus der OAuth-Konfiguration. Gib hier keine Schlüssel oder Tokens ein.
+          </p>
+          <div class="pair">
+            <label
+              >Client-ID<input
+                required
+                maxlength="160"
+                name="client"
+                placeholder="client_id"
+                [(ngModel)]="clientId"
+                (ngModelChange)="checked = false"
+            /></label>
+            <label
+              >Subjekt<input
+                required
+                maxlength="160"
+                name="subject"
+                placeholder="sub"
+                [(ngModel)]="subject"
+                (ngModelChange)="checked = false"
+            /></label>
+          </div>
+        }
         <label
           >Agentenprofil<select #picker (change)="selected.set(picker.value); reset()">
             @for (a of ws.activeAgents(); track a.id) {
@@ -177,6 +207,7 @@
           ><input
             type="checkbox"
             name="invoke"
+            [disabled]="!canInvoke()"
             [(ngModel)]="invoke"
             (ngModelChange)="checked = false"
           />Aufträge stellen und eigene Ergebnisse abrufen</label

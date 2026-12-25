@@ -3,6 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
+import { integrationStatus } from '../../libs/contracts/integrations.ts';
 import { project, state } from '../../libs/contracts/relay.ts';
 import { Instance, origin, payload } from './instance.ts';
 
@@ -265,4 +266,59 @@ test('Mein Konto schützt Zugangsdaten, Sitzungen und private Profilbilder', asy
     owner: true,
   });
   await second.close();
+});
+
+test('KI-Verbindungen · verschlüsselte Schlüssel, Aktivierung und Neustart', async ({ page }, info) => {
+  const client = page.request;
+  const { id } = project.parse(await (await post(client, 'projects', { name: 'Studio' })).json());
+  const status = async () =>
+    integrationStatus.parse(await (await client.get(api + 'integrations/' + id)).json());
+  const secret = 'test-' + randomUUID();
+  await page.setViewportSize({ width: 1320, height: 1000 });
+  await page.goto('/settings');
+  await link(page, 'KI-Verbindungen').click();
+  await expect(page.getByLabel('MCP-Endpunkt')).toHaveValue(origin + '/mcp');
+  const panel = page.locator('section.panel').filter({ hasText: 'ChatGPT' });
+  await panel.getByText('API-Schlüssel hinzufügen').click();
+  await panel.getByLabel(/API-Schlüssel für/).fill(secret);
+  const event = page.waitForRequest(api + 'integrations/key');
+  await panel.getByText('Speichern', { exact: true }).click();
+  expect((await event).postData()).not.toContain(secret);
+  await expect(panel.getByText('Gespeichert', { exact: true })).toBeVisible();
+  expect(
+    (
+      await client.post(api + 'integrations/key', {
+        headers,
+        data: { projectId: id, provider: 'openai', secret },
+      })
+    ).status(),
+  ).toBe(400);
+  for (const provider of ['anthropic', 'gemini']) {
+    expect((await post(client, 'integrations/key', { projectId: id, provider, secret })).ok()).toBe(
+      true,
+    );
+  }
+  await instance.restart(0);
+  const all = await status();
+  expect(
+    all.connections.filter((c) => c.enabled && c.configured && c.source === 'relay' && !c.priced),
+  ).toHaveLength(3);
+  expect(JSON.stringify(all)).not.toContain(secret);
+  const encrypted = await instance.storedCredential('api:openai');
+  expect(encrypted).toBeTruthy();
+  expect(encrypted).not.toContain(secret);
+  await page.reload();
+  await expect(panel.getByText('Gespeichert', { exact: true })).toBeVisible();
+  await check(page);
+  await page.screenshot({ path: info.outputPath('ai.png') });
+  await page.getByText('Server verbinden', { exact: true }).click();
+  await page.getByLabel('Server-URL').fill('https://localhost/mcp');
+  await page.getByText('Werkzeuge abrufen').click();
+  await expect(page.getByRole('alert')).toContainText('Der Dienst konnte nicht bestätigt werden');
+  await panel.getByText('Trennen', { exact: true }).click();
+  await panel.getByText('Trennung bestätigen').click();
+  await expect(panel.getByText('Nicht eingerichtet')).toBeVisible();
+  expect(await instance.storedCredential('api:openai')).toBeUndefined();
+  await page.locator('section.panel').filter({ hasText: 'Claude' }).getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Anthropic · Nur Text' })).toBeVisible();
 });

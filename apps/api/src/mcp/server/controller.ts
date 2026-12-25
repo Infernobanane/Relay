@@ -20,7 +20,12 @@ import {
   budgetPeriods as periods,
   agentVersions,
 } from '../../../../../libs/db/schema.ts';
-import { clientsStatus, grantRequest, decision } from '../../../../../libs/contracts/clients.ts';
+import {
+  pendingLink,
+  clientsStatus,
+  grantRequest,
+  decision,
+} from '../../../../../libs/contracts/clients.ts';
 import { units } from '../../../../../libs/contracts/billing.ts';
 import { channelAccess, checkId, one, ensureLead, conflict } from '../../access/permissions.ts';
 import { requireUser } from '../../identity/auth.ts';
@@ -28,7 +33,8 @@ import { db, type Transaction } from '../../database.ts';
 import { profiles } from '../../orchestration/profiles.ts';
 import { finish } from '../../orchestration/job-state.ts';
 import { clientScope, utcMonth, balance } from '../../billing/ledger.ts';
-import { serverInfo } from './config.ts';
+import { pendingOAuth, completeConsent } from './oauth.ts';
+import { builtin, serverInfo } from './config.ts';
 import { isCurrent } from './access.ts';
 import { dailyUsage, pending, enqueue } from './requests.ts';
 
@@ -99,6 +105,7 @@ export class ClientController {
               text: r.prompt,
               instructions: agent.instructions,
               model: r.quote.model,
+              source: r.quote.source,
               provider: r.quote.provider,
               maximum: r.quote.maximumCost,
               priceId: r.quote.priceId,
@@ -109,14 +116,25 @@ export class ClientController {
       });
     });
   }
+  @Get('connect/:ticket')
+  async connect(@Req() req: Request, @Param('ticket') ticket: string) {
+    if (!builtin || !(await requireUser(req)).owner) throw new ForbiddenException();
+    return db.transaction(async (tx) => pendingLink.parse(await pendingOAuth(tx, checkId(ticket))));
+  }
+  @Post('connect/:ticket/deny')
+  async deny(@Req() req: Request, @Param('ticket') ticket: string) {
+    if (!builtin || !(await requireUser(req)).owner) throw new ForbiddenException();
+    return db.transaction((tx) => completeConsent(tx, checkId(ticket)));
+  }
   @Post()
   async register(@Req() req: Request, @Param('channelId') channelId: string, @Body() body: unknown) {
     const person = await requireUser(req);
     if (!person.owner) throw new ForbiddenException();
-    const data = grantRequest.parse(body);
+    const data = grantRequest.extend({ connect: z.uuid().optional() }).parse(body);
+    if (builtin !== !!data.connect) throw new BadRequestException();
     if (!serverInfo || data.issuer !== serverInfo.issuer || data.resource !== serverInfo.resource)
       conflict();
-    await db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       const projectId = await lead(tx, person.id, channelId);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectId}))`);
       const profile = one(
@@ -159,8 +177,8 @@ export class ClientController {
           limit: data.budget,
           perCall: data.perCall,
         });
+      return data.connect ? completeConsent(tx, data.connect, grant) : { ok: true };
     });
-    return { ok: true };
   }
   @Patch(':id')
   async revoke(

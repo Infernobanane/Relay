@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, inject, signal, viewChild, type ElementRef, type OnInit } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -25,7 +26,7 @@ type Call = Usage['calls'][number];
 type Scope = BudgetEdit['scope'];
 @Component({
   selector: 'relay-billing',
-  imports: [DatePipe, NgTemplateOutlet, FormsModule, LucideRefreshCw, LucideX, LucidePencil],
+  imports: [RouterLink, DatePipe, NgTemplateOutlet, FormsModule, LucideRefreshCw, LucideX, LucidePencil],
   templateUrl: './billing.html',
   styleUrl: './billing.css',
 })
@@ -64,6 +65,11 @@ export class Billing implements OnInit {
   private requestId = '';
   private readonly base = 'projects/' + this.ws.active()?.id;
   ngOnInit() {
+    const requested = liveProvider.safeParse(new URLSearchParams(location.search).get('provider'));
+    if (requested.success) {
+      this.provider = requested.data;
+      this.book = 'live';
+    }
     this.channel = this.ws.selected()?.id ?? '';
     void this.load();
   }
@@ -149,7 +155,9 @@ export class Billing implements OnInit {
           await this.ws.api.action(
             this.book === 'live' ? 'billing/providers/' + this.provider : 'billing/simulation',
             {
-              ...(this.book === 'live' ? { cachedRate: number(this.cached) } : {}),
+              ...(this.book === 'live'
+                ? { cachedRate: number(this.cached), projectId: this.ws.active()?.id }
+                : {}),
               inputRate: first,
               outputRate: second,
               validUntil: new Date(this.expiry + 'T23:59:59Z').toISOString(),

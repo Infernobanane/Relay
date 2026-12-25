@@ -37,11 +37,13 @@ async function setup(
   mockOpenAI = '',
   mockGithub = false,
   mcpDemo = false,
+  mockModel = false,
 ) {
   instance = new Instance();
   instance.mockOpenAI = mockOpenAI;
   instance.mockGithub = mockGithub;
   instance.mcpDemo = mcpDemo;
+  instance.mockModel = mockModel;
   await instance.start(workers);
   const lead = page.request;
   const email = 'lead@example.org';
@@ -809,8 +811,6 @@ test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwec
   await dialog.getByLabel('Eingabepreis für Cache-Treffer').fill('1');
   await dialog.getByLabel('Ausgabepreis').fill('8');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await page.getByRole('button', { name: 'Projekt freigeben' }).click();
-  await dialog.getByRole('button', { name: 'Projekt freigeben' }).click();
   await expect(page.getByText('Projekt freigegeben', { exact: true })).toBeVisible();
   expect((await report()).instance?.available).toBe('0.00');
   expect((await report()).project?.available).toBe('0.00');
@@ -981,6 +981,7 @@ test('Modellvergleich · getrennte Freigaben, gemeinsames Budget, persönliche B
   const profiles = new Map<string, typeof agent>();
   const names = { openai: 'Atlas', anthropic: 'Nova', gemini: 'Iris' };
   for (const key of ['openai', 'anthropic', 'gemini'] as const) {
+    expect((await post(lead, 'integrations/test/' + key, {})).ok()).toBe(true);
     const path = base + '/providers/' + key;
     const profile = {
       provider: key,
@@ -2332,4 +2333,88 @@ test('Automatik · Projektstopp verhindert die Übergabe freigegebener Antworten
   await change('enable');
   expect((await read()).automation).toMatchObject({ state: 'stopped', calls: 2 });
   expect(await room.history()).toHaveLength(2);
+});
+
+test('Eigener MCP-Server · Werkzeug verbinden und Festpreis nach Bestätigung buchen', async ({
+  page,
+}, info) => {
+  const { lead, base, chat, task, agent, prepare, history } = await setup(
+    page,
+    1,
+    'Atlas',
+    '',
+    false,
+    false,
+    true,
+  );
+  await page.goto('/settings/ai');
+  await page.getByText('Server verbinden', { exact: true }).click();
+  await page.getByLabel('Server-URL').fill('https://model.example.org/ai/text');
+  await page.getByLabel(/Bearer-Token/).fill('test-token');
+  await page.getByText('Werkzeuge abrufen').click();
+  await page.getByLabel('Modell', { exact: true }).fill('demo');
+  await page.getByLabel(/Festpreis pro Aufruf/).fill('0,01');
+  await page.getByText(/Ich vertraue diesem Werkzeug/).click();
+  await page.screenshot({ path: info.outputPath('custom-mcp.png') });
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText(/Eigener MCP-Server wurde gespeichert/)).toBeVisible();
+  expect(await (await lead.get(api + 'integrations/' + base.split('/')[1])).text()).not.toContain(
+    'test-token',
+  );
+  const profile = agentProfile.parse(
+    await (
+      await post(lead, base + '/agents', {
+        provider: 'mcp',
+        name: 'Nova',
+        lead: false,
+        instructions: agent.instructions,
+      })
+    ).json(),
+  );
+  const preview = agentPreview.parse(
+    await (
+      await post(lead, chat + '/entries/' + task.id + '/preview', {
+        revision: 1,
+        profileId: profile.id,
+        version: 1,
+        sourceIds: [],
+      })
+    ).json(),
+  );
+  expect(preview.quote.source).toContain('model.example.org');
+  expect(units(preview.maximumCost)).toBe(units('0.01'));
+  const plan = await prepare(preview.id);
+  const send = () =>
+    post(
+      lead,
+      'runs/' + plan.runId + '/steps/' + plan.stepId + '/start',
+      {
+        previewId: preview.id,
+        attempt: 1,
+        planVersion: plan.planVersion,
+        publishToChannel: true,
+        confirmProvider: 'mcp',
+      },
+      randomUUID(),
+    );
+  expect((await send()).status()).toBe(422);
+  for (const scope of ['instance', 'project']) {
+    const data = {
+      scope,
+      month: new Date().toISOString().slice(0, 7),
+      book: 'live',
+      limit: '1',
+      perCall: '0.03',
+    };
+    expect((await lead.patch(api + base + '/budgets', { headers, data })).ok()).toBe(true);
+  }
+  expect((await send()).status()).toBe(202);
+  await expect.poll(async () => (await history())[0]?.state).toBe('succeeded');
+  const report = usage.parse(
+    await (
+      await lead.get(api + base + '/usage?book=live&provider=mcp&channelId=' + chat.split('/')[1])
+    ).json(),
+  );
+  expect(units(report.calls[0]!.actual!)).toBe(units('0.01'));
+  expect(report.calls[0]?.inputTokens).toBeNull();
 });

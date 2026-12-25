@@ -15,6 +15,7 @@ import { secureOrigin } from '../../../libs/contracts/address.mjs';
 import { initializeAuthority } from './mcp/server/config.ts';
 import { env, mediaRoot, address, canBind, loadAddress } from './config.ts';
 import { db, initialize } from './database.ts';
+import { IntegrationsController } from './providers/controller.ts';
 import { AccountController } from './identity/account-controller.ts';
 import { IdentityController } from './identity/identity-controller.ts';
 import { ProjectsController } from './projects/projects-controller.ts';
@@ -71,6 +72,7 @@ class ApiErrors implements ExceptionFilter {
       403: 'Keine Berechtigung.',
       404: 'Nicht gefunden oder nicht freigegeben.',
       409: 'Eintrag existiert bereits oder wurde geändert.',
+      502: 'Der Dienst konnte nicht bestätigt werden. Prüfe Adresse, Modellzugriff und Zugangsdaten.',
       503: 'GitHub ist derzeit nicht erreichbar. Bitte prüfe die Verbindung und versuche es erneut.',
       413: 'Datei zu groß. Maximal 64 MiB pro Datei.',
       415: 'Bitte nutze PNG, JPEG, WebP, MP4 oder WebM.',
@@ -85,6 +87,7 @@ class ApiErrors implements ExceptionFilter {
   controllers: [
     IdentityController,
     AccountController,
+    IntegrationsController,
     ProjectsController,
     InvitationsController,
     ChatController,
@@ -135,6 +138,8 @@ if (prefix) {
     // discovery have fixed root paths, independent of the application's mount.
     if (
       req.path === '/api/health' ||
+      req.path === '/.well-known/oauth-authorization-server' + prefix ||
+      req.path === '/.well-known/oauth-protected-resource' ||
       req.path === '/.well-known/oauth-protected-resource' + prefix + '/mcp'
     )
       return next();
@@ -196,6 +201,7 @@ server.use(
     message: { message: 'Zu viele Versuche. Bitte warte eine Minute.' },
   }),
 );
+server.use('/api/v1/integrations', rateLimit({ windowMs: 60000, limit: 40 }));
 server.use('/api/v1/identity/challenge', rateLimit({ windowMs: 60000, limit: 100 }));
 server.use('/api', express.json({ limit: '80kb' }));
 server.get('/api/health', async (_req, res) => {

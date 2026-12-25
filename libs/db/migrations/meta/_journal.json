@@ -99,6 +99,13 @@
       "when": 1798154701312,
       "tag": "0013_setup_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798238108869,
+      "tag": "0014_integration_secrets",
+      "breakpoints": true
     }
   ]
 }

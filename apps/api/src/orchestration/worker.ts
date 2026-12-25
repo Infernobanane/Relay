@@ -8,7 +8,9 @@ import { generateOpenAI } from '../providers/openai.ts';
 import { generateAnthropic } from '../providers/anthropic.ts';
 import { generateGemini } from '../providers/gemini.ts';
 import type { Generation } from '../providers/generation.ts';
-import { grant, credential } from '../providers/connection.ts';
+import { generateMcp } from '../providers/mcp.ts';
+import { endpoint } from '../mcp/network.ts';
+import { grant, credential, gateway } from '../providers/connection.ts';
 import { type AgentContext } from '../../../../libs/contracts/agents.ts';
 import { jobs, reservations, runs, runSteps, session, user } from '../../../../libs/db/schema.ts';
 import { channelAccess, ensureWriter, one } from '../access/permissions.ts';
@@ -204,7 +206,13 @@ async function markDispatch(jobId: string, leaseId: string, verified: Verified) 
         .returning(),
     );
     await audit(tx, dispatched, 'dispatch', quote.book === 'live' ? quote.provider : 'local_simulation');
-    return { input, quote };
+    const key = input.profile.connection.key;
+    return {
+      input,
+      quote,
+      binding: key === 'mcp' ? await gateway(tx) : undefined,
+      apiKey: key !== 'simulation' && key !== 'mcp' ? await credential(tx, key) : '',
+    };
   });
 }
 
@@ -344,12 +352,21 @@ async function work() {
     // Never hold a PostgreSQL transaction across a provider call.
     const key = input.profile.connection.key;
     const generate = { openai: generateOpenAI, anthropic: generateAnthropic, gemini: generateGemini };
-    const generation =
-      key !== 'simulation'
-        ? await generate[key](credential(key), input, quote, controller.signal, () =>
-            authorizeGeneration(job.id, leaseId, verified),
+    const authorize = () => authorizeGeneration(job.id, leaseId, verified);
+    const binding = dispatch.binding;
+    let generation: Generation;
+    if (key === 'simulation') generation = await generateLocal(input, controller.signal);
+    else if (key === 'mcp')
+      generation = binding
+        ? await generateMcp(
+            endpoint(binding.url, binding.token, true),
+            binding,
+            input,
+            controller.signal,
+            authorize,
           )
-        : await generateLocal(input, controller.signal);
+        : { reason: 'mcp_unavailable', outcome: 'release' };
+    else generation = await generate[key](dispatch.apiKey, input, quote, controller.signal, authorize);
     await complete(job.id, leaseId, generation, verified);
     return true;
   } finally {

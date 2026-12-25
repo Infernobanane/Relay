@@ -78,7 +78,7 @@ export async function activePrice(tx: Transaction, book: Book, provider: LivePro
     )
     .orderBy(desc(prices.validFrom))
     .limit(1);
-  if (book === 'live' && row?.keyVersion !== keyVersion(provider)) return undefined;
+  if (book === 'live' && row?.keyVersion !== (await keyVersion(tx, provider))) return undefined;
   return row;
 }
 export function inputBytes(input: AgentContext) {
@@ -105,9 +105,10 @@ export async function calculate(
     (live &&
       (!grantId ||
         !price.validUntil ||
-        units(price.cachedRate) <= 0n ||
-        units(price.cachedRate) > units(price.inputRate) ||
-        units(price.outputRate) <= 0n))
+        (key !== 'mcp' &&
+          (units(price.cachedRate) <= 0n ||
+            units(price.cachedRate) > units(price.inputRate) ||
+            units(price.outputRate) <= 0n))))
   )
     throw new BillingError('PRICE_UNKNOWN');
   // Bound UTF-8 bytes plus framing. The provider verifies the count before generation.
@@ -119,7 +120,8 @@ export async function calculate(
     ...asPrice(price),
     grantId,
     maxInput,
-    maximumCost: cost(price, maxInput, price.maxOutput),
+    maximumCost:
+      key === 'mcp' ? decimal(units(price.inputRate)) : cost(price, maxInput, price.maxOutput),
   };
 }
 
@@ -301,9 +303,9 @@ export async function settle(tx: Transaction, jobId: string, outcome: Outcome) {
     tx,
     r,
     'usage',
-    cost(price, outcome.input, outcome.output, outcome.cached),
+    price.provider === 'mcp' ? r.maximum : cost(price, outcome.input, outcome.output, outcome.cached),
     'final',
-    outcome,
+    price.provider === 'mcp' ? undefined : outcome,
   );
 }
 

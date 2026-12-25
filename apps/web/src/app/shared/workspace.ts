@@ -87,7 +87,18 @@ export class Workspace {
             : ['/login', '/setup'].includes(path)
               ? '/'
               : path;
-        if (target !== path) await this.router.navigateByUrl(target, { replaceUrl: true });
+        const link = new URLSearchParams(location.search).get('connect');
+        if (target !== path) {
+          const resume =
+            link &&
+            /^[a-f0-9-]{36}$/.test(link) &&
+            ['/login', '/settings/mcp-clients'].includes(path) &&
+            data.ready;
+          await this.router.navigateByUrl(
+            resume ? (data.user ? '/settings/mcp-clients' : '/login') + '?connect=' + link : target,
+            { replaceUrl: true },
+          );
+        }
       }
       const current = data.projects.find((item) => item.id === preferred) ?? data.projects[0];
       if (current) await this.open(current);

@@ -5,7 +5,7 @@ import { createAuthority } from '../../apps/api/src/mcp/server/auth.ts';
 
 const origin = 'https://relay.example.org',
   resource = origin + '/mcp';
-void test('MCP-Server · standardmäßig aus, nur HTTPS und öffentliche Schlüssel', async () => {
+void test('MCP-Server · externer Aussteller benötigt HTTPS und öffentliche Schlüssel', async () => {
   const { jwks } = await signingFixture(resource);
   assert.equal(createAuthority(origin, '', ''), null);
   for (const values of [

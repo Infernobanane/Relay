@@ -25,6 +25,7 @@ export const connectionInfo = z.discriminatedUnion('key', [
   info('openai'),
   info('anthropic'),
   info('gemini'),
+  info('mcp'),
 ]);
 const text = (limit: number) =>
   z

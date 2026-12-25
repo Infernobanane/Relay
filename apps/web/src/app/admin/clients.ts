@@ -2,7 +2,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LucideServer, LucideRefreshCw, LucideShieldCheck } from '@lucide/angular';
-import { clientsStatus, grantRequest, type ClientsStatus } from '../../../../../libs/contracts/clients';
+import * as z from 'zod/v4';
+import {
+  pendingLink,
+  clientsStatus,
+  grantRequest,
+  type ClientsStatus,
+} from '../../../../../libs/contracts/clients';
 import { money, units } from '../../../../../libs/contracts/billing';
 import { catalog } from '../../../../../libs/contracts/providers';
 import { Workspace } from '../shared/workspace';
@@ -26,6 +32,14 @@ export class ClientSettings {
   protected readonly selected = signal('');
   protected readonly profile = computed(
     () => this.ws.activeAgents().find((a) => a.id === this.selected()) ?? this.ws.activeAgents()[0],
+  );
+  private readonly ticket = new URLSearchParams(location.search).get('connect');
+  protected readonly pending = signal<z.infer<typeof pendingLink> | undefined>(undefined);
+  protected readonly canInvoke = computed(
+    () =>
+      !this.pending() ||
+      (this.pending()?.scopes.includes('agents:invoke') &&
+        this.pending()?.scopes.includes('results:read')),
   );
   protected clientId = '';
   protected subject = '';
@@ -55,6 +69,15 @@ export class ClientSettings {
     this.reset();
     try {
       this.data.set(await this.ws.api.request(this.url, clientsStatus));
+      if (this.ticket && this.data()?.server?.builtin && this.ws.person()?.owner) {
+        const info = await this.ws.api.request(
+          this.url + '/connect/' + z.uuid().parse(this.ticket),
+          pendingLink,
+        );
+        this.pending.set(info);
+        this.clientId = info.clientId;
+        this.subject = info.subject;
+      }
     } catch (e) {
       this.error.set(failure(e));
       this.data.set(undefined);
@@ -83,7 +106,8 @@ export class ClientSettings {
     if (!this.checked || !agent || !server) return;
     const live = this.invoke && agent.connection.key !== 'simulation';
     const result = grantRequest.safeParse({
-      ...server,
+      issuer: server.issuer,
+      resource: server.resource,
       clientId: this.clientId.trim(),
       subject: this.subject.trim(),
       profileId: agent.id,
@@ -102,7 +126,24 @@ export class ClientSettings {
       this.error.set('Das Limit pro Aufruf darf das Budget der Freigabe nicht übersteigen.');
       return;
     }
-    await this.change('', result.data);
+    if (server.builtin) await this.respond(result.data);
+    else await this.change('', result.data);
+  }
+  protected async respond(body?: object) {
+    if (!this.pending() || this.busy()) return;
+    this.busy.set(true);
+    try {
+      const answer = await this.ws.api.request(
+        body ? this.url : this.url + '/connect/' + this.ticket + '/deny',
+        z.object({ redirect: z.url() }),
+        body ? { ...body, connect: this.ticket } : {},
+      );
+      location.assign(answer.redirect);
+    } catch (e) {
+      this.error.set(failure(e));
+    } finally {
+      this.busy.set(false);
+    }
   }
   protected revoke(id: string) {
     return this.change('/' + id, { revoke: true }, 'PATCH');

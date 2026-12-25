@@ -19,9 +19,8 @@
       @if (external()) {
         <strong class="inline-row"><svg lucideBot />{{ providerName() }} · Externe Anfrage</strong>
         <span
-          >{{ providerName() }} erhält die unten gezeigten Texte zur Tokenzählung und zur Erstellung der
-          Antwort. Alle in <strong>#{{ ws.selected()?.name }}</strong> sehen die Antwort, auch
-          Gäste.</span
+          >{{ providerName() }} erhält die unten gezeigten Texte zur Erstellung der Antwort. Alle in
+          <strong>#{{ ws.selected()?.name }}</strong> sehen die Antwort, auch Gäste.</span
         >
       } @else {
         <strong class="inline-row"><svg lucideBot />Simulation</strong>
@@ -130,8 +129,12 @@
           </div>
         </div>
         <p class="small">
-          {{ external() ? providerName() : 'Testbudget' }} · Höchstens {{ info.quote.maxInput }} Eingabe-
-          und {{ info.quote.maxOutput }} Ausgabetokens.
+          @if (provider() === 'mcp') {
+            Ziel · {{ info.quote.source }} · Festpreis pro Aufruf.
+          } @else {
+            {{ external() ? providerName() : 'Testbudget' }} · Höchstens
+            {{ info.quote.maxInput }} Eingabe- und {{ info.quote.maxOutput }} Ausgabetokens.
+          }
           @if (!external()) {
             Der Testtarif ist fiktiv.
           }

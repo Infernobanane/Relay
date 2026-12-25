@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { generateOpenAI } from '../../apps/api/src/providers/openai.ts';
 import { generateAnthropic } from '../../apps/api/src/providers/anthropic.ts';
 import { generateGemini } from '../../apps/api/src/providers/gemini.ts';
-import { liveProvider, catalog, connection, type LiveProvider } from '../../libs/contracts/providers.ts';
+import { apiProvider, catalog, connection, type ApiProvider } from '../../libs/contracts/providers.ts';
 import { agentProfile, type AgentContext } from '../../libs/contracts/agents.ts';
 import type { Quote } from '../../libs/contracts/billing.ts';
 
@@ -74,7 +74,7 @@ const fixtures = {
 };
 
 async function run(
-  key: LiveProvider,
+  key: ApiProvider,
   opts: {
     status?: number;
     reply?: object;
@@ -142,7 +142,7 @@ async function run(
   );
   return { result, calls };
 }
-for (const key of liveProvider.options) {
+for (const key of apiProvider.options) {
   const fixture = fixtures[key];
   await test(key + ' · Eingabe, Kosten, Textausgabe und Zugriff', async () => {
     const { result, calls } = await run(key);

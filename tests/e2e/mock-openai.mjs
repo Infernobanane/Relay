@@ -1,6 +1,18 @@
 // Loaded only in the isolated E2E child. No real network fallback.
 globalThis.fetch = async (target, init) => {
   const url = String(target);
+  if (!init.body && init.headers instanceof Headers && init.redirect === 'error') {
+    const h = init.headers;
+    const valid =
+      (url === 'https://api.openai.com/v1/models/gpt-4.1-mini-2025-04-14' &&
+        h.get('authorization') === 'Bearer ' + process.env.RELAY_OPENAI_API_KEY) ||
+      (url === 'https://api.anthropic.com/v1/models/claude-haiku-4-5-20251001' &&
+        h.get('x-api-key') === process.env.RELAY_ANTHROPIC_API_KEY &&
+        h.get('anthropic-version') === '2023-06-01') ||
+      (url === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash' &&
+        h.get('x-goog-api-key') === process.env.RELAY_GEMINI_API_KEY);
+    return new Response(null, { status: valid ? 200 : 401 });
+  }
   const body = JSON.parse(init.body);
   if (url.startsWith('https://api.anthropic.com/v1/messages')) {
     if (

@@ -105,7 +105,7 @@ export class BillingController {
     return db.transaction(async (tx) => {
       ensureLead(await projectRole(person.id, projectId, tx));
       return providerStatus.parse({
-        configured: !!keyVersion(provider),
+        configured: !!(await keyVersion(tx, provider)),
         priced: !!(await activePrice(tx, 'live', provider)),
         enabled: !!(await grant(tx, projectId, provider)),
       });
@@ -151,16 +151,22 @@ export class BillingController {
   }
 
   private async price(req: Request, body: unknown, provider: Provider) {
-    await owner(req);
+    const actor = await owner(req);
     const live = provider !== 'simulation';
     const ledger = live ? 'live' : 'simulation';
-    const version = live ? keyVersion(provider) : 'local';
-    if (!version) throw new BadRequestException();
-    const data = live ? liveTariff.parse(body) : tariff.parse(body);
+    if (provider === 'mcp') throw new BadRequestException();
+    const { projectId, ...rates } = z.object({ projectId: id.optional() }).passthrough().parse(body);
+    const data = live ? liveTariff.parse(rates) : tariff.parse(body);
     const validUntil = new Date(data.validUntil);
     if (validUntil <= new Date()) throw new BadRequestException();
     await db.transaction(async (tx) => {
+      if (projectId) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectId}))`);
+        ensureLead(await projectRole(actor.id, projectId, tx));
+      }
       await lockBook(tx, ledger);
+      const version = live ? await keyVersion(tx, provider) : 'local';
+      if (!version) throw new BadRequestException();
       await tx
         .update(prices)
         .set({ retiredAt: new Date() })
@@ -175,7 +181,16 @@ export class BillingController {
         maxOutput: catalog[provider].maxOutput,
         keyVersion: version,
       });
+      if (projectId) {
+        await tx.insert(providerConnections).values({ key: provider }).onConflictDoNothing();
+        // An explicitly revoked grant always stays revoked.
+        await tx
+          .insert(projectConnections)
+          .values({ projectId, connection: provider })
+          .onConflictDoNothing();
+      }
     });
+    if (projectId) notifyAgents(projectId);
     return { ok: true };
   }
 

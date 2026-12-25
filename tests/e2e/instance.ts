@@ -20,6 +20,7 @@ export class Instance {
   publicUrl = origin;
   mockOpenAI = '';
   mockGithub = false;
+  mockModel = false;
   mcpDemo = false;
   mcpIssuer = '';
   mcpKeys = '';
@@ -65,6 +66,7 @@ export class Instance {
       process.execPath,
       [
         ...(this.mockOpenAI ? ['--import', './tests/e2e/mock-openai.mjs'] : []),
+        ...(this.mockModel ? ['--import', './tests/e2e/mock-model.mjs'] : []),
         ...(this.mockGithub ? ['--import', './tests/e2e/mock-github.mjs'] : []),
         'dist/server/apps/api/src/main.js',
       ],
@@ -98,6 +100,13 @@ export class Instance {
       if ((await fetch(origin + '/api/health').catch(() => undefined))?.ok) return;
     }
     throw new Error('Testinstanz nicht bereit');
+  }
+  async storedCredential(key: string) {
+    const row = await this.pool?.query<{ ciphertext: string }>(
+      'select ciphertext from integration_secrets where key=$1',
+      [key],
+    );
+    return row?.rows[0]?.ciphertext;
   }
   async expire(email: string) {
     await this.pool?.query('update invitations set "expiresAt"=now() where email=$1', [email]);

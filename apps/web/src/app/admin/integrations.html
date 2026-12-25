@@ -1,0 +1,243 @@
+<header>
+  <p class="small">{{ ws.active()?.name }} · Einstellungen</p>
+  <h1 class="inline-row"><svg lucideSparkles />KI-Verbindungen</h1>
+  <p>
+    Wähle eine API oder verbinde ein Textwerkzeug über MCP. Danach kannst du die Verbindung im
+    Agentenprofil auswählen.
+  </p>
+</header>
+@if (info(); as data) {
+  @if (data.server; as server) {
+    <section class="notice stack">
+      <div class="between flex-wrap gap-2">
+        <h2 class="inline-row"><svg lucideServer />Relay als MCP-Server</h2>
+        <span class="status active">Aktiv</span>
+      </div>
+      <p>
+        Füge diese Adresse in ChatGPT, Claude oder Gemini CLI als MCP-Server mit OAuth hinzu, um
+        Relay-Agenten von dort aufzurufen.
+      </p>
+      <input
+        aria-label="MCP-Endpunkt"
+        readonly
+        [value]="server.resource"
+        #address
+        (click)="address.select()"
+      />
+      <a routerLink="/settings/mcp-clients">MCP-Zugriffe verwalten →</a>
+    </section>
+  }
+  <header>
+    <h2>Modelle in Relay nutzen</h2>
+    <p class="small">
+      Für den direkten Zugriff brauchst du einen API-Schlüssel des Anbieters. Ein Chat-Abo reicht dafür
+      nicht aus. Relay speichert Schlüssel verschlüsselt. Werte aus der .env haben Vorrang.
+    </p>
+  </header>
+  @for (c of data.connections; track c.key) {
+    <section class="panel stack">
+      <div class="between flex-wrap gap-2">
+        <h2 class="inline-row">
+          @if (c.key === 'mcp') {
+            <svg lucidePlug />
+          }
+          {{ labels[c.key] }}
+        </h2>
+        <span class="status" [class.active]="c.configured">{{
+          c.source === 'server'
+            ? 'Über .env eingerichtet'
+            : c.configured
+              ? 'Gespeichert'
+              : 'Nicht eingerichtet'
+        }}</span>
+      </div>
+      @if (c.key === 'mcp') {
+        @if (data.target; as t) {
+          <p>
+            {{ t.url }} · {{ t.tool }} ({{ t.field }}) {{ t.model }} · {{ t.perCall }} USD pro Aufruf
+          </p>
+        } @else {
+          <p class="small">
+            Nutze eine weitere KI über einen MCP-Server, der ein Textwerkzeug per Streamable HTTP
+            anbietet.
+          </p>
+        }
+      } @else {
+        <p class="small">{{ catalog[c.key].model }}</p>
+      }
+      @if (c.configured) {
+        <div class="between flex-wrap gap-2">
+          <span class="small"
+            >{{ c.enabled ? 'Für dieses Projekt aktiviert' : 'Projekt gesperrt' }} ·
+            {{ c.priced ? 'Tarif aktiv' : 'Tarif fehlt' }}</span
+          >
+          <a routerLink="/settings/billing" [queryParams]="{ provider: c.key }">Tarif &amp; Limits →</a>
+        </div>
+      }
+      @if (removing === c.key) {
+        <p>
+          Die Verbindung und der Tarif werden für alle Projekte deaktiviert. Der gespeicherte Zugang wird
+          gelöscht.
+        </p>
+        <div class="inline-row flex-wrap">
+          <button class="secondary danger" [disabled]="busy()" (click)="save(c.key, true)">
+            Trennung bestätigen
+          </button>
+          <button class="secondary" [disabled]="busy()" (click)="edit()">Abbrechen</button>
+        </div>
+      } @else if (editing === c.key) {
+        <form class="stack" (ngSubmit)="save(c.key)" #form="ngForm" autocomplete="off">
+          @if (c.key === 'mcp') {
+            <label
+              >Server-URL<input
+                name="url"
+                type="url"
+                required
+                maxlength="512"
+                placeholder="https://ki.example.org/mcp"
+                [(ngModel)]="url"
+                [disabled]="busy()"
+                (ngModelChange)="clearChoice()"
+            /></label>
+            <label
+              >Bearer-Token (optional)<input
+                type="password"
+                name="token"
+                autocomplete="new-password"
+                maxlength="2048"
+                [(ngModel)]="token"
+                [disabled]="busy()"
+                (ngModelChange)="clearChoice()"
+            /></label>
+            <p class="small">
+              Nur öffentliche HTTPS-Adressen ohne Zugangsdaten oder Suchparameter. Beim Prüfen ruft Relay
+              die Werkzeugliste ab.
+            </p>
+            <button
+              type="button"
+              class="secondary justify-self-start"
+              [disabled]="busy() || !url.trim()"
+              (click)="inspect()"
+            >
+              Werkzeuge abrufen
+            </button>
+            @if (choice; as selected) {
+              <div class="pair">
+                <label
+                  >Werkzeug<select
+                    #picker
+                    (change)="choose(tools[picker.selectedIndex])"
+                    [disabled]="busy()"
+                  >
+                    @for (tool of tools; track tool.name) {
+                      <option [selected]="tool === selected">{{ tool.name }}</option>
+                    }
+                  </select></label
+                >
+                <label
+                  >Textfeld<select name="field" [(ngModel)]="field" (ngModelChange)="confirm = false">
+                    @for (f of fields; track f) {
+                      <option [value]="f">{{ f }}</option>
+                    }
+                  </select></label
+                >
+              </div>
+              @if (selected.fields.includes('model')) {
+                <label
+                  >Modell {{ selected.required.includes('model') ? '' : '(optional)'
+                  }}<input
+                    name="model"
+                    [(ngModel)]="model"
+                    maxlength="128"
+                    [required]="selected.required.includes('model')"
+                    (ngModelChange)="confirm = false"
+                /></label>
+              }
+              <label
+                >Festpreis pro Aufruf in USD<input
+                  name="price"
+                  inputmode="decimal"
+                  required
+                  [(ngModel)]="perCall"
+                  placeholder="0,00"
+                  (ngModelChange)="confirm = false"
+              /></label>
+              <p class="small">
+                Relay bucht diesen Betrag für 90 Tage pro erfolgreichem Aufruf. Trage 0 nur bei
+                kostenlosem Betrieb ein. Der Anbieter kann unabhängig davon Kosten berechnen.
+              </p>
+              <label class="inline-row"
+                ><input type="checkbox" required name="consent" [(ngModel)]="confirm" />Ich vertraue
+                diesem Werkzeug und bestätige den Preis und das Ziel für freigegebene Texte.</label
+              >
+            }
+          } @else {
+            <label
+              >API-Schlüssel für {{ labels[c.key]
+              }}<input
+                type="password"
+                required
+                name="secret"
+                autocomplete="new-password"
+                maxlength="2048"
+                [(ngModel)]="secret"
+            /></label>
+          }
+          <p class="small">
+            Speichern aktiviert die Verbindung für {{ ws.active()?.name }}.
+            @if (c.configured) {
+              Der Wechsel ersetzt den bisherigen Zugang, beendet den Tarif und sperrt die Verbindung in
+              anderen Projekten.
+            }
+          </p>
+          <div class="inline-row flex-wrap">
+            @if (c.key !== 'mcp' || choice) {
+              <button class="primary" [disabled]="busy() || form.invalid">Speichern</button>
+            }
+            <button class="secondary" type="button" [disabled]="busy()" (click)="edit()">
+              Abbrechen
+            </button>
+          </div>
+        </form>
+      } @else {
+        <div class="inline-row flex-wrap">
+          @if (c.source !== 'server') {
+            <button class="secondary" [disabled]="busy()" (click)="edit(c.key)">
+              {{
+                c.configured
+                  ? 'Ändern'
+                  : c.key === 'mcp'
+                    ? 'Server verbinden'
+                    : 'API-Schlüssel hinzufügen'
+              }}
+            </button>
+          }
+          @if (c.configured && c.key !== 'mcp') {
+            <button
+              class="secondary"
+              title="Modellzugriff ohne Textversand prüfen"
+              [disabled]="busy()"
+              (click)="test(c.key)"
+            >
+              Zugriff prüfen
+            </button>
+          }
+          @if (c.source === 'relay') {
+            <button class="secondary danger" [disabled]="busy()" (click)="edit(c.key, true)">
+              Trennen
+            </button>
+          }
+        </div>
+      }
+    </section>
+  }
+}
+@if (busy()) {
+  <p role="status" class="notice">Verbindung wird geprüft …</p>
+}
+@if (error()) {
+  <p class="notice danger" role="alert">{{ error() }}</p>
+}
+@if (message()) {
+  <p class="notice" role="status">{{ message() }}</p>
+}

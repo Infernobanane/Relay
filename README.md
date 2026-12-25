@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Tunnel und öffentliche Adresse](#tunnel-und-öffentliche-adresse) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Automatik](#automatische-übergaben) · [Budgets](#kosten-und-budgets) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Tunnel und öffentliche Adresse](#tunnel-und-öffentliche-adresse) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Automatik](#automatische-übergaben) · [Budgets](#kosten-und-budgets) · [KI-Verbindungen](#ki-verbindungen) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -131,13 +131,25 @@ Unter **Einstellungen → Kosten & Budgets** wählst du den UTC-Monat, den Kanal
 4. Über **Kosten aktualisieren** siehst du die neuen Werte. Ab 80 % warnt Relay. Ein abgelaufener Tarif oder eine zu kleine Obergrenze sperrt den Aufruf. Bei unklarem Ausgang bleibt der Betrag im ursprünglichen Monat reserviert.
 5. Als Owner kannst du unter **Abgleich der Instanz** den belegten Endbetrag bestätigen oder eine Nachbelastung mit Begründung erfassen. Übersteigt der Gesamtbetrag die Reservierung, pausiert Relay die betroffene Abrechnung bis zur Prüfung und manuellen Freigabe. Maßgeblich ist die Anbieterrechnung.
 
+## KI-Verbindungen
+
+Relay startet mit einem aktiven MCP-Endpunkt und integrierter Anmeldung. Öffne als Owner mit Projektleitung **Einstellungen → KI-Verbindungen**. Für den ersten Test genügt ein Projekt mit einem aktiven Simulationsprofil.
+
+| Was möchtest du tun?                                | Einrichtung                                                                                  |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Relay aus ChatGPT, Claude oder Gemini CLI verwenden | [MCP-Adresse im Client eintragen](#relay-als-mcp-server) und den Zugriff in Relay bestätigen |
+| Von Relay aus OpenAI, Claude oder Gemini aufrufen   | [API-Schlüssel hinterlegen](#openai-freigeben), Anbieterpreis und Limits prüfen              |
+| Ein weiteres Modell über einen MCP-Server aufrufen  | [Server verbinden und Textwerkzeug auswählen](#ein-eigenes-mcp-modell-verbinden)             |
+
+Ein Chat-Abo stellt Relay keinen API-Schlüssel zur Verfügung. Ein MCP-Client kann einen Relay-Agenten aufrufen. Damit Relay selbst eine KI befragen kann, muss ein Dienst den Modellaufruf als API oder als MCP-Werkzeug anbieten.
+
 ## OpenAI freigeben
 
-**OpenAI ist standardmäßig gesperrt.** Für den Einstieg verwendet Relay das Textmodell `gpt-4.1-mini-2025-04-14` mit bis zu 1.024 Ausgabetokens. Der Server nutzt die Responses API über das offizielle OpenAI-SDK. Ein ChatGPT-Abonnement enthält keinen API-Zugang.
+**Die Verbindung ist vorbereitet. Kostenpflichtige Aufrufe starten mit 0 USD Budget.** Für den Einstieg verwendet Relay das Textmodell `gpt-4.1-mini-2025-04-14` mit bis zu 1.024 Ausgabetokens. Der Server nutzt die Responses API über das offizielle OpenAI-SDK. Ein ChatGPT-Abonnement enthält keinen API-Zugang.
 
-1. Hinterlege als Betreiber `RELAY_OPENAI_API_KEY` ausschließlich in der geschützten Serverumgebung. Bei Docker Compose kannst du die lokale `.env` verwenden. Erstelle den App-Container mit dem ursprünglichen Compose-Befehl neu. Gib den Schlüssel weder in den Chat noch in Profile ein und versioniere ihn nie. Die Simulation funktioniert auch bei leerem Feld.
+1. Wähle **ChatGPT · OpenAI → API-Schlüssel hinzufügen**. Verwende einen [OpenAI-API-Schlüssel](https://platform.openai.com/api-keys). Speichern aktiviert die Verbindung für das aktuelle Projekt. **Zugriff prüfen** fragt nur die Modellinformationen ab, ohne einen Auftrag zu senden. Die Prüfung bestätigt weder Guthaben noch das verfügbare Kontingent. Alternativ kannst du `RELAY_OPENAI_API_KEY` in der lokalen `.env` setzen und den App-Container neu erstellen. Serverwerte haben Vorrang. Gib Schlüssel niemals in den Chat oder ein Agentenprofil ein.
 2. Öffne als Owner **Kosten & Budgets → Echte Kosten → OpenAI-Tarif festlegen**. Prüfe Modellzugriff und [aktuelle Standardpreise](https://openai.com/api/pricing/). Trage die positiven USD-Beträge je Million Eingabe-, Cache- und Ausgabetokens sowie das Ablaufdatum ein. Der Tarif gilt für die ganze Instanz. Relay aktualisiert ihn nicht automatisch. Die Obergrenze hängt von korrekten Preisangaben ab.
-3. Wähle im gewünschten Projekt **Projekt freigeben**. Setze für **Gesamte Instanz** und **Projekt** jeweils ein Monatslimit und bei Bedarf Grenzen pro Aufruf. Solange eines der beiden Monatslimits bei 0 USD bleibt, findet kein externer Aufruf statt.
+3. Bei einem Serverwert aktiviert der erste über die Oberfläche gespeicherte Tarif die Verbindung für das gewählte Projekt. Für weitere Projekte oder nach einem Widerruf wähle **Projekt freigeben**. Setze für **Gesamte Instanz** und **Projekt** jeweils ein Monatslimit und bei Bedarf Grenzen pro Aufruf. Solange eines der beiden Monatslimits bei 0 USD bleibt, findet kein externer Aufruf statt.
 4. Bearbeite als Projektleitung ein Agentenprofil und wähle unter **Modell** die Option **OpenAI**. Teste zuerst mit einem erfundenen Auftrag ohne vertrauliche Informationen. Öffne am Auftrag die Vorschau. Prüfe den Zielkanal, die Anweisungen, die Auftragsrevision und bis zu fünf selbst ausgewählte Textquellen. Bestätige den Versand und wähle **Mit OpenAI starten**.
 5. Prüfe die Antwort **Agent · OpenAI** im Kanal. Gleiche in **Kosten & Budgets → Echte Kosten → Abgleich der Instanz** die Anbieter-ID und den gemeldeten Verbrauch mit OpenAI ab. Die automatisierten Tests verwenden ausschließlich nachgebildete Antworten. Der erste kostenpflichtige Test und Abgleich liegen beim Owner.
 
@@ -147,7 +159,7 @@ Beim Prüfen einer GitHub-Quelle kontaktiert Relay GitHub. Kein Modellanbieter e
 
 ## Anthropic und Google Gemini
 
-Alle externen Anbieter sind zunächst gesperrt. Du kannst einen einzelnen Anbieter verwenden oder verschiedene Profile mit unterschiedlichen Modellen verbinden. Die lokale Simulation bleibt verfügbar.
+Du kannst einen einzelnen Anbieter verwenden oder verschiedene Profile mit unterschiedlichen Modellen verbinden. Die lokale Simulation bleibt verfügbar.
 
 | Anbieter      | Textmodell                  | Variable auf dem Server   | Tarif prüfen                                                       |
 | ------------- | --------------------------- | ------------------------- | ------------------------------------------------------------------ |
@@ -156,8 +168,8 @@ Alle externen Anbieter sind zunächst gesperrt. Du kannst einen einzelnen Anbiet
 | Google Gemini | `gemini-3.8-flash`          | `RELAY_GEMINI_API_KEY`    | [Preise](https://ai.google.dev/gemini-api/docs/pricing)            |
 
 1. Prüfe den Modellzugang, die Aufbewahrung und die Nutzung deiner Daten für das konkrete Konto. Beachte dazu die Bedingungen von [Anthropic](https://www.anthropic.com/legal/commercial-terms) und [Google](https://ai.google.dev/gemini-api/terms). Gib nur Texte frei, die der gewählte Dienst verarbeiten darf.
-2. Hinterlege nur die benötigten Schlüssel auf dem Server, wie im [Betriebshandbuch](infra/BETRIEB.md#agentenläufe-und-modellanbieter) beschrieben. Erstelle den App-Container neu. In **Kosten & Budgets → Echte Kosten** wählst du den Anbieter für Tarif und Freigabe.
-3. Trage als Owner die gültigen Preise je Million Tokens für Eingabe, Cache-Treffer und Ausgabe in USD sowie ein Ablaufdatum ein. Prüfe die Auswahl und wähle **Projekt freigeben**. Jeder Anbieter hat einen eigenen Tarif und eine eigene Projektfreigabe. **Alle teilen sich dieselben Limits für echte Kosten.** Projekt und Instanz starten pro Monat bei 0 USD. Eine zusätzliche Freigabe erhöht das Budget nicht.
+2. Hinterlege unter **KI-Verbindungen** den [Anthropic-Schlüssel](https://console.anthropic.com/settings/keys) für Claude oder den [Gemini-Schlüssel](https://aistudio.google.com/apikey). Alternativ kannst du die [Servervariablen](infra/BETRIEB.md#agentenläufe-und-modellanbieter) setzen. Über **Tarif & Limits** kommst du direkt zur Abrechnung des gewählten Anbieters.
+3. Trage als Owner die gültigen Preise je Million Tokens für Eingabe, Cache-Treffer und Ausgabe in USD sowie ein Ablaufdatum ein. Prüfe die angezeigte Projektfreigabe. Jeder Anbieter hat einen eigenen Tarif und eine eigene Projektfreigabe. **Alle teilen sich dieselben Limits für echte Kosten.** Projekt und Instanz starten pro Monat bei 0 USD. Eine zusätzliche Freigabe erhöht das Budget nicht.
 4. Wähle als Projektleitung das Modell am Agentenprofil. Bei jedem Aufruf prüfst du Empfänger, Texte und Kosten in der Vorschau und bestätigst den Versand einzeln. Relay wechselt bei einem Ausfall nie selbstständig den Anbieter. Ein gesperrtes Profil kannst du im Arbeitsplan neu zuweisen und die Änderung freigeben.
 
 ## Antworten vergleichen
@@ -186,7 +198,18 @@ Relay kann ausgewählte Zeilen aus einem GitHub-Repository in einen Auftrag übe
 
 ## Relay und MCP
 
-Relay kann als Client über das **Model Context Protocol (MCP)** eine Spielregel abrufen. Der Pilot unterstützt genau ein lesendes Werkzeug, `lookup_rule`. Der lokale Testdienst liefert Beispiele zu Inventar, Speicherung und Tests. Er kostet nichts, benötigt keinen Modellschlüssel und ist standardmäßig ausgeschaltet.
+### Ein eigenes MCP-Modell verbinden
+
+1. Öffne **Einstellungen → KI-Verbindungen → Eigener MCP-Server → Server verbinden**. Gib eine öffentliche HTTPS-Adresse mit Pfad und bei Bedarf ein Bearer-Token ein. Der Pfad erscheint in der Vorschau und im Kostenverlauf. Verwende einen Pfad ohne Geheimnisse.
+2. **Werkzeuge abrufen** lädt nur die Liste. Wähle ein vertrauenswürdiges Werkzeug für Textgenerierung, das Eingabefeld und falls angeboten das Modell. Relay unterstützt ein Zeichenkettenfeld wie `prompt`, `query` oder `input` oder ein Array `messages` für System- und Benutzernachricht. Der einzige weitere unterstützte Pflichtparameter ist `model`. Als Ergebnis erwartet Relay Textblöcke.
+3. Bestätige den Festpreis in USD pro Aufruf und das Ziel. Bei einem kostenlosen Dienst trage ausdrücklich `0` ein. Der Tarif gilt 90 Tage. Relay bucht den hinterlegten Preis und kann die tatsächliche Abrechnung des Dienstes nicht prüfen. Begrenze die Kosten auch beim Dienst.
+4. Wähle im Agentenprofil **MCP-Modell**. Öffne die Vorschau am Auftrag. Prüfe Ziel, Texte und Betrag. Erst nach Bestätigung sendet Relay Profilanweisungen, Auftrag und ausgewählte Quelltexte. Bei geänderter Werkzeugdefinition stoppt der Aufruf.
+
+Pro Instanz ist ein eigenes MCP-Modell gleichzeitig konfigurierbar. Ein Wechsel über **Ändern** ersetzt die Verbindung, entwertet offene Vorschauen und sperrt die bisherigen Freigaben anderer Projekte. Gib das Token beim Wechsel erneut ein. Unterstützt wird Streamable HTTP über HTTPS auf Port 443 ohne Weiterleitung. Lokale Adressen, stdio und Dienste mit interaktiver Anmeldung am ausgehenden Server werden derzeit nicht unterstützt.
+
+### Spielregeln als Quellen
+
+Unabhängig von der Modellverbindung kann Relay über das **Model Context Protocol (MCP)** eine Spielregel abrufen. Diese Quellenfunktion unterstützt das lesende Werkzeug `lookup_rule`. Der lokale Testdienst liefert Beispiele zu Inventar, Speicherung und Tests. Er kostet nichts, benötigt keinen Modellschlüssel und ist standardmäßig ausgeschaltet.
 
 ### Lokale Demo mit Atlas
 
@@ -215,9 +238,30 @@ Relay kann als Client über das **Model Context Protocol (MCP)** eine Spielregel
 | `ask_agent`   | Eigenen Text mit bis zu 4.000 Zeichen und eindeutiger Anfrage-ID einreichen      |
 | `get_result`  | Status und nach Abschluss die eigene Antwort mit derselben Anfrage-ID abrufen    |
 
+### ChatGPT, Claude und Gemini CLI verbinden
+
+Kopiere den angezeigten Endpunkt unter **Einstellungen → KI-Verbindungen**, etwa `https://relay.example.org/mcp`. Für Cloud-Clients muss die Adresse von außen erreichbar sein. Beachte bei Cloudflare Access die [Pfade im Betriebshandbuch](infra/BETRIEB.md#eingehende-mcp-clients).
+
+- **ChatGPT** · Lege in den Einstellungen unter Apps im Entwicklermodus eine eigene MCP-App mit der Relay-Adresse und OAuth an. Die Verfügbarkeit hängt vom Konto und den Vorgaben des Workspace ab.
+- **Claude** · Füge in den Einstellungen unter Konnektoren einen benutzerdefinierten Remote-Konnektor mit der Adresse hinzu und wähle „Verbinden“.
+- **Gemini CLI** · Ergänze in `~/.gemini/settings.json` den Eintrag `relay` in `mcpServers`. Öffne die CLI und verwende bei Bedarf `/mcp auth relay`. Die Gemini-Webanwendung kann je nach Produkt andere Integrationen anbieten.
+
+```json
+{
+  "mcpServers": {
+    "relay": {
+      "httpUrl": "https://relay.example.org/mcp",
+      "oauth": { "enabled": true }
+    }
+  }
+}
+```
+
+Der Client startet die Anmeldung. Melde dich als Owner in Relay an. Prüfe den Rücksprung zum Client, wähle Kanal und Profil und bestätige nur selbst gestartete Verbindungen. Der Client erhält zunächst Leserechte. Wähle **Aufträge stellen und eigene Ergebnisse abrufen**, wenn er auch Anfragen senden soll. Starte zum Test mit „Liste meine freigegebenen Relay-Agenten auf“. Ein geschützter Client kann nur die freigegebenen Aktionen ausführen.
+
 ### Lokal mit dem Testclient ausprobieren
 
-Der Server ist standardmäßig ausgeschaltet. Für den Test brauchst du die [lokale Docker-Instanz](#lokal-mit-docker-starten) auf `http://localhost:4316`, ein Simulationsprofil und zwei Terminals im Projektordner. Die Demo nutzt vorübergehend einen lokalen Testaussteller und den offiziellen MCP-Client. Es entstehen keine Modellkosten.
+Für den gesonderten Test mit externem Aussteller brauchst du die [lokale Docker-Instanz](#lokal-mit-docker-starten) auf `http://localhost:4316`, ein Simulationsprofil und zwei Terminals im Projektordner. Die Demo nutzt vorübergehend einen lokalen Testaussteller und den offiziellen MCP-Client. Es entstehen keine Modellkosten.
 
 1. Führe im ersten Terminal `npm ci` und dann `npm run mcp:demo` aus. Lass das Programm geöffnet. Es erzeugt ein temporäres Schlüsselpaar. Der private Schlüssel bleibt im Arbeitsspeicher.
 2. Führe den ausgegebenen Compose-Befehl im zweiten Terminal aus. Er verwendet nur den öffentlichen Schlüssel und die Testkennung. Die lokale `.env` bleibt unverändert.
@@ -227,11 +271,11 @@ Der Server ist standardmäßig ausgeschaltet. Für den Test brauchst du die [lok
 
 ### Einen eigenen Client anbinden
 
-Für den regulären Betrieb brauchst du einen [OAuth-Aussteller und einen kompatiblen Client](infra/BETRIEB.md#eingehende-mcp-clients). Gib dem Client zunächst nur Leserechte. Der Owner mit Projektleitung bindet die Freigabe an Client-ID, Subjekt, Kanal und Profilversion. Die Freigabe endet zum Monatswechsel in UTC. Die Projektleitung kann sie früher widerrufen. Änderungen am Agentenprofil erfordern eine neue Freigabe.
+Verwende einen Client mit Streamable HTTP, OAuth, dynamischer Clientregistrierung und PKCE S256. Ein [externer OAuth-Aussteller](infra/BETRIEB.md#eingehende-mcp-clients) ist optional. Gib dem Client zunächst nur Leserechte. Der Owner mit Projektleitung bindet die Freigabe an Client-ID, Subjekt, Kanal und Profilversion. Die Freigabe endet zum Monatswechsel in UTC. Die Projektleitung kann sie früher widerrufen. Änderungen am Agentenprofil erfordern eine neue Freigabe.
 
 **Kosten und Bestätigung.** Die Simulation kann sofort starten. Für externe Anbieter beginnen Clientbudget und Limit pro Aufruf bei **0 USD**. Zusätzlich gelten die Instanz- und Projektbudgets sowie die Anbieterfreigabe. Unter **MCP-Clients → Aktualisieren** sieht der Owner anstehende Anfragen mit Text, Profilanweisungen, Modell und Höchstbetrag. Erst **An OpenAI senden** oder die entsprechende Schaltfläche für den gewählten Anbieter bestätigt den Versand. Lege keine Geheimnisse in den Profilanweisungen ab. Ein Modell kann sie in seiner Antwort wiedergeben.
 
-**Wo läuft das Modell?** `ask_agent` verwendet den in Relay konfigurierten Anbieter. Für OpenAI benötigt Relay also weiterhin den API-Schlüssel auf dem Server. Einen Arbeitsschritt mit dem eigenen Modell eines Clients zu bearbeiten und zurückzugeben, ist eine separate spätere Erweiterung.
+**Wo läuft das Modell?** `ask_agent` verwendet den in Relay konfigurierten Anbieter. Für OpenAI benötigt Relay den in Relay oder auf dem Server hinterlegten API-Schlüssel. Einen Arbeitsschritt mit dem eigenen Modell eines Clients zu bearbeiten und zurückzugeben, ist eine separate spätere Erweiterung.
 
 ## Geplanter KI-Ausbau
 

@@ -237,6 +237,18 @@ export const revisions = pgTable(
   ],
 );
 
+// Encrypted connection settings and short-lived OAuth records. Opaque keys
+// use the digest of a random handle, never the handle itself.
+export const integrationSecrets = pgTable(
+  'integration_secrets',
+  {
+    key: text().primaryKey(),
+    ciphertext: text().notNull(),
+    expiresAt: instant(),
+  },
+  (t) => [index().on(t.expiresAt)],
+);
+
 export const providerConnections = pgTable('provider_connections', {
   key: text().primaryKey(),
   enabled: boolean().notNull().default(true),

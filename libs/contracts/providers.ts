@@ -1,6 +1,8 @@
 import * as z from 'zod/v4';
 
-export const liveProvider = z.enum(['openai', 'anthropic', 'gemini']);
+export const apiProvider = z.enum(['openai', 'anthropic', 'gemini']);
+export type ApiProvider = z.infer<typeof apiProvider>;
+export const liveProvider = z.enum([...apiProvider.options, 'mcp']);
 export type LiveProvider = z.infer<typeof liveProvider>;
 export const provider = z.enum(['simulation', ...liveProvider.options]);
 export type Provider = z.infer<typeof provider>;
@@ -12,6 +14,13 @@ export const providerStatus = z.strictObject({
 
 // Only these fixed text models can be selected. Credentials never enter the catalog.
 export const catalog = {
+  mcp: {
+    name: 'MCP-Modell',
+    model: 'mcp-text',
+    pricing: '',
+    maxOutput: 10000,
+    variable: '',
+  },
   simulation: {
     name: 'Simulation',
     model: 'relay-test-v1',

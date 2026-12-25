@@ -1,4 +1,5 @@
 import { RouterLink } from '@angular/router';
+import { Integrations } from './integrations';
 import { ClientSettings } from './clients';
 import { McpSettings } from './mcp';
 import { GithubSettings } from './github';
@@ -10,6 +11,7 @@ import { Component, computed, effect, inject, signal, DestroyRef } from '@angula
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
+  LucideSparkles,
   LucideUserRound,
   LucidePalette,
   LucideMonitor,
@@ -36,10 +38,12 @@ import { Appearance } from '../shared/appearance';
     RouterLink,
     Account,
     Avatar,
+    Integrations,
     ClientSettings,
     McpSettings,
     GithubSettings,
     Billing,
+    LucideSparkles,
     LucideUserRound,
     LucidePalette,
     LucideMonitor,

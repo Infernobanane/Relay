@@ -39,6 +39,7 @@ const routes: Routes = [
     'settings/sessions',
     'settings/billing',
     'settings/github',
+    'settings/ai',
     'settings/mcp',
     'settings/mcp-clients',
   ].map((path) => ({

@@ -74,7 +74,7 @@ services:
       PUBLIC_URL: 'https://example.org/apps/relay'
 ```
 
-Für den Betrieb direkt unter einer Subdomain verwende z. B. `https://relay.example.org`. Bei einem Unterpfad wie `/apps/relay` leite das Präfix **unverändert** an Relay weiter, auch für statische Dateien, API und WebSockets. Die Einrichtung liegt dann unter `/apps/relay/setup`. Die Pfadsegmente dürfen Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten. Die ersten Segmente `api`, `setup`, `login`, `invite`, `settings` und `mcp` sind reserviert. Der interne Healthcheck bleibt unter `/api/health` erreichbar. Der optionale MCP-Server verwendet `/apps/relay/mcp` sowie `/.well-known/oauth-protected-resource/apps/relay/mcp`.
+Für den Betrieb direkt unter einer Subdomain verwende z. B. `https://relay.example.org`. Bei einem Unterpfad wie `/apps/relay` leite das Präfix **unverändert** an Relay weiter, auch für statische Dateien, API und WebSockets. Die Einrichtung liegt dann unter `/apps/relay/setup`. Die Pfadsegmente dürfen Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten. Die ersten Segmente `api`, `setup`, `login`, `invite`, `settings` und `mcp` sind reserviert. Der interne Healthcheck bleibt unter `/api/health` erreichbar. Der MCP-Server verwendet `/apps/relay/mcp` sowie `/.well-known/oauth-protected-resource/apps/relay/mcp`. Das integrierte OAuth verwendet `/apps/relay/oauth/…` und `/.well-known/oauth-authorization-server/apps/relay`.
 
 Verwendest du `-f`, nenne die zusätzliche Override-Datei ausdrücklich. Beispiel für den Tunnel auf dem Host:
 
@@ -149,18 +149,20 @@ npm run config:init -- http://localhost:4316 --no-print-token
 docker compose build relay-app
 docker compose up -d --wait relay-postgres
 docker compose exec -T relay-postgres pg_restore -U relay -d relay --no-owner --exit-on-error < "$backup/relay.dump"
-docker compose exec -T relay-postgres psql -U relay -d relay -c 'DELETE FROM session; UPDATE invitations SET "revokedAt" = now() WHERE "acceptedAt" IS NULL;'
+docker compose exec -T relay-postgres psql -U relay -d relay -c 'DELETE FROM integration_secrets; DELETE FROM session; UPDATE invitations SET "revokedAt" = now() WHERE "acceptedAt" IS NULL;'
 docker compose run --rm --no-deps -T --user root -v "$backup/media:/restore:ro" relay-app sh -ec 'cp -a /restore/. /app/media/ && chown -R node:node /app/media'
 docker compose up -d --wait
 ```
 
-Der Restore verwendet neue Sitzungsgeheimnisse und widerruft offene Einladungen im Testbestand. Der neue Einrichtungscode hat bei einer eingerichteten Datenbank keine Wirkung. Prüfe Anmeldungen, Nachrichtenanzahl, mindestens ein Bild und ein Video, die Rollen beider Konten und einen abgewiesenen Direktzugriff auf einen fremden Anhang. Halte Datum und Ergebnis fest. Schütze auch diese Testkopie wie die produktiven Daten.
+Dieser Test löscht die verschlüsselten Verbindungen und OAuth-Tokens ausschließlich in der isolierten Testkopie, verwendet neue Sitzungsgeheimnisse und widerruft offene Einladungen. Bei einer produktiven Wiederherstellung benötigst du das gesichert aufbewahrte ursprüngliche `BETTER_AUTH_SECRET` zum Entschlüsseln. Der neue Einrichtungscode hat bei einer eingerichteten Datenbank keine Wirkung. Prüfe Anmeldungen, Nachrichtenanzahl, mindestens ein Bild und ein Video, die Rollen beider Konten und einen abgewiesenen Direktzugriff auf einen fremden Anhang. Halte Datum und Ergebnis fest. Schütze auch diese Testkopie wie die produktiven Daten.
 
 ## Agentenläufe und Modellanbieter
 
 Die App startet standardmäßig zwei Worker für lokale Simulationen und freigegebene Modellaufrufe. Über `RUN_WORKERS` in der Datei `.env` kannst du die Anzahl auf 0, 1 oder 2 setzen. Übernimm eine Änderung mit `docker compose up -d --wait relay-app`. Mit 0 pausiert die Verarbeitung. Die App nimmt weiter Aufträge entgegen, die sich in der Warteschlange stoppen lassen. Lass aktive Aufrufe vor geplanter Wartung möglichst abschließen. Für einen Restore der Testkopie bleiben die Worker pausiert und alle Anbieterschlüssel leer.
 
-Nur `relay-app` braucht die [Anbieterschlüssel](../README.md#anthropic-und-google-gemini). Hinterlege sie in der geschützten Serverumgebung oder einer lokalen `.env` mit Dateimodus 600. Die Konfiguration erzeugt leere Felder. Bei bestehenden Installationen kannst du die benötigten Variablen ergänzen. Erlaube ausgehenden HTTPS-Zugriff nur für die gewählten Dienste.
+Der Owner kann [KI-Verbindungen](../README.md#ki-verbindungen) direkt im Projekt einrichten. Relay schützt eingegebene API-Schlüssel und MCP-Tokens bei der Übertragung zusätzlich zu HTTPS mit einem einmaligen JWE. `integration_secrets` speichert sie mit AES-256-GCM und einem aus `BETTER_AUTH_SECRET` abgeleiteten Schlüssel. Sichere dieses Geheimnis getrennt von der Datenbank. Die Verbindungen gelten instanzweit. Speichern aktiviert die Verbindung im gewählten Projekt. Beim Ersetzen oder Trennen enden die bisherigen Tarife und Freigaben. Der Dienst selbst behält seinen Schlüssel bis zum Widerruf beim Anbieter.
+
+Alternativ kannst du die Anbieterschlüssel für `relay-app` in der geschützten Serverumgebung oder einer lokalen `.env` mit Dateimodus 600 hinterlegen. Diese Werte haben Vorrang. Beim Entfernen eines Serverwerts kann ein früher gespeicherter Wert wieder sichtbar werden. Prüfe deshalb Zugang und Projektfreigaben. Die Konfiguration erzeugt leere Felder. Bei bestehenden Installationen kannst du die benötigten Variablen ergänzen. Erlaube ausgehenden HTTPS-Zugriff nur für die gewählten Dienste.
 
 | Variable                  | HTTPS-Ziel für Zählung und Generierung |
 | ------------------------- | -------------------------------------- |
@@ -168,7 +170,7 @@ Nur `relay-app` braucht die [Anbieterschlüssel](../README.md#anthropic-und-goog
 | `RELAY_ANTHROPIC_API_KEY` | `api.anthropic.com`                    |
 | `RELAY_GEMINI_API_KEY`    | `generativelanguage.googleapis.com`    |
 
-Nach einem Schlüsselwechsel den App-Container mit den gleichen Compose-Dateien neu erstellen, als Owner den Tarif des Anbieters erneuern und ausstehende Aufträge mit neuer Vorschau prüfen. Falls ein Schlüssel offengelegt wurde, widerrufe ihn umgehend beim Anbieter und prüfe die Verbrauchsdaten. Niemals Schlüssel, vollständige Umgebungsvariablen oder ungeschwärzte Compose-Ausgaben weitergeben.
+Nach einem Wechsel in der `.env` den App-Container mit den gleichen Compose-Dateien neu erstellen, als Owner den Tarif des Anbieters erneuern und ausstehende Aufträge mit neuer Vorschau prüfen. Falls ein Schlüssel offengelegt wurde, widerrufe ihn umgehend beim Anbieter und prüfe die Verbrauchsdaten. Niemals Schlüssel, vollständige Umgebungsvariablen oder ungeschwärzte Compose-Ausgaben weitergeben.
 
 Gleiche unter **Kosten & Budgets → Echte Kosten** ungeklärte Aufrufe und Nachbelastungen mit den Anbieterbelegen ab. Der UTC-Monat der Reservierung bleibt bei der Korrektur erhalten. Prüfe bei einer Sperre die Preise, den Verbrauch, die Aufruf-IDs und alle offenen Reservierungen, bevor du den Betrieb über **Sperre prüfen** wieder freigibst.
 
@@ -193,7 +195,7 @@ Bei Verdacht auf einen Schlüsselverlust sperre die Installation auf GitHub, wid
 
 ## MCP-Werkzeugdienst
 
-Der ausgehende [MCP-Client](../README.md#relay-und-mcp) ist standardmäßig aus. Nur `relay-app` braucht die Einstellungen. Ändere sie in der geschützten Serverkonfiguration (für eine lokale `.env` Dateimodus 600) und erstelle den Container mit den ursprünglichen Compose-Dateien neu. Der Pilot bietet drei Betriebsarten.
+Die optionale [MCP-Quelle für Spielregeln](../README.md#spielregeln-als-quellen) ist standardmäßig aus. Die [Modellverbindung über MCP](../README.md#ein-eigenes-mcp-modell-verbinden) wird separat in Relay eingerichtet. Nur `relay-app` braucht die Einstellungen. Ändere sie in der geschützten Serverkonfiguration (für eine lokale `.env` Dateimodus 600) und erstelle den Container mit den ursprünglichen Compose-Dateien neu. Der Pilot bietet drei Betriebsarten.
 
 | Betrieb                  | `RELAY_MCP_DEMO` | `RELAY_MCP_URL`                       | `RELAY_MCP_TOKEN`                             |
 | ------------------------ | ---------------- | ------------------------------------- | --------------------------------------------- |
@@ -213,9 +215,30 @@ Der ausgehende [MCP-Client](../README.md#relay-und-mcp) ist standardmäßig aus.
 
 ## Eingehende MCP-Clients
 
-Relay ist ein OAuth-Ressourcenserver. Ein eigener vertrauenswürdiger Autorisierungsserver übernimmt die Anmeldung, Registrierung der Clients, PKCE und Tokenausgabe. Der ausgehende Werkzeugdienst aus R09 ist unabhängig davon. Beide Richtungen sind standardmäßig ausgeschaltet. Für den [lokalen Testclient](../README.md#lokal-mit-dem-testclient-ausprobieren) ist kein externer Dienst nötig.
+Der Endpunkt `/mcp` ist automatisch aktiv. Ohne `RELAY_MCP_ISSUER` und `RELAY_MCP_JWKS_BASE64` übernimmt Relay die Anmeldung und Tokenausgabe. Eine Registrierung allein erlaubt keinen Agentenzugriff. Das integrierte OAuth nutzt dynamische Clientregistrierung (90 Tage), PKCE S256, eine Freigabe durch den angemeldeten Owner (10 Minuten Zeitfenster) und einmal einlösbare Codes (60 Sekunden). Zugriffstokens gelten höchstens eine Stunde. Das Erneuerungstoken wechselt bei jeder Verwendung. Die Freigabe endet spätestens zum nächsten UTC-Monat oder mit dem Widerruf.
 
-### OAuth einrichten
+### Reverse Proxy und Cloudflare Access
+
+Leite Host, Pfad, Bearer-Header und `WWW-Authenticate` unverändert weiter. Der öffentliche Host muss zur eingerichteten Adresse passen. Unter einer Subdomain ohne Pfad benötigen die Clients folgende Routen ohne vorgeschaltete interaktive HTML-Anmeldung.
+
+| Route                                       | Erwartetes Verhalten                                                                           |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/mcp`                                      | Ohne Cookie und Token HTTP 401 mit `WWW-Authenticate`. Mit gültigem Bearer-Token MCP über POST |
+| `/.well-known/oauth-protected-resource/mcp` | Öffentliche JSON-Metadaten der Ressource                                                       |
+| `/.well-known/oauth-authorization-server`   | Bei integrierter Anmeldung öffentliche JSON-Metadaten des Ausstellers                          |
+| `/oauth/register`, `/oauth/token`           | Bei integrierter Anmeldung Registrierung bzw. Einlösung per POST                               |
+
+Beschränke eventuelle Access-Ausnahmen genau auf diese Maschinenpfade. Schütze die übrigen Seiten, `/oauth/authorize`, `/settings/mcp-clients` und die Browser-API weiterhin. Halte Anmeldedaten, Codes, Anfrage- und Antworttexte aus Proxy-Logs und Caches heraus. Der Proxy darf keine Cookies hinzufügen. Kommt eine Anmeldeseite oder ein Redirect statt JSON zurück, prüfe die Access-Regeln. Die folgenden Aufrufe senden keine Geheimnisse.
+
+```sh
+curl -i https://relay.example.org/mcp
+curl -i https://relay.example.org/.well-known/oauth-protected-resource/mcp
+curl -i https://relay.example.org/.well-known/oauth-authorization-server
+```
+
+### Externen OAuth-Aussteller verwenden
+
+Bestehende Konfigurationen behalten ihren externen Aussteller. Der [lokale Testclient](../README.md#lokal-mit-dem-testclient-ausprobieren) verwendet diesen Modus mit temporären Testschlüsseln.
 
 1. Registriere beim Aussteller die vollständige Ressourcen-URL, z. B. `https://relay.example.org/mcp`, und erlaube die Scopes aus der Tabelle unten. Registriere den Zielclient mit seiner exakten Rücksprungadresse. Für interaktive Clients verwende den Authorization Code Flow mit PKCE S256 und dem Ressourcenparameter nach RFC 8707. Die Metadaten des Autorisierungsservers müssen für den Client erreichbar sein.
 2. Prüfe den Aussteller und exportiere seine **öffentlichen Signaturschlüssel** im JWKS-Format aus einer vertrauenswürdigen Quelle. Verwende pro Schlüssel ein eigenes `kid`. Der Pilot unterstützt RS256 oder ES256 mit P-256. Bewahre private Schlüssel ausschließlich beim Aussteller auf. Konfiguriere in Relay weder das Clientgeheimnis noch ein Zugriffstoken.
@@ -228,12 +251,12 @@ Relay ist ein OAuth-Ressourcenserver. Ein eigener vertrauenswürdiger Autorisier
    ```
 
 4. Leite den ursprünglichen Host, das Autorisierungsheaderfeld und die beiden Pfade `/mcp` und `/.well-known/oauth-protected-resource/mcp` per HTTPS durch den Proxy. Deaktiviere das Protokollieren von Autorisierungsheadern, Texten und Antworten. Der Host muss zu `PUBLIC_URL` passen. Relay weist Cookies, fremde Origin-Header und Query-Parameter am MCP-Endpunkt ab. Der Pilot unterstützt serverseitige Clients mit zustandslosem Streamable HTTP. Es gibt keine SSE-Verbindung und keinen Browserzugriff über fremde Origins.
-5. Prüfe, dass die öffentlichen Ressourcenmetadaten nach RFC 9728 die korrekte `resource` und `authorization_servers` ausweisen. Ohne Token muss `/mcp` mit HTTP 401 und einem `WWW-Authenticate`-Verweis auf die Metadaten antworten. Ohne Konfiguration liefern beide Pfade HTTP 404. Eine einseitige Konfiguration verhindert den Start.
+5. Prüfe, dass die öffentlichen Ressourcenmetadaten nach RFC 9728 die korrekte `resource` und `authorization_servers` ausweisen. Ohne Token muss `/mcp` mit HTTP 401 und einem `WWW-Authenticate`-Verweis auf die Metadaten antworten. Bei nur einer der beiden externen Variablen bricht der Start ab.
 6. Öffne als Owner mit Projektleitung **MCP-Clients**. Vergleiche Endpunkt und Aussteller, wähle Kanal und Profilversion aus und übernimm `client_id` und `sub` aus dem Identitätsmanagement. Die Werte müssen exakt stimmen. Teste zuerst die Profilauflistung, dann mit einer gesonderten Freigabe die Simulation. Widerrufe eine alte oder abgelaufene Freigabe vor der Neuanlage.
 
 ### Token und Werkzeuge
 
-[Relay](../apps/api/src/mcp/server/auth.ts) prüft lokal signierte JWT-Zugriffstokens mit `typ=at+jwt`, bekanntem `kid`, passendem `iss`, genau einem `aud` als Zeichenkette mit der Ressourcen-URL, `client_id`, `sub`, `jti`, `iat`, `exp` und durch Leerzeichen getrennten `scope`-Werten. Die Gültigkeitsdauer beträgt maximal eine Stunde. Synchronisiere die Systemzeit. Der Client übergibt das Token bei jedem Aufruf im Authorization-Header als Bearer-Token. Relay akzeptiert keine ID-Tokens, Browser-Sitzungen oder API-Schlüssel anderer Dienste.
+Bei externem OAuth prüft [Relay](../apps/api/src/mcp/server/auth.ts) lokal signierte JWT-Zugriffstokens mit `typ=at+jwt`, bekanntem `kid`, passendem `iss`, genau einem `aud` als Zeichenkette mit der Ressourcen-URL, `client_id`, `sub`, `jti`, `iat`, `exp` und durch Leerzeichen getrennten `scope`-Werten. Die Gültigkeitsdauer beträgt maximal eine Stunde. Synchronisiere die Systemzeit. Der Client übergibt das Token bei jedem Aufruf im Authorization-Header als Bearer-Token. Relay akzeptiert keine ID-Tokens, Browser-Sitzungen oder API-Schlüssel anderer Dienste.
 
 | Scope           | Werkzeug      | Argumente                                                                   |
 | --------------- | ------------- | --------------------------------------------------------------------------- |

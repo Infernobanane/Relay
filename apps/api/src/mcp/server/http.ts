@@ -11,7 +11,8 @@ import { z } from 'zod';
 import { HttpException } from '@nestjs/common';
 import { address } from '../../config.ts';
 import { askRequest, resultRequest, scopes } from '../../../../../libs/contracts/clients.ts';
-import { authority } from './config.ts';
+import { attachOAuth } from './oauth.ts';
+import { authority, builtin } from './config.ts';
 import type { Principal } from './auth.ts';
 import { askAgent, getResult, listAgents } from './requests.ts';
 
@@ -112,17 +113,10 @@ function protocol(actor: Principal) {
 // authorization server handles client registration, PKCE and token issuance.
 export function attachMcp(app: Express) {
   const metadata = '/.well-known/oauth-protected-resource' + address.prefix + '/mcp';
-  const auth = authority;
-  if (!auth) {
-    app.all(['/mcp', metadata], (_req, res) => {
-      res.sendStatus(404);
-    });
-    return;
-  }
-  const origin = new URL(address.url);
-  const resourceMetadata = origin.origin + metadata;
+  if (builtin) attachOAuth(app);
   const parse = json({ limit: 32768, inflate: false });
-  app.get(metadata, (_req, res) => {
+  app.get(builtin ? [metadata, '/.well-known/oauth-protected-resource'] : metadata, (_req, res) => {
+    const auth = authority!;
     res.set('Access-Control-Allow-Origin', '*').json({
       resource: auth.resource,
       authorization_servers: [auth.issuer],
@@ -135,6 +129,9 @@ export function attachMcp(app: Express) {
     '/mcp',
     rateLimit({ windowMs: 60000, limit: 180, standardHeaders: true, legacyHeaders: false }),
     async (req: Request, res: Response) => {
+      const auth = authority!;
+      const origin = new URL(address.url);
+      const resourceMetadata = origin.origin + metadata;
       res.set('Cache-Control', 'private, no-store');
       if (
         req.originalUrl !== address.prefix + '/mcp' ||
@@ -152,7 +149,9 @@ export function attachMcp(app: Express) {
           'WWW-Authenticate',
           'Bearer resource_metadata="' +
             resourceMetadata +
-            '", scope="agents:read"' +
+            '", scope="' +
+            (builtin ? scopes.join(' ') : 'agents:read') +
+            '"' +
             (token ? ', error="invalid_token"' : ''),
         );
         res.status(401).json({ error: 'invalid_token' });

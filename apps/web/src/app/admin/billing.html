@@ -54,14 +54,13 @@
         }}</strong>
       </div>
       <p>
-        {{ current.model }} ·
-        {{ status.configured ? 'Serverschlüssel hinterlegt' : 'Serverschlüssel fehlt' }} ·
+        {{ current.model }} · {{ status.configured ? 'Verbindung eingerichtet' : 'Verbindung fehlt' }} ·
         {{ status.priced ? 'Tarif aktiv' : 'Kein aktiver Modelltarif' }}
       </p>
       <p>Jeder Start braucht eine Bestätigung und freie Mittel in Projekt und Instanz.</p>
       @if (ws.person()?.owner) {
-        @if (!status.configured) {
-          <p>Hinterlege {{ current.variable }} auf dem Server und starte Relay neu.</p>
+        @if (!status.configured || provider === 'mcp') {
+          <p><a routerLink="/settings/ai">KI-Verbindungen einrichten</a></p>
         }
         <button
           class="secondary"
@@ -163,7 +162,7 @@
     <section>
       <div class="between flex-wrap">
         <h2>Aktueller Tarif</h2>
-        @if (ws.person()?.owner && month === data.current) {
+        @if (ws.person()?.owner && month === data.current && (book !== 'live' || provider !== 'mcp')) {
           <button
             class="secondary"
             [disabled]="book === 'live' && !connection()?.configured"
@@ -176,10 +175,14 @@
       @if (data.price; as price) {
         <strong>{{ price.model }}</strong>
         <p class="small">
-          Je Million Tokens · Eingabe {{ money(price.inputRate) }} · Ausgabe
-          {{ money(price.outputRate) }}
-          @if (book === 'live') {
-            · Cache {{ money(price.cachedRate) }}
+          @if (book === 'live' && provider === 'mcp') {
+            Festpreis pro Aufruf · {{ money(price.inputRate) }}
+          } @else {
+            Je Million Tokens · Eingabe {{ money(price.inputRate) }} · Ausgabe
+            {{ money(price.outputRate) }}
+            @if (book === 'live') {
+              · Cache {{ money(price.cachedRate) }}
+            }
           }
         </p>
         <p class="small">
@@ -304,7 +307,8 @@
       @case ('price') {
         @if (book === 'live') {
           <p>
-            Prüfe für {{ current.model }} die
+            Mit dem ersten Tarif wird die Verbindung für dieses Projekt aktiviert. Widerrufene Freigaben
+            bleiben gesperrt. Prüfe für {{ current.model }} die
             <a [href]="current.pricing" target="_blank" rel="noopener noreferrer"
               >Standardpreise von {{ current.name }}</a
             >. Die Preise gelten für alle Projekte. Gib positive Beträge ein.

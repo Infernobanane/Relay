@@ -3,7 +3,7 @@ import { cleanupTools } from '../mcp/calls.ts';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, isNull, lt } from 'drizzle-orm';
-import { agentPreviews, attachments } from '../../../../libs/db/schema.ts';
+import { agentPreviews, attachments, integrationSecrets } from '../../../../libs/db/schema.ts';
 import { db } from '../database.ts';
 import { mediaRoot } from '../config.ts';
 
@@ -29,9 +29,11 @@ export function scheduleCleanup() {
       .catch(() => console.warn('Bereinigung der Vorschauen fehlgeschlagen.'));
   };
   const expire = () =>
-    void Promise.all([cleanupTools(), expireRequests()]).catch(() =>
-      console.warn('Bereinigung der Werkzeugaufrufe fehlgeschlagen.'),
-    );
+    void Promise.all([
+      cleanupTools(),
+      expireRequests(),
+      db.delete(integrationSecrets).where(lt(integrationSecrets.expiresAt, new Date())),
+    ]).catch(() => console.warn('Bereinigung der Werkzeugaufrufe fehlgeschlagen.'));
   expire();
   setInterval(expire, 60000).unref();
   run();

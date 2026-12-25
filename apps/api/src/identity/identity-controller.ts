@@ -18,6 +18,7 @@ import { and, eq, gt, sql } from 'drizzle-orm';
 import { setup } from '../../../../libs/contracts/relay.ts';
 import { instance, members, projects, session } from '../../../../libs/db/schema.ts';
 import { db } from '../database.ts';
+import { initializeAuthority } from '../mcp/server/config.ts';
 import { env, address, canBind, loadAddress } from '../config.ts';
 import { secureOrigin } from '../../../../libs/contracts/address.mjs';
 import { auth, createAccount, current, digest, requireUser } from './auth.ts';
@@ -78,6 +79,7 @@ export class IdentityController {
       await createAccount(tx, input.email, input.name, input.password, true);
     });
     loadAddress({ setupOrigin });
+    initializeAuthority();
     return { ok: true };
   }
 

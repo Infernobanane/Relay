@@ -41,6 +41,18 @@
           <svg lucideChevronRight />
         </a>
         @if (ws.lead()) {
+          @if (ws.person()?.owner) {
+            <a routerLink="/settings/ai">
+              <span class="glyph"><svg lucideSparkles /></span>
+              <div>
+                <strong>KI-Verbindungen</strong
+                ><span class="small"
+                  >API-Schlüssel für ChatGPT, Claude und Gemini · Eigene MCP-Server</span
+                >
+              </div>
+              <svg lucideChevronRight />
+            </a>
+          }
           <a routerLink="/settings/mcp">
             <span class="glyph"><svg lucidePlug /></span>
             <div>
@@ -110,6 +122,13 @@
   @if (ws.lead() && ws.selected()) {
     @for (item of [ws.selected()!]; track item.id) {
       @switch (page) {
+        @case ('/settings/ai') {
+          @if (ws.person()?.owner) {
+            <relay-integrations />
+          } @else {
+            <p>Nur der Owner kann Verbindungen einrichten.</p>
+          }
+        }
         @case ('/settings/mcp-clients') {
           <relay-client-settings />
         }

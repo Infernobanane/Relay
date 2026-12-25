@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { connection } from '../../libs/contracts/providers.ts';
+import { agentProfile, type AgentContext } from '../../libs/contracts/agents.ts';
+import { discoverTools, generateMcp, candidates } from '../../apps/api/src/providers/mcp.ts';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
@@ -126,6 +130,7 @@ async function fixture(mode: string) {
         return;
       }
       if (message.method === 'initialize') {
+        if (mode === 'chat') res.setHeader('Mcp-Session-Id', 'isolated');
         respond({
           protocolVersion: '2025-03-26',
           serverInfo: { name: 'fixture', version: '1' },
@@ -135,6 +140,17 @@ async function fixture(mode: string) {
       } else if (message.method === 'notifications/initialized') {
         res.writeHead(202).end();
       } else if (message.method === 'tools/list') {
+        if (mode === 'chat') {
+          assert.equal(req.headers['mcp-session-id'], 'isolated');
+          if (!z.object({ cursor: z.literal('next') }).safeParse(message.params).success) {
+            respond({ tools: [], nextCursor: 'next' });
+            return;
+          }
+          respond({
+            tools: [{ name: 'irrelevant', inputSchema: { type: 'object', properties: {} } }, chatTool],
+          });
+          return;
+        }
         const tool = structuredClone(descriptor);
         if (mode === 'schema') tool.inputSchema.properties = { topic: { type: 'number' } };
         if (mode === 'write') tool.annotations = { readOnlyHint: false };
@@ -160,6 +176,7 @@ async function fixture(mode: string) {
       authorize: () => Promise.resolve(),
     });
   return {
+    target,
     methods,
     params,
     invoke,
@@ -200,5 +217,74 @@ void test('MCP · eingebettete Anweisungen bleiben Daten und lösen keine Folgea
     assert.deepEqual(f.params, [{ name: 'lookup_rule', arguments: { topic: 'storage' } }]);
   } finally {
     f.close();
+  }
+});
+
+const chatTool = {
+  name: 'ask',
+  inputSchema: {
+    type: 'object',
+    properties: { messages: { type: 'array' }, model: { type: 'string' } },
+    required: ['messages', 'model'],
+  },
+};
+void test('MCP-Modell · nur bestätigtes Werkzeug mit unveränderter Signatur, Freigabe und Texten', async () => {
+  assert.equal(
+    candidates({ tools: [{ ...chatTool, annotations: { destructiveHint: true } }] }).length,
+    0,
+  );
+  assert.equal(candidates({ tools: [chatTool, chatTool] }).length, 0);
+  assert.equal(endpoint('https://ki.example.org/v1/text', '', true).url.pathname, '/v1/text');
+  const server = await fixture('chat');
+  try {
+    const [option] = await discoverTools(server.target);
+    assert.ok(option);
+    const config = {
+      url: server.target.url.href,
+      token: '',
+      tool: 'ask',
+      field: 'messages',
+      model: 'test',
+      perCall: '0.01',
+      fingerprint: option.fingerprint,
+    };
+    const context: AgentContext = {
+      profile: agentProfile.parse({
+        id: randomUUID(),
+        version: 1,
+        active: true,
+        name: 'Privat',
+        lead: true,
+        connection: connection('mcp'),
+        instructions: 'Prüfe.',
+      }),
+      task: 'Inventar',
+      entryId: randomUUID(),
+      revision: 1,
+      sources: [{ id: randomUUID(), body: 'Regel', revision: null, kind: 'message' }],
+    };
+    const run = (allowed: boolean, patch: Partial<typeof config> = {}) =>
+      generateMcp(server.target, { ...config, ...patch }, context, AbortSignal.timeout(5000), () =>
+        Promise.resolve(allowed),
+      );
+    assert.equal((await run(false)).outcome, 'release');
+    assert.equal((await run(true, { fingerprint: '0'.repeat(64) })).outcome, 'release');
+    assert.equal((await run(true, { model: '' })).outcome, 'release');
+    assert.equal(server.params.length, 0);
+    assert.equal((await run(true)).output?.text, instruction);
+    assert.deepEqual(server.params, [
+      {
+        name: 'ask',
+        arguments: {
+          messages: [
+            { role: 'system', content: 'Prüfe.' },
+            { role: 'user', content: JSON.stringify({ task: 'Inventar', sources: ['Regel'] }) },
+          ],
+          model: 'test',
+        },
+      },
+    ]);
+  } finally {
+    server.close();
   }
 });

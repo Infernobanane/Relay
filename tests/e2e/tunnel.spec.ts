@@ -162,6 +162,20 @@ for (const mode of ['fest', 'automatisch', 'Unterpfad', 'falsche Domain'] as con
         expect((await context.cookies()).some((c) => c.name !== 'edge' && c.httpOnly && c.secure)).toBe(
           true,
         );
+        const metadata = await context.request.get(
+          base + '/.well-known/oauth-protected-resource' + prefix + '/mcp',
+        );
+        expect(await metadata.json()).toMatchObject({
+          resource: root + 'mcp',
+          authorization_servers: [base + prefix],
+        });
+        const issuer = await context.request.get(
+          base + '/.well-known/oauth-authorization-server' + prefix,
+        );
+        expect(await issuer.json()).toMatchObject({
+          issuer: base + prefix,
+          token_endpoint: root + 'oauth/token',
+        });
         if (mode === 'automatisch') await instance.restart();
         const settings = state.parse(await (await context.request.get('api/v1/state')).json());
         expect(settings.user?.email).toBe('jana@example.org');

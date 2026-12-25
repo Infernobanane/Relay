@@ -5,6 +5,13 @@ import { provider, liveProvider } from './providers.ts';
 
 export const scopes = ['agents:read', 'agents:invoke', 'results:read'] as const;
 export const identity = z.string().regex(/^[A-Za-z0-9._:@|+~-]{1,160}$/);
+export const pendingLink = z.object({
+  clientId: identity,
+  subject: identity,
+  redirectUri: z.url(),
+  scopes: z.array(z.enum(scopes)),
+  name: z.string(),
+});
 export const grantRequest = z.strictObject({
   issuer: z.string().min(1),
   resource: z.string().min(1),
@@ -29,7 +36,7 @@ export const decision = z.discriminatedUnion('action', [
   }),
 ]);
 export const clientsStatus = z.object({
-  server: z.object({ issuer: z.string(), resource: z.string() }).nullable(),
+  server: z.object({ issuer: z.string(), resource: z.string(), builtin: z.boolean() }).nullable(),
   grants: z.array(
     z.object({
       id,
@@ -54,6 +61,7 @@ export const clientsStatus = z.object({
       text: z.string(),
       instructions: z.string(),
       model: z.string(),
+      source: z.string(),
       provider: liveProvider,
       maximum: amount,
       priceId: id,
