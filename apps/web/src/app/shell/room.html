@@ -9,16 +9,12 @@
       </button>
     </div>
     <div class="projects inline-row">
-      <select
-        aria-label="Projekt wählen"
-        #picker
-        [ngModel]="ws.active()?.id ?? ''"
-        (change)="switchProject(picker.value)"
-      >
-        @for (item of ws.state()?.projects; track item.id) {
-          <option [value]="item.id">{{ item.name }}</option>
-        }
-      </select>
+      <relay-dropdown
+        label="Projekt wählen"
+        [items]="ws.state()?.projects ?? []"
+        [value]="ws.active()?.id"
+        (changed)="switchProject($event)"
+      />
       @if (me.owner) {
         <button
           class="icon"
@@ -98,42 +94,33 @@
         }
       }
     }
-    <div class="heading inline-row preferences"><svg lucideSettings />Einstellungen</div>
-    @if (ws.active()) {
-      <a class="row" routerLink="/settings/members" (click)="drawer.close()"
-        ><svg lucideUsers />Mitglieder</a
+    <nav class="preferences" aria-label="Verwaltung">
+      <a
+        class="row"
+        [class.active]="settings && page !== '/settings/members'"
+        routerLink="/settings"
+        (click)="drawer.close()"
       >
-      @if (ws.lead()) {
-        <a class="row" [class.active]="mcp" routerLink="/settings/mcp" (click)="drawer.close()"
-          ><svg lucidePlug />MCP-Werkzeuge</a
-        >
+        <svg lucideSettings />Einstellungen
+        @if (ws.billingPaused()) {
+          <span class="danger ml-auto small">Budget gesperrt</span>
+        }
+      </a>
+      @if (ws.active()) {
         <a
           class="row"
-          [class.active]="clients"
-          routerLink="/settings/mcp-clients"
+          [class.active]="page === '/settings/members'"
+          routerLink="/settings/members"
           (click)="drawer.close()"
-          ><svg lucideServer />MCP-Clients</a
         >
-        <a class="row" [class.active]="github" routerLink="/settings/github" (click)="drawer.close()"
-          ><svg lucideGitBranch />GitHub-Quellen</a
-        >
-      }
-      @if (ws.writable()) {
-        <a class="row" [class.active]="billing" routerLink="/settings/billing" (click)="drawer.close()">
-          <svg lucideWallet />Kosten &amp; Budgets
-          @if (ws.billingPaused()) {
-            <span class="danger">Gesperrt</span>
-          }
+          <svg lucideUsers />Mitglieder
         </a>
       }
-    }
-    <a class="row" routerLink="/settings/sessions" (click)="drawer.close()"
-      ><svg lucideMonitor />Sitzungen & Ansicht</a
-    >
+    </nav>
     <div class="profile between">
-      <span class="avatar">{{ me.name.charAt(0).toUpperCase() }}</span>
-      <div class="flex-1">
-        <strong>{{ me.name }}</strong>
+      <relay-avatar [person]="me" />
+      <div class="flex-1 min-w-0">
+        <strong class="block truncate" [title]="me.name">{{ me.name }}</strong>
         <div class="small">{{ ws.active() ? roles[ws.active()!.role] : ws.state()?.instance }}</div>
       </div>
       <button class="icon" aria-label="Abmelden" title="Abmelden" (click)="logout()">
@@ -152,34 +139,7 @@
       </div>
       @if (settings) {
         <div class="scroll">
-          <div class="settings">
-            <a class="inline-row mb-6" routerLink="/"><svg lucideArrowLeft />Zurück zum Projekt</a>
-            @if (github || mcp || clients) {
-              @if (ws.lead() && ws.selected()) {
-                @for (item of [ws.selected()!]; track item.id) {
-                  @if (clients) {
-                    <relay-client-settings />
-                  } @else if (mcp) {
-                    <relay-mcp-settings />
-                  } @else {
-                    <relay-github-settings />
-                  }
-                }
-              } @else {
-                <p>Wähle als Projektleitung einen Kanal aus.</p>
-              }
-            } @else if (billing) {
-              @if (ws.writable() && ws.active()) {
-                @for (project of [ws.active()!]; track project.id) {
-                  <relay-billing />
-                }
-              } @else {
-                <p>Kein Zugriff auf die Kostenverwaltung.</p>
-              }
-            } @else {
-              <relay-settings />
-            }
-          </div>
+          <relay-settings />
         </div>
       } @else if (!ws.state()?.projects?.length) {
         <section class="center flex-1">

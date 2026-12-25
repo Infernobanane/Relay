@@ -39,11 +39,11 @@ export class IdentityController {
       .innerJoin(members, eq(projects.id, members.projectId))
       .where(eq(members.userId, person.id))
       .orderBy(projects.createdAt);
-    const { id, email, name, owner } = person;
+    const { id, email, name, owner, image } = person;
     return {
       ready: true,
       routing,
-      user: { id, email, name, owner },
+      user: { id, email, name, owner, image },
       instance: settings.name,
       projects: list,
     };

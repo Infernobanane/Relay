@@ -1,0 +1,97 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+}
+h2 {
+  font-size: 1.1rem;
+}
+.photo {
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+.photo relay-avatar {
+  width: 5rem;
+  height: 5rem;
+  font-size: 1.85rem;
+}
+.rename {
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.rename label {
+  flex: 1;
+  min-width: min(100%, 14rem);
+}
+.rename button {
+  min-height: 3rem;
+}
+.details,
+.access {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.2rem;
+}
+.entry + .entry {
+  border-top: 1px solid var(--line);
+}
+.entry svg {
+  color: var(--accent);
+}
+.entry .secondary {
+  background: var(--bg);
+  min-width: 10rem;
+}
+.entry .secondary:hover {
+  background: var(--hover);
+}
+.entry .secondary[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.entry p {
+  font-size: 0.875rem;
+}
+.access {
+  padding: 1.2rem;
+}
+.access input {
+  background: var(--bg);
+}
+.note {
+  position: sticky;
+  bottom: 1rem;
+  background: var(--tint);
+  padding: 0.85rem 1rem;
+  border-radius: 0.7rem;
+  font-weight: 550;
+}
+.note[role='alert'] {
+  background: var(--surface);
+  border: 1px solid var(--danger);
+}
+@media (max-width: 540px) {
+  .entry {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 1rem;
+    gap: 0.8rem;
+  }
+  .entry button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .entry .secondary {
+    min-width: 0;
+  }
+  .rename button {
+    width: 100%;
+  }
+}

@@ -1,0 +1,123 @@
+:host {
+  display: grid;
+  gap: 1.65rem;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 3.2vw, 3rem) clamp(1rem, 3vw, 1.6rem) 3rem;
+}
+.crumbs {
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  font-size: 0.86rem;
+}
+.crumbs a {
+  color: var(--muted);
+}
+.crumbs a:hover {
+  color: var(--accent);
+}
+.crumbs svg {
+  width: 1rem;
+}
+.group-title {
+  font-size: 1rem;
+  margin-bottom: 0.8rem;
+  letter-spacing: -0.01em;
+}
+.choices {
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.choices a {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: var(--fg);
+  padding: 0.83rem 1.1rem;
+  outline-offset: -3px;
+}
+.choices a + a {
+  border-top: 1px solid var(--line);
+}
+.choices a:hover {
+  text-decoration: none;
+  background: var(--hover);
+}
+.choices a > svg {
+  color: var(--muted);
+  width: 1rem;
+}
+.choices a > div {
+  flex: 1;
+}
+.choices strong {
+  font-weight: 620;
+}
+.choices .small {
+  display: block;
+  margin-top: 0.08rem;
+}
+.glyph {
+  display: grid;
+  place-items: center;
+  height: 2.35rem;
+  width: 2.35rem;
+  flex: none;
+  border-radius: 0.75rem;
+  background: var(--tint);
+  color: var(--accent);
+}
+@media (max-width: 480px) {
+  .choices a {
+    gap: 0.7rem;
+    padding: 0.8rem;
+  }
+  .crumbs {
+    font-size: 0.78rem;
+    gap: 0.45rem;
+  }
+}
+
+.person,
+.invite {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.person {
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.person select {
+  width: auto;
+  font-size: 0.88rem;
+}
+.identity {
+  flex: 1;
+  min-width: 9rem;
+}
+.invite label:first-child {
+  flex: 1;
+  min-width: 12rem;
+}
+.invite button {
+  align-self: flex-end;
+  height: 3rem;
+}
+.identity svg {
+  display: inline;
+  color: var(--accent);
+  margin-left: 0.5rem;
+}
+.link {
+  background: var(--tint);
+  padding: 1rem;
+  border-radius: 0.75rem;
+}
+.link input {
+  margin-block: 0.5rem;
+}

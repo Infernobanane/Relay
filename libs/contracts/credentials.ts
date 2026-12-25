@@ -3,6 +3,7 @@ import { CompactEncrypt, importJWK } from 'jose';
 
 export const credentialPath = z.enum([
   'setup',
+  'account/security',
   'auth/sign-in/email',
   'invitations/preview',
   'invitations/accept',

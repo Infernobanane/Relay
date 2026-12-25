@@ -12,13 +12,14 @@ import {
 import { FormsModule } from '@angular/forms';
 import { LucidePaperclip, LucideArrowUp, LucideX } from '@lucide/angular';
 import { attachment, id, type Entry, type Channel } from '../../../../../libs/contracts/relay';
+import { Dropdown } from '../shared/dropdown';
 import { Workspace } from '../shared/workspace';
 import { ChannelFeed } from './channel-feed';
 import * as z from 'zod/v4';
 
 @Component({
   selector: 'relay-composer',
-  imports: [FormsModule, LucidePaperclip, LucideArrowUp, LucideX],
+  imports: [Dropdown, FormsModule, LucidePaperclip, LucideArrowUp, LucideX],
   template: `
     <form (ngSubmit)="send()" (dragover)="$event.preventDefault()" (drop)="drop($event)">
       @if (edit(); as item) {
@@ -71,11 +72,14 @@ import * as z from 'zod/v4';
             <svg lucidePaperclip />
           </button>
           @if (!edit()) {
-            <select name="mode" [(ngModel)]="mode" aria-label="Beitragsart" [disabled]="busy()">
-              <option value="chat">Nachricht</option>
-              <option value="task">Auftrag</option>
-              <option value="knowledge">Wissen</option>
-            </select>
+            <relay-dropdown
+              label="Beitragsart"
+              [compact]="true"
+              [items]="modes"
+              [value]="mode"
+              [disabled]="busy()"
+              (changed)="mode = $event"
+            />
           }
         </div>
         <button
@@ -99,9 +103,6 @@ import * as z from 'zod/v4';
       border: 1px solid var(--stroke);
       border-radius: 1rem;
     }
-    form:focus-within {
-      border-color: var(--focus);
-    }
     textarea {
       resize: none;
       background: none;
@@ -109,14 +110,6 @@ import * as z from 'zod/v4';
       padding: 0.3rem 0.45rem;
       font-size: 0.95rem;
       outline-offset: 0;
-    }
-    select {
-      background: var(--surface);
-      font-size: 0.875rem;
-      border: none;
-      width: auto;
-      color: var(--muted);
-      padding: 0.5rem 0.3rem;
     }
     button.primary {
       color: var(--ink);
@@ -132,6 +125,11 @@ export class Composer {
   private readonly feed = inject(ChannelFeed);
   protected readonly files = signal<File[]>([]);
   protected readonly busy = signal(false);
+  protected readonly modes = [
+    { id: 'chat', name: 'Nachricht' },
+    { id: 'task', name: 'Auftrag' },
+    { id: 'knowledge', name: 'Wissen' },
+  ] as const;
   protected mode: 'task' | 'knowledge' | 'chat' = 'chat';
   protected body = '';
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');

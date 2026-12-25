@@ -41,6 +41,7 @@ export class ChatController {
         body: messages.body,
         createdAt: messages.createdAt,
         origin: messages.origin,
+        authorId: messages.userId,
         author: sql<string>`coalesce(${user.name}, ${agentVersions.name})`,
         agent: {
           jobId: jobs.id,

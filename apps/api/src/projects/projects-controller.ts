@@ -106,6 +106,7 @@ export class ProjectsController {
       .select({
         id: user.id,
         name: user.name,
+        image: user.image,
         role: members.role,
         owner: user.owner,
         blocked: user.blocked,

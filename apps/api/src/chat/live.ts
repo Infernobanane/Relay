@@ -1,5 +1,8 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { eq } from 'drizzle-orm';
+import { members } from '../../../../libs/db/schema.ts';
+import { db } from '../database.ts';
 import { address } from '../config.ts';
 import { channelAccess } from '../access/permissions.ts';
 import { requireUser } from '../identity/auth.ts';
@@ -26,6 +29,17 @@ export function notify(channelId: string) {
     if (sub.channelId === channelId) void validate(client, sub, 'refresh');
   }
 }
+export async function notifyTeam(userId: string) {
+  if (!clients.size) return;
+  const projects = await db
+    .select({ id: members.projectId })
+    .from(members)
+    .where(eq(members.userId, userId));
+  const ids = new Set(projects.map((project) => project.id));
+  for (const [client, sub] of clients) {
+    if (ids.has(sub.projectId)) void validate(client, sub, 'team');
+  }
+}
 export function notifyAgents(projectId: string) {
   for (const [client, sub] of clients) {
     if (sub.projectId === projectId) void validate(client, sub, 'agents');
@@ -36,7 +50,11 @@ export function notifyRuns(channelId: string) {
     if (sub.channelId === channelId) void validate(client, sub, 'runs');
   }
 }
-async function validate(client: WebSocket, sub: Subscription, notify?: 'refresh' | 'agents' | 'runs') {
+async function validate(
+  client: WebSocket,
+  sub: Subscription,
+  notify?: 'refresh' | 'agents' | 'runs' | 'team',
+) {
   try {
     const person = await requireUser(sub.req);
     if (person.sessionId !== sub.sessionId) throw new Error();

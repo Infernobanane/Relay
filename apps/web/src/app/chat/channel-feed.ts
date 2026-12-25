@@ -52,7 +52,8 @@ export class ChannelFeed {
       void this.ws.attempt(() => this.ws.refreshAgents());
     };
     socket.onmessage = (event) => {
-      if (event.data === 'agents') void this.ws.attempt(() => this.ws.refreshAgents());
+      if (event.data === 'team') void this.ws.load(this.ws.active()?.id);
+      else if (event.data === 'agents') void this.ws.attempt(() => this.ws.refreshAgents());
       else if (event.data === 'runs') void this.refreshRuns();
       else void this.refresh();
     };

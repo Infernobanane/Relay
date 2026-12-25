@@ -7,11 +7,34 @@ import { Appearance } from './app/shared/appearance';
 import { Workspace } from './app/shared/workspace';
 import { inject } from '@angular/core';
 
+// Text fields can match :focus-visible even after a pointer click. Restore the
+// ring as soon as the user navigates by keyboard, including inside dialogs.
+document.addEventListener(
+  'pointerdown',
+  () => document.documentElement.classList.add('pointer-focus'),
+  true,
+);
+document.addEventListener(
+  'keydown',
+  (event) => {
+    if (
+      event.key === 'Tab' ||
+      event.key === 'Escape' ||
+      !(event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)
+    )
+      document.documentElement.classList.remove('pointer-focus');
+  },
+  true,
+);
+
 const room = () => import('./app/shell/room').then((m) => m.Room);
 const routes: Routes = [
   ...['setup', 'login', 'invite'].map((path) => ({ path, component: Access })),
   ...[
     '',
+    'settings',
+    'settings/account',
+    'settings/appearance',
     'settings/members',
     'settings/sessions',
     'settings/billing',

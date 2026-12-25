@@ -15,6 +15,7 @@ import { secureOrigin } from '../../../libs/contracts/address.mjs';
 import { initializeAuthority } from './mcp/server/config.ts';
 import { env, mediaRoot, address, canBind, loadAddress } from './config.ts';
 import { db, initialize } from './database.ts';
+import { AccountController } from './identity/account-controller.ts';
 import { IdentityController } from './identity/identity-controller.ts';
 import { ProjectsController } from './projects/projects-controller.ts';
 import { InvitationsController } from './projects/invitations-controller.ts';
@@ -83,6 +84,7 @@ class ApiErrors implements ExceptionFilter {
 @Module({
   controllers: [
     IdentityController,
+    AccountController,
     ProjectsController,
     InvitationsController,
     ChatController,
@@ -187,7 +189,7 @@ server.use('/api', (req: Request, res: Response, next: NextFunction) => {
   next();
 });
 server.use(
-  ['/api/auth/sign-in', '/api/v1/setup', '/api/v1/invitations'],
+  ['/api/auth/sign-in', '/api/v1/setup', '/api/v1/invitations', '/api/v1/account'],
   rateLimit({
     windowMs: 60000,
     limit: 40,

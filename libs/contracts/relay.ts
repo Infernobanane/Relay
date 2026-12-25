@@ -14,6 +14,12 @@ export const setup = named.extend({
   token,
   bindOrigin: z.string().max(512).optional(),
 });
+const currentPassword = z.string().min(1).max(128);
+export const securityChange = z.union([
+  z.strictObject({ currentPassword, email }),
+  z.strictObject({ currentPassword, newPassword: password }),
+]);
+export const avatarLimit = 2 * 1024 * 1024;
 export const invite = z.strictObject({ email, role });
 export const ticket = z.strictObject({ token });
 export const accept = ticket.extend({ name: label.optional(), password: password.optional() });
@@ -22,7 +28,7 @@ export const newChannel = named.extend({
   private: z.boolean(),
   members: z.array(z.string().max(64)).max(100),
 });
-export const profile = named.extend({ id: z.string(), email, owner: z.boolean() });
+export const profile = named.extend({ id: z.string(), email, image: id.nullable(), owner: z.boolean() });
 export const project = named.extend({ id, role });
 export type Project = z.infer<typeof project>;
 export const channel = named.extend({ id, private: z.boolean() });
@@ -39,7 +45,13 @@ export const preview = invite.extend({
   existing: z.boolean(),
   expiresAt: z.iso.datetime(),
 });
-export const member = named.extend({ id: z.string(), role, blocked: z.boolean(), owner: z.boolean() });
+export const member = named.extend({
+  id: z.string(),
+  role,
+  image: id.nullable(),
+  blocked: z.boolean(),
+  owner: z.boolean(),
+});
 export const team = z.object({
   members: z.array(member),
   invitations: z.array(invite.extend({ id, expiresAt: z.iso.datetime() })),
@@ -77,6 +89,7 @@ const commonMessage = z.object({
   id,
   body: z.string(),
   author: z.string(),
+  authorId: z.string().nullable(),
   createdAt: z.iso.datetime(),
   position: revision,
   files: z.array(attachment),

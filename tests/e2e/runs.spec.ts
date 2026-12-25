@@ -474,7 +474,8 @@ test('Lauf am Auftrag stoppen, bewusst wiederholen und Ergebnis nach Neuladen ö
   await expect(reply(page).getByText('Veraltet · Aktuell ist Revision 2')).toBeVisible();
   await expect(reply(page)).toHaveCount(1);
   await page.setViewportSize({ width: 1440, height: 1140 });
-  await page.getByRole('link', { name: 'Sitzungen & Ansicht' }).click();
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
+  await page.getByRole('link', { name: /^Ansicht / }).click();
   await page.getByRole('button', { name: 'Frost aktivieren' }).click();
   await page.getByRole('link', { name: 'Zurück zum Projekt' }).click();
   await expect(reply(page).getByText('Veraltet · Aktuell ist Revision 2')).toBeVisible();
@@ -697,6 +698,7 @@ test('Budgets · Zwei Reservierungen konkurrieren um 0,05 USD, nur eine startet'
   expect((await edit('billing/resume', { book: 'simulation', confirm: true })).ok()).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto('/');
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await page.getByRole('link', { name: 'Kosten & Budgets' }).click();
   await expect(page.getByText('0,015 USD', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Projekt Roblox bearbeiten' }).click();
@@ -798,6 +800,7 @@ test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwec
   expect((await edit('billing/openai', { ...prices, cachedRate: '3' })).status()).toBe(400);
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto('/');
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await page.getByRole('link', { name: 'Kosten & Budgets' }).click();
   await page.getByRole('combobox', { name: 'Abrechnung' }).selectOption('live');
   await page.getByRole('button', { name: 'OpenAI-Tarif festlegen' }).click();
@@ -1043,6 +1046,7 @@ test('Modellvergleich · getrennte Freigaben, gemeinsames Budget, persönliche B
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await page.getByRole('link', { name: 'Kosten & Budgets' }).click();
   await page.getByRole('combobox', { name: 'Abrechnung' }).selectOption('live');
   const select = page.getByRole('combobox', { name: 'Anbieter für Tarif und Freigabe' });
@@ -1489,6 +1493,7 @@ test('GitHub · Vorschau, fester Commit, Quellenlink und Entzug ohne Cache', asy
   page.setDefaultTimeout(12000);
   await page.setViewportSize({ width: 1440, height: 1190 });
   await page.goto('/');
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await page.getByRole('link', { name: 'GitHub-Quellen' }).click();
   await page.getByLabel('Repository', { exact: true }).fill('Studio/Spiel');
   await page.getByLabel('Installations-ID').fill('742');
@@ -1873,6 +1878,7 @@ test('MCP · Freigabe, lokales Werkzeug, Quellenprüfung und Widerruf', async ({
   await page.setViewportSize({ width: 1440, height: 1120 });
   await page.goto('/');
   const openSettings = page.getByRole('link', { name: 'MCP-Werkzeuge' });
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await openSettings.click();
   const save = page.getByRole('button', { name: 'Werkzeug prüfen und freigeben' });
   await expect(save).toBeDisabled();
@@ -1939,6 +1945,7 @@ test('MCP · Freigabe, lokales Werkzeug, Quellenprüfung und Widerruf', async ({
     topic: 'storage',
   });
   await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await openSettings.click();
   await expect(page.getByText('2 von 2 Aufrufen')).toBeVisible();
   await inspect();

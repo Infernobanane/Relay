@@ -10,6 +10,7 @@ await test('Nur der Server kann Herkunft und Aufruf einer Nachricht setzen', () 
     { jobId: randomUUID() },
     { agent: {} },
     { author: 'Atlas' },
+    { authorId: randomUUID() },
   ])
     assert.equal(draft.safeParse({ ...base, ...extra }).success, false);
   const plain = {
@@ -17,6 +18,7 @@ await test('Nur der Server kann Herkunft und Aufruf einer Nachricht setzen', () 
     position: 1,
     body: 'Text',
     author: 'Atlas',
+    authorId: randomUUID(),
     files: [],
     createdAt: new Date().toISOString(),
     kind: null,

@@ -1,0 +1,151 @@
+@if (ws.person(); as me) {
+  <h1>Mein Konto</h1>
+  <section class="stack">
+    <h2>Profil</h2>
+    <div class="photo inline-row">
+      <relay-avatar [person]="me" />
+      <div>
+        <input
+          hidden
+          #file
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          (change)="photo(file.files?.[0]); file.value = ''"
+        />
+        <div class="inline-row flex-wrap">
+          <button type="button" class="secondary" [disabled]="busy()" (click)="file.click()">
+            <svg lucideCamera />{{ me.image ? 'Profilbild ändern' : 'Profilbild hochladen' }}
+          </button>
+          @if (me.image) {
+            <button
+              type="button"
+              class="danger"
+              [disabled]="busy()"
+              (click)="save('avatar', {}, 'Profilbild entfernt.', 'DELETE')"
+            >
+              Profilbild entfernen
+            </button>
+          }
+        </div>
+        <p class="small mt-2">PNG, JPEG oder WebP bis 2 MB</p>
+      </div>
+    </div>
+    <form
+      class="inline-row rename"
+      (ngSubmit)="save('name', { name }, 'Name gespeichert.', 'PATCH')"
+      ngNativeValidate
+    >
+      <label
+        >Anzeigename<input
+          [(ngModel)]="name"
+          name="name"
+          autocomplete="name"
+          required
+          maxlength="64"
+          [disabled]="busy()"
+      /></label>
+      <button class="primary" [disabled]="busy() || !name.trim() || name.trim() === me.name">
+        Name speichern
+      </button>
+    </form>
+  </section>
+  <section class="stack">
+    <h2>Anmeldung</h2>
+    <div class="details">
+      <div class="entry">
+        <svg lucideMail />
+        <div>
+          <strong>E-Mail-Adresse</strong>
+          <p class="muted">{{ me.email }}</p>
+        </div>
+        <button
+          class="secondary"
+          [disabled]="busy()"
+          [attr.aria-expanded]="editing() === 'email'"
+          (click)="edit(editing() === 'email' ? null : 'email')"
+        >
+          E-Mail ändern
+        </button>
+      </div>
+      <div class="entry">
+        <svg lucideKeyRound />
+        <div>
+          <strong>Passwort</strong>
+          <p class="muted" aria-hidden="true">••••••••••••</p>
+        </div>
+        <button
+          class="secondary"
+          [disabled]="busy()"
+          [attr.aria-expanded]="editing() === 'password'"
+          (click)="edit(editing() === 'password' ? null : 'password')"
+        >
+          Passwort ändern
+        </button>
+      </div>
+    </div>
+    @if (editing(); as field) {
+      <form class="stack access" (ngSubmit)="security()" ngNativeValidate>
+        <h3>{{ field === 'email' ? 'E-Mail-Adresse ändern' : 'Passwort ändern' }}</h3>
+        <label
+          >Aktuelles Passwort<input
+            type="password"
+            [(ngModel)]="current"
+            required
+            autocomplete="current-password"
+            maxlength="128"
+            name="current"
+        /></label>
+        @if (field === 'email') {
+          <label
+            >Neue E-Mail-Adresse<input
+              type="email"
+              name="email"
+              required
+              autocomplete="email"
+              maxlength="254"
+              [(ngModel)]="email"
+          /></label>
+        } @else {
+          <label
+            >Neues Passwort<input
+              type="password"
+              name="password"
+              required
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="128"
+              placeholder="Mindestens 12 Zeichen"
+              [(ngModel)]="password"
+          /></label>
+          <label
+            >Passwort wiederholen<input
+              type="password"
+              name="confirmation"
+              required
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="128"
+              [(ngModel)]="confirmation"
+          /></label>
+        }
+        <p class="small">Beim Speichern wirst du auf allen anderen Geräten abgemeldet.</p>
+        <div class="inline-row flex-wrap">
+          <button
+            type="submit"
+            class="primary"
+            [disabled]="busy() || (field === 'email' && email.trim().toLowerCase() === me.email)"
+          >
+            {{ field === 'email' ? 'E-Mail speichern' : 'Passwort speichern' }}
+          </button>
+          <button type="button" [disabled]="busy()" (click)="edit(null)">Abbrechen</button>
+        </div>
+      </form>
+    }
+  </section>
+  @if (error()) {
+    <p class="danger note" role="alert">{{ error() }}</p>
+  }
+  @if (saved()) {
+    <p class="note" role="status">{{ saved() }}</p>
+  }
+}

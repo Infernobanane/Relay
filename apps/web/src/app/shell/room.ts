@@ -1,3 +1,5 @@
+import { Dropdown } from '../shared/dropdown';
+import { Avatar } from '../shared/avatar';
 import { appPath } from '../shared/path';
 import { Component, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -10,23 +12,13 @@ import {
   LucideHash,
   LucideLock,
   LucideUsers,
-  LucideMonitor,
   LucideLogOut,
   LucideFolderClosed,
-  LucideArrowLeft,
   LucideSettings,
   LucideCrown,
   LucideBot,
-  LucideWallet,
-  LucideGitBranch,
-  LucidePlug,
-  LucideServer,
 } from '@lucide/angular';
 import { catalog } from '../../../../../libs/contracts/providers';
-import { ClientSettings } from '../admin/clients';
-import { McpSettings } from '../admin/mcp';
-import { GithubSettings } from '../admin/github';
-import { Billing } from '../admin/billing';
 import { channel, type Channel } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
 import { Chat } from '../chat/chat';
@@ -40,14 +32,8 @@ import { failure } from '../shared/api';
     NgTemplateOutlet,
     RouterLink,
     FormsModule,
-    LucideWallet,
-    LucideGitBranch,
-    LucidePlug,
-    LucideServer,
-    Billing,
-    GithubSettings,
-    McpSettings,
-    ClientSettings,
+    Dropdown,
+    Avatar,
     Settings,
     AgentEditor,
     LucideCrown,
@@ -59,10 +45,8 @@ import { failure } from '../shared/api';
     LucideHash,
     LucideLock,
     LucideUsers,
-    LucideMonitor,
     LucideLogOut,
     LucideFolderClosed,
-    LucideArrowLeft,
     LucideSettings,
   ],
   templateUrl: './room.html',
@@ -72,11 +56,8 @@ export class Room {
   protected readonly catalog = catalog;
   protected readonly ws = inject(Workspace);
   private readonly router = inject(Router);
-  protected readonly settings = appPath().startsWith('/settings/');
-  protected readonly clients = appPath() === '/settings/mcp-clients';
-  protected readonly mcp = appPath() === '/settings/mcp';
-  protected readonly github = appPath() === '/settings/github';
-  protected readonly billing = appPath() === '/settings/billing';
+  protected readonly page = appPath();
+  protected readonly settings = this.page === '/settings' || this.page.startsWith('/settings/');
   protected readonly roles = roles;
   protected readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
   protected readonly modal = viewChild.required<ElementRef<HTMLDialogElement>>('modal');

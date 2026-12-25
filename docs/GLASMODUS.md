@@ -6,7 +6,7 @@ Wie in der Vorlage `Relay-Graphit.html` schimmert der blaue Hintergrund durch di
 
 ## Bedienung
 
-Unter **Sitzungen & Ansicht → Darstellung** steuert die vorhandene Option **Transparenz reduzieren** beide Seitenleisten. Bei gesetztem Häkchen sind die Flächen deckend. Ohne Häkchen ist der Glaseffekt aktiv, sofern das Betriebssystem Transparenz erlaubt und der Browser den Effekt unterstützt. Ein Wechsel zwischen Graphit und Frost behält die Auswahl bei.
+Unter **Einstellungen → Ansicht** steuert die vorhandene Option **Transparenz reduzieren** beide Seitenleisten. Bei gesetztem Häkchen sind die Flächen deckend. Ohne Häkchen ist der Glaseffekt aktiv, sofern das Betriebssystem Transparenz erlaubt und der Browser den Effekt unterstützt. Ein Wechsel zwischen Graphit und Frost behält die Auswahl bei.
 
 ## Gestaltung nach der Vorlage
 

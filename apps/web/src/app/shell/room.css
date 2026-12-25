@@ -51,11 +51,7 @@
 }
 .projects {
   gap: 0.15rem;
-}
-.projects select {
-  font-size: 0.95rem;
-  font-weight: 600;
-  border-color: var(--line);
+  flex-shrink: 0;
 }
 .channels {
   flex-shrink: 0;
@@ -113,11 +109,6 @@ main > section {
 .scroll {
   flex: 1;
   overflow: auto;
-}
-.settings {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: clamp(1.25rem, 5vw, 4rem) 1.4rem;
 }
 @media (min-width: 850px) {
   :host {

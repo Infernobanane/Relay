@@ -1,8 +1,29 @@
+import { RouterLink } from '@angular/router';
+import { ClientSettings } from './clients';
+import { McpSettings } from './mcp';
+import { GithubSettings } from './github';
+import { Billing } from './billing';
+import { Account } from './account';
+import { Avatar } from '../shared/avatar';
 import { appPath } from '../shared/path';
 import { Component, computed, effect, inject, signal, DestroyRef } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { LucideCopy, LucideCrown, LucideUserPlus } from '@lucide/angular';
+import {
+  LucideUserRound,
+  LucidePalette,
+  LucideMonitor,
+  LucideUsers,
+  LucidePlug,
+  LucideServer,
+  LucideGitBranch,
+  LucideWallet,
+  LucideChevronRight,
+  LucideArrowLeft,
+  LucideCopy,
+  LucideCrown,
+  LucideUserPlus,
+} from '@lucide/angular';
 import * as z from 'zod/v4';
 import { sessions, role, type Role } from '../../../../../libs/contracts/relay';
 import { Workspace, roles } from '../shared/workspace';
@@ -11,57 +32,37 @@ import { Appearance } from '../shared/appearance';
 @Component({
   selector: 'relay-settings',
   templateUrl: './settings.html',
-  imports: [DatePipe, FormsModule, LucideCopy, LucideCrown, LucideUserPlus, Appearance],
-  styles: `
-    :host {
-      display: grid;
-      gap: 1.75rem;
-    }
-    .person,
-    .invite {
-      display: flex;
-      align-items: center;
-      gap: 0.8rem;
-      flex-wrap: wrap;
-    }
-    .person {
-      padding-block: 1rem;
-      border-bottom: 1px solid var(--line);
-    }
-    .person select {
-      width: auto;
-      font-size: 0.88rem;
-    }
-    .identity {
-      flex: 1;
-      min-width: 9rem;
-    }
-    .invite label:first-child {
-      flex: 1;
-      min-width: 12rem;
-    }
-    .invite button {
-      align-self: flex-end;
-      height: 3rem;
-    }
-    .identity svg {
-      display: inline;
-      color: var(--accent);
-      margin-left: 0.5rem;
-    }
-    .link {
-      background: var(--tint);
-      padding: 1rem;
-      border-radius: 0.75rem;
-    }
-    .link input {
-      margin-block: 0.5rem;
-    }
-  `,
+  imports: [
+    RouterLink,
+    Account,
+    Avatar,
+    ClientSettings,
+    McpSettings,
+    GithubSettings,
+    Billing,
+    LucideUserRound,
+    LucidePalette,
+    LucideMonitor,
+    LucideUsers,
+    LucidePlug,
+    LucideServer,
+    LucideGitBranch,
+    LucideWallet,
+    LucideChevronRight,
+    LucideArrowLeft,
+    DatePipe,
+    FormsModule,
+    LucideCopy,
+    LucideCrown,
+    LucideUserPlus,
+    Appearance,
+  ],
+  styleUrl: './settings.css',
 })
 export class Settings {
   protected readonly ws = inject(Workspace);
-  protected readonly membersPage = appPath() === '/settings/members';
+  protected readonly page = appPath();
+  protected readonly membersPage = this.page === '/settings/members';
   protected readonly roles = roles;
   protected readonly options = role.options;
   protected readonly sessions = signal<z.infer<typeof sessions>>([]);
@@ -72,7 +73,7 @@ export class Settings {
   protected email = '';
   protected role: Role = 'developer';
   constructor() {
-    if (!this.membersPage) void this.ws.attempt(() => this.loadSessions());
+    if (this.page === '/settings/sessions') void this.ws.attempt(() => this.loadSessions());
     effect(() => {
       this.base();
       this.url.set('');

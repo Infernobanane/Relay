@@ -1,4 +1,130 @@
-@if (membersPage) {
+<nav class="crumbs between" aria-label="Seitennavigation">
+  <a class="inline-row" routerLink="/"><svg lucideArrowLeft />Zurück zum Projekt</a>
+  @if (page !== '/settings') {
+    <a routerLink="/settings">Alle Einstellungen</a>
+  }
+</nav>
+
+@if (page === '/settings') {
+  <h1>Einstellungen</h1>
+  <section>
+    <h2 class="group-title">Persönlich</h2>
+    <nav class="choices" aria-label="Persönlich">
+      <a routerLink="/settings/account">
+        <span class="glyph"><svg lucideUserRound /></span>
+        <div>
+          <strong>Mein Konto</strong><span class="small">Name, Profilbild, E-Mail und Passwort</span>
+        </div>
+        <svg lucideChevronRight />
+      </a>
+      <a routerLink="/settings/appearance">
+        <span class="glyph"><svg lucidePalette /></span>
+        <div>
+          <strong>Ansicht</strong><span class="small">Design, Kontrastfarbe und Transparenz</span>
+        </div>
+        <svg lucideChevronRight />
+      </a>
+      <a routerLink="/settings/sessions">
+        <span class="glyph"><svg lucideMonitor /></span>
+        <div><strong>Sitzungen</strong><span class="small">Angemeldete Geräte und Zugriffe</span></div>
+        <svg lucideChevronRight />
+      </a>
+    </nav>
+  </section>
+  @if (ws.active(); as project) {
+    <section>
+      <h2 class="group-title">Projekt · {{ project.name }}</h2>
+      <nav class="choices" aria-label="Projekteinstellungen">
+        <a routerLink="/settings/members">
+          <span class="glyph"><svg lucideUsers /></span>
+          <div><strong>Mitglieder</strong><span class="small">Projektteam und Rollen</span></div>
+          <svg lucideChevronRight />
+        </a>
+        @if (ws.lead()) {
+          <a routerLink="/settings/mcp">
+            <span class="glyph"><svg lucidePlug /></span>
+            <div>
+              <strong>MCP-Werkzeuge</strong><span class="small">Werkzeuge für Agenten freigeben</span>
+            </div>
+            <svg lucideChevronRight />
+          </a>
+          <a routerLink="/settings/mcp-clients">
+            <span class="glyph"><svg lucideServer /></span>
+            <div><strong>MCP-Clients</strong><span class="small">Externe Zugriffe verwalten</span></div>
+            <svg lucideChevronRight />
+          </a>
+          <a routerLink="/settings/github">
+            <span class="glyph"><svg lucideGitBranch /></span>
+            <div>
+              <strong>GitHub-Quellen</strong><span class="small">Repositorys und Zugriffsrechte</span>
+            </div>
+            <svg lucideChevronRight />
+          </a>
+        }
+        @if (ws.writable()) {
+          <a routerLink="/settings/billing">
+            <span class="glyph"><svg lucideWallet /></span>
+            <div>
+              <strong>Kosten &amp; Budgets</strong
+              ><span class="small">Verbrauch, Tarife und Limits</span>
+            </div>
+            @if (ws.billingPaused()) {
+              <span class="danger">Gesperrt</span>
+            }
+            <svg lucideChevronRight />
+          </a>
+        }
+      </nav>
+    </section>
+  }
+} @else if (page === '/settings/account') {
+  <relay-account />
+} @else if (page === '/settings/appearance') {
+  <h1>Ansicht</h1>
+  <relay-appearance [panel]="true" />
+} @else if (page === '/settings/sessions') {
+  <h1>Sitzungen</h1>
+  <section>
+    <h2>Aktive Sitzungen</h2>
+    @for (item of sessions(); track item.id) {
+      <div class="person">
+        <div class="identity">
+          <strong>{{ item.current ? 'Dieses Gerät' : 'Andere Sitzung' }}</strong>
+          <div class="small">
+            Seit {{ item.createdAt | date: 'dd.MM.yyyy, HH:mm' }}<br />{{ item.device }}
+          </div>
+        </div>
+        <button class="secondary" (click)="revoke(item.id, item.current)">Sitzung beenden</button>
+      </div>
+    }
+  </section>
+} @else if (page === '/settings/billing') {
+  @if (ws.writable() && ws.active()) {
+    @for (project of [ws.active()!]; track project.id) {
+      <relay-billing />
+    }
+  } @else {
+    <p>Kein Zugriff auf die Kostenverwaltung.</p>
+  }
+} @else if (!membersPage) {
+  @if (ws.lead() && ws.selected()) {
+    @for (item of [ws.selected()!]; track item.id) {
+      @switch (page) {
+        @case ('/settings/mcp-clients') {
+          <relay-client-settings />
+        }
+        @case ('/settings/mcp') {
+          <relay-mcp-settings />
+        }
+        @case ('/settings/github') {
+          <relay-github-settings />
+        }
+      }
+    }
+  } @else {
+    <p>Wähle als Projektleitung einen Kanal aus.</p>
+  }
+} @else {
   <header>
     <h1>Mitglieder</h1>
     <p class="muted mt-2">{{ ws.active()?.name }}</p>
@@ -41,7 +167,7 @@
     <h2>Projektteam</h2>
     @for (member of ws.team().members; track member.id) {
       <div class="person">
-        <div class="avatar">{{ member.name.charAt(0).toUpperCase() }}</div>
+        <relay-avatar [person]="member" />
         <div class="identity">
           <strong>{{ member.name }}</strong>
           @if (member.role === 'lead') {
@@ -108,24 +234,4 @@
       }
     </section>
   }
-} @else {
-  <h1>Sitzungen & Ansicht</h1>
-  <section>
-    <h2 class="mb-3">Darstellung</h2>
-    <relay-appearance [panel]="true" />
-  </section>
-  <section>
-    <h2>Aktive Sitzungen</h2>
-    @for (item of sessions(); track item.id) {
-      <div class="person">
-        <div class="identity">
-          <strong>{{ item.current ? 'Dieses Gerät' : 'Andere Sitzung' }}</strong>
-          <div class="small">
-            Seit {{ item.createdAt | date: 'dd.MM.yyyy, HH:mm' }}<br />{{ item.device }}
-          </div>
-        </div>
-        <button class="secondary" (click)="revoke(item.id, item.current)">Sitzung beenden</button>
-      </div>
-    }
-  </section>
 }

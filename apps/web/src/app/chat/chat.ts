@@ -31,6 +31,7 @@ import {
 import type { Channel, Entry } from '../../../../../libs/contracts/relay';
 import { modelName } from '../../../../../libs/contracts/providers';
 import { Workspace, roles } from '../shared/workspace';
+import { Avatar } from '../shared/avatar';
 import { Composer } from './composer';
 import { ChannelFeed } from './channel-feed';
 import { TaskPlanDialog } from '../agents/plan';
@@ -45,6 +46,7 @@ import type { RunRecord } from '../../../../../libs/contracts/runs';
   styleUrl: './chat.css',
   providers: [ChannelFeed],
   imports: [
+    Avatar,
     Composer,
     AgentPreviewDialog,
     TaskPlanDialog,
@@ -81,6 +83,9 @@ export class Chat implements OnInit {
   protected readonly query = signal('');
   protected readonly media = signal('');
   protected readonly editing = signal<Entry | undefined>(undefined);
+  protected readonly people = computed(
+    () => new Map(this.ws.team().members.map((person) => [person.id, person])),
+  );
   protected readonly cards = computed(() => new Map(this.feed.entries().map((item) => [item.id, item])));
   protected readonly tasks = computed(() => this.feed.entries().filter((item) => item.kind === 'task'));
   protected readonly runs = computed(() => {
@@ -96,22 +101,29 @@ export class Chat implements OnInit {
   protected readonly completed = computed(() => this.tasks().filter((item) => item.done).length);
   protected readonly items = computed(() => {
     const term = this.query().toLocaleLowerCase();
-    return this.feed.messages().filter((item) => {
-      if (
-        term &&
-        ![item.author, item.body, ...item.files.map((file) => file.name)].some((part) =>
-          part.toLocaleLowerCase().includes(term),
+    const people = this.people();
+    return this.feed
+      .messages()
+      .map((item) => {
+        const person = item.authorId ? people.get(item.authorId) : undefined;
+        return { ...item, author: person?.name ?? item.author, person };
+      })
+      .filter((item) => {
+        if (
+          term &&
+          ![item.author, item.body, ...item.files.map((file) => file.name)].some((part) =>
+            part.toLocaleLowerCase().includes(term),
+          )
         )
-      )
-        return false;
-      if (this.tab() === 'chat') return true;
-      if (this.tab() === 'media') return item.files.some((file) => file.mime.startsWith(this.media()));
-      return (
-        item.kind === this.tab() &&
-        item.entryId &&
-        this.cards().get(item.entryId)?.revision === item.revision
-      );
-    });
+          return false;
+        if (this.tab() === 'chat') return true;
+        if (this.tab() === 'media') return item.files.some((file) => file.mime.startsWith(this.media()));
+        return (
+          item.kind === this.tab() &&
+          item.entryId &&
+          this.cards().get(item.entryId)?.revision === item.revision
+        );
+      });
   });
   protected readonly timeline = viewChild.required<ElementRef<HTMLElement>>('timeline');
   private readonly destination = signal<string | null>(null);

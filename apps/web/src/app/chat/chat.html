@@ -64,13 +64,17 @@
     <section class="timeline" tabindex="0" aria-label="Beiträge" #timeline (scroll)="onScroll()">
       @for (item of items(); track item.id) {
         <article [id]="'m-' + item.id" tabindex="-1">
-          <div class="avatar" aria-hidden="true">
-            @if (item.agent) {
-              <svg lucideBot />
-            } @else {
-              {{ item.author.charAt(0).toUpperCase() }}
-            }
-          </div>
+          @if (item.person) {
+            <relay-avatar [person]="item.person" />
+          } @else {
+            <div class="avatar" aria-hidden="true">
+              @if (item.agent) {
+                <svg lucideBot />
+              } @else {
+                {{ item.author.charAt(0).toUpperCase() }}
+              }
+            </div>
+          }
           <div class="min-w-0 flex-1">
             <div class="inline-row flex-wrap">
               <strong>{{ item.author }}</strong>
@@ -273,7 +277,7 @@
       </div>
       @for (member of ws.team().members; track member.id) {
         <div class="inline-row mt-4">
-          <div class="avatar">{{ member.name.charAt(0).toUpperCase() }}</div>
+          <relay-avatar [person]="member" />
           <div>
             {{ member.name }}
             <div class="small">{{ roles[member.role] }}</div>

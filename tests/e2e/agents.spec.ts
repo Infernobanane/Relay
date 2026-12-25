@@ -241,15 +241,17 @@ test('Glasmodus in Graphit und Frost mit mobilen Seitenleisten und reduzierter T
       await expect(active).toHaveCSS('outline-style', 'solid');
     }
   };
-  const settings = page.getByRole('link', { name: 'Sitzungen & Ansicht' });
+  const settings = page.getByRole('link', { name: /^Ansicht / });
   await glass(true);
   await checkContrast(page);
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await settings.click();
   const toggle = page.getByLabel('Transparenz reduzieren');
   await toggle.check();
   await page.getByRole('link', { name: 'Zurück zum Projekt' }).click();
   await glass(false);
   await checkContrast(page);
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await settings.click();
   await page.getByRole('button', { name: 'Frost aktivieren' }).click();
   await page.reload();
@@ -257,6 +259,7 @@ test('Glasmodus in Graphit und Frost mit mobilen Seitenleisten und reduzierter T
   await page.getByRole('link', { name: 'Zurück zum Projekt' }).click();
   await glass(false);
   await checkContrast(page);
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await settings.click();
   await toggle.uncheck();
   await page.getByRole('link', { name: 'Zurück zum Projekt' }).click();

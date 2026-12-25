@@ -148,6 +148,7 @@ test('MCP-Server · Authentifizierung, getrennte Projekte und private Ergebnisse
   expect(await north.agents()).toEqual([]);
   await page.setViewportSize({ width: 1400, height: 1090 });
   await page.goto('/');
+  await page.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await page.getByRole('link', { name: 'MCP-Clients' }).click();
   const save = page.getByRole('button', { name: 'Client freigeben' });
   await expect(save).toBeDisabled();
