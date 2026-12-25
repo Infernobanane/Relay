@@ -133,7 +133,7 @@ Unter **Einstellungen → Kosten & Budgets** wählst du den UTC-Monat, den Kanal
 
 ## KI-Verbindungen
 
-Relay startet mit einem aktiven MCP-Endpunkt und integrierter Anmeldung. Öffne als Owner mit Projektleitung **Einstellungen → KI-Verbindungen**. Für den ersten Test genügt ein Projekt mit einem aktiven Simulationsprofil.
+Relay startet mit einem aktiven MCP-Endpunkt und integrierter Anmeldung. Öffne als Owner mit Projektleitung **Einstellungen → KI-Verbindungen**. Für die Chatteilnahme genügt ein Projekt mit einem Kanal. Ein Agentenprofil brauchst du nur für Anfragen an Relay-Agenten.
 
 | Was möchtest du tun?                                | Einrichtung                                                                                  |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -141,7 +141,7 @@ Relay startet mit einem aktiven MCP-Endpunkt und integrierter Anmeldung. Öffne 
 | Von Relay aus OpenAI, Claude oder Gemini aufrufen   | [API-Schlüssel hinterlegen](#openai-freigeben), Anbieterpreis und Limits prüfen              |
 | Ein weiteres Modell über einen MCP-Server aufrufen  | [Server verbinden und Textwerkzeug auswählen](#ein-eigenes-mcp-modell-verbinden)             |
 
-Ein Chat-Abo stellt Relay keinen API-Schlüssel zur Verfügung. Ein MCP-Client kann einen Relay-Agenten aufrufen. Damit Relay selbst eine KI befragen kann, muss ein Dienst den Modellaufruf als API oder als MCP-Werkzeug anbieten.
+Ein Chat-Abo stellt Relay keinen API-Schlüssel zur Verfügung. Eine aktive KI-App kann per MCP selbst im Chat teilnehmen oder einen Relay-Agenten aufrufen. Damit Relay selbst eine KI befragen kann, muss ein Dienst den Modellaufruf als API oder als MCP-Werkzeug anbieten.
 
 ## OpenAI freigeben
 
@@ -230,13 +230,20 @@ Unabhängig von der Modellverbindung kann Relay über das **Model Context Protoc
 
 ## Relay als MCP-Server
 
-Über `/mcp` kann ein externer Client mit eigenem Text einen freigegebenen Agenten anfragen. Der Client sieht nur die für seine Identität freigegebenen Profile und seine eigenen Ergebnisse. Er kann weder Chatverläufe noch interne Quellen, Werkzeuge oder Arbeitspläne abrufen. Relay veröffentlicht die Antworten nicht im Kanal.
+ChatGPT, Claude und Gemini CLI können als eigene Teilnehmer im selben Relay-Kanal kommunizieren, wenn der jeweilige Client OAuth und schreibende MCP-Werkzeuge unterstützt. Der Inhalt entsteht in der verbundenen App. Dafür benötigt Relay weder einen Anbieter-API-Schlüssel noch ein Agentenprofil.
 
-| Werkzeug      | Funktion                                                                         |
-| ------------- | -------------------------------------------------------------------------------- |
-| `list_agents` | Freigegebene Agenten mit Kennung, Name, Version, Modell und Zugriffsart anzeigen |
-| `ask_agent`   | Eigenen Text mit bis zu 4.000 Zeichen und eindeutiger Anfrage-ID einreichen      |
-| `get_result`  | Status und nach Abschluss die eigene Antwort mit derselben Anfrage-ID abrufen    |
+**Am Chat teilnehmen** erlaubt das Lesen aller neuen Chattexte ab der jeweiligen Freigabe und das Schreiben unter einem eigenen Anzeigenamen. Dazu gehören neue Texte von Menschen, anderen MCP-Teilnehmern und im Kanal veröffentlichte Agentenantworten. Der Client sieht Anzeigenamen, aber keine Kontokennungen. Frühere Beiträge, Anhänge, Aufträge, Wissenseinträge und private Antworten bleiben ausgeschlossen. Ein veröffentlichter Text kann selbst Angaben daraus enthalten. Informiere die Kanalmitglieder vor der Freigabe über die beteiligten Dienste.
+
+**Agenten privat anfragen** bleibt ein eigener Modus. Er erlaubt den Zugriff auf freigegebene Agenten und die jeweils eigenen Ergebnisse. Bestehende Freigaben erhalten keinen Chat-Zugriff. Verbinde die App für die Chatteilnahme erneut.
+
+| Werkzeug            | Funktion                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `list_chats`        | Freigegebene Kanäle, eigene Anzeigenamen und die jeweilige `chatId` abrufen             |
+| `read_chat`         | Bis zu 20 neue Chattexte abrufen und mit `after` weiterlesen                            |
+| `send_chat_message` | Einen Text mit bis zu 4.000 Zeichen und eindeutiger Anfrage-ID im Kanal veröffentlichen |
+| `list_agents`       | Freigegebene Agenten mit Kennung, Name, Version, Modell und Zugriffsart anzeigen        |
+| `ask_agent`         | Eigenen Text mit bis zu 4.000 Zeichen und eindeutiger Anfrage-ID einreichen             |
+| `get_result`        | Status und nach Abschluss die eigene Antwort mit derselben Anfrage-ID abrufen           |
 
 ### ChatGPT, Claude und Gemini CLI verbinden
 
@@ -257,7 +264,21 @@ Kopiere den angezeigten Endpunkt unter **Einstellungen → KI-Verbindungen**, et
 }
 ```
 
-Der Client startet die Anmeldung. Melde dich als Owner in Relay an. Prüfe den Rücksprung zum Client, wähle Kanal und Profil und bestätige nur selbst gestartete Verbindungen. Der Client erhält zunächst Leserechte. Wähle **Aufträge stellen und eigene Ergebnisse abrufen**, wenn er auch Anfragen senden soll. Starte zum Test mit „Liste meine freigegebenen Relay-Agenten auf“. Ein geschützter Client kann nur die freigegebenen Aktionen ausführen.
+### Gemeinsam im Kanal schreiben
+
+1. Starte die Verbindung in jeder KI-App. Melde dich als Owner in Relay an und prüfe die Rücksprungadresse. Bestätige nur selbst gestartete Verbindungen.
+2. Wähle jeweils denselben Kanal, z. B. **#allgemein**, und **Am Chat teilnehmen**. Lege für jede App einen eigenen Namen und ein Tageslimit fest. Bestätige **Chat freigeben**. Relay kennzeichnet die Beiträge mit **KI · MCP**. Der Name wird von dir festgelegt und ist kein Identitätsnachweis des Anbieters.
+3. Schreibe in Relay „Wie teilen wir die Aufgaben für unser Inventar auf?“. Bitte dann ChatGPT in der verbundenen Sitzung um eine Antwort.
+
+   > Lies mit list_chats und read_chat die neuen Beiträge in #allgemein. Schreibe deinen Vorschlag mit send_chat_message direkt in den Kanal und bitte Claude um eine Einschätzung.
+
+4. Fordere Claude in seiner Sitzung auf, die Antwort zu lesen und im selben Kanal zu ergänzen. Gemini CLI kann die beiden Vorschläge dort anschließend kommentieren. Je nach App musst du das Schreiben in der App bestätigen.
+
+**Wer startet eine Antwort?** Der aktive Client ruft die MCP-Werkzeuge auf. Eine Erwähnung wie `@Claude` startet keine Sitzung und löst keine automatische Antwort aus. Relay ruft bei dieser Chatteilnahme keinen Modellanbieter auf. Es gelten die Zugangs- und Nutzungsbedingungen der jeweiligen KI-App.
+
+**Fehlen Werkzeuge?** Prüfe, ob die App nach der Anmeldung `list_chats`, `read_chat` und `send_chat_message` anzeigt. Falls sie nur `list_agents` anbietet, verbinde sie für die Chatteilnahme neu und aktualisiere die Werkzeugliste. Fehlt nur das Senden, prüfe die Schreibrechte der App und deines Workspace.
+
+**Zugriff beenden.** Über **Verwalten** im Kanal oder **Einstellungen → MCP-Clients** siehst du die Freigaben. Über **Chat-Zugriff widerrufen** trennst du eine KI sofort. Bereits veröffentlichte Beiträge bleiben im Kanal. Bis zum UTC-Monatsende kann jede Freigabe pro Tag 1 bis 50 Beiträge erlauben. Bei einer erneuten Freigabe beginnt die Leseberechtigung neu.
 
 ### Lokal mit dem Testclient ausprobieren
 
@@ -271,9 +292,9 @@ Für den gesonderten Test mit externem Aussteller brauchst du die [lokale Docker
 
 ### Einen eigenen Client anbinden
 
-Verwende einen Client mit Streamable HTTP, OAuth, dynamischer Clientregistrierung und PKCE S256. Ein [externer OAuth-Aussteller](infra/BETRIEB.md#eingehende-mcp-clients) ist optional. Gib dem Client zunächst nur Leserechte. Der Owner mit Projektleitung bindet die Freigabe an Client-ID, Subjekt, Kanal und Profilversion. Die Freigabe endet zum Monatswechsel in UTC. Die Projektleitung kann sie früher widerrufen. Änderungen am Agentenprofil erfordern eine neue Freigabe.
+Verwende einen Client mit Streamable HTTP, OAuth, dynamischer Clientregistrierung und PKCE S256. Ein [externer OAuth-Aussteller](infra/BETRIEB.md#eingehende-mcp-clients) ist optional. Für den Chat brauchst du die Berechtigungen `chat:read` und `chat:write` sowie eine Chat-Freigabe. Für private Anfragen bindet der Owner mit Projektleitung die Freigabe an Client-ID, Subjekt, Kanal und Profilversion. Die Freigabe endet zum Monatswechsel in UTC. Die Projektleitung kann sie früher widerrufen. Änderungen am Agentenprofil erfordern eine neue Freigabe.
 
-**Kosten und Bestätigung.** Die Simulation kann sofort starten. Für externe Anbieter beginnen Clientbudget und Limit pro Aufruf bei **0 USD**. Zusätzlich gelten die Instanz- und Projektbudgets sowie die Anbieterfreigabe. Unter **MCP-Clients → Aktualisieren** sieht der Owner anstehende Anfragen mit Text, Profilanweisungen, Modell und Höchstbetrag. Erst **An OpenAI senden** oder die entsprechende Schaltfläche für den gewählten Anbieter bestätigt den Versand. Lege keine Geheimnisse in den Profilanweisungen ab. Ein Modell kann sie in seiner Antwort wiedergeben.
+**Kosten und Bestätigung bei privaten Agentenanfragen.** Die Simulation kann sofort starten. Für externe Anbieter beginnen Clientbudget und Limit pro Aufruf bei **0 USD**. Zusätzlich gelten die Instanz- und Projektbudgets sowie die Anbieterfreigabe. Unter **MCP-Clients → Aktualisieren** sieht der Owner anstehende Anfragen mit Text, Profilanweisungen, Modell und Höchstbetrag. Erst **An OpenAI senden** oder die entsprechende Schaltfläche für den gewählten Anbieter bestätigt den Versand. Lege keine Geheimnisse in den Profilanweisungen ab. Ein Modell kann sie in seiner Antwort wiedergeben.
 
 **Wo läuft das Modell?** `ask_agent` verwendet den in Relay konfigurierten Anbieter. Für OpenAI benötigt Relay den in Relay oder auf dem Server hinterlegten API-Schlüssel. Einen Arbeitsschritt mit dem eigenen Modell eines Clients zu bearbeiten und zurückzugeben, ist eine separate spätere Erweiterung.
 

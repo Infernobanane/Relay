@@ -134,12 +134,48 @@ export const channelMembers = pgTable('channel_members', { ...location(), userId
     foreignColumns: [members.projectId, members.userId],
   }).onDelete('cascade'),
 ]);
+// A chat connection represents an external participant. It never grants access
+// to an internal agent, private requests, or messages preceding admission.
+export const chatLinks = pgTable(
+  'mcp_chat_links',
+  {
+    id: id(),
+    ...location(),
+    userId: userRef(),
+    issuer: text().notNull(),
+    resource: text().notNull(),
+    clientId: text().notNull(),
+    subject: text().notNull(),
+    name: text().notNull(),
+    after: integer().notNull(),
+    dailyLimit: integer().notNull(),
+    createdAt: created(),
+    expiresAt: instant().notNull(),
+    revokedAt: instant(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.projectId, t.channelId],
+      foreignColumns: [channels.projectId, channels.id],
+    }),
+    unique().on(t.channelId, t.id),
+    index().on(t.clientId, t.subject),
+    uniqueIndex('mcp_chat_name')
+      .on(t.channelId, sql`lower(${t.name})`)
+      .where(sql`${t.revokedAt} is null`),
+    uniqueIndex('mcp_chat_actor')
+      .on(t.channelId, t.issuer, t.clientId, t.subject)
+      .where(sql`${t.revokedAt} is null`),
+  ],
+);
+
 export const messages = pgTable(
   'messages',
   {
     id: id(),
     ...location(),
-    origin: text({ enum: ['human', 'agent'] })
+    chatLinkId: uuid(),
+    origin: text({ enum: ['human', 'agent', 'mcp'] })
       .notNull()
       .default('human'),
     userId: text().references(() => user.id, { onDelete: 'cascade' }),
@@ -153,8 +189,9 @@ export const messages = pgTable(
     check(
       'message_author_check',
       sql`
-      (${t.origin} = 'human' and ${t.userId} is not null and ${t.clientMessageId} is not null and ${t.jobId} is null)
-      or (${t.origin} = 'agent' and ${t.userId} is null and ${t.clientMessageId} is null and ${t.jobId} is not null)
+      (${t.origin} = 'human' and ${t.chatLinkId} is null and ${t.userId} is not null and ${t.clientMessageId} is not null and ${t.jobId} is null)
+      or (${t.origin} = 'mcp' and ${t.chatLinkId} is not null and ${t.userId} is null and ${t.clientMessageId} is not null and ${t.jobId} is null)
+      or (${t.origin} = 'agent' and ${t.chatLinkId} is null and ${t.userId} is null and ${t.clientMessageId} is null and ${t.jobId} is not null)
     `,
     ),
     foreignKey({
@@ -162,6 +199,12 @@ export const messages = pgTable(
       columns: [t.channelId, t.jobId],
       foreignColumns: [jobs.channelId, jobs.id],
     }),
+    foreignKey({
+      name: 'message_chat_link_fk',
+      columns: [t.channelId, t.chatLinkId],
+      foreignColumns: [chatLinks.channelId, chatLinks.id],
+    }),
+    unique().on(t.chatLinkId, t.clientMessageId),
     index('channel_text_search').using('gin', sql`to_tsvector('german', ${t.body})`),
     unique().on(t.channelId, t.position),
     unique().on(t.channelId, t.userId, t.clientMessageId),

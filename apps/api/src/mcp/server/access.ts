@@ -14,7 +14,7 @@ import type { Principal } from './auth.ts';
 
 export type Grant = typeof grants.$inferSelect;
 export type ClientRequest = typeof requests.$inferSelect;
-export function isCurrent(grant: Grant) {
+export function isCurrent(grant: Pick<Grant, 'issuer' | 'resource' | 'expiresAt' | 'revokedAt'>) {
   return (
     !!authority &&
     grant.issuer === authority.issuer &&
@@ -23,7 +23,10 @@ export function isCurrent(grant: Grant) {
     grant.expiresAt.getTime() > Date.now()
   );
 }
-export async function activeProfile(tx: Transaction, grant: Grant) {
+export async function activeOwner(
+  tx: Transaction,
+  grant: Pick<Grant, 'issuer' | 'resource' | 'expiresAt' | 'revokedAt' | 'userId' | 'channelId'>,
+) {
   if (!isCurrent(grant)) throw new NotFoundException();
   one(
     await tx
@@ -31,7 +34,12 @@ export async function activeProfile(tx: Transaction, grant: Grant) {
       .from(user)
       .where(and(eq(user.id, grant.userId), eq(user.owner, true), eq(user.blocked, false))),
   );
-  ensureLead((await channelAccess(grant.userId, grant.channelId, tx)).role);
+  const channel = await channelAccess(grant.userId, grant.channelId, tx);
+  ensureLead(channel.role);
+  return channel;
+}
+export async function activeProfile(tx: Transaction, grant: Grant) {
+  await activeOwner(tx, grant);
   return one(
     (await profiles(tx, grant.projectId)).filter(
       (p) => p.id === grant.profileId && p.version === grant.version,

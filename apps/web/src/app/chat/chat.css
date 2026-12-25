@@ -193,3 +193,39 @@ progress {
     font-size: 0.72rem;
   }
 }
+
+.participants {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem clamp(0.8rem, 2.5vw, 2rem);
+  background: var(--tint);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+.participants div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-height: 5rem;
+  overflow: auto;
+}
+.participants strong {
+  margin-right: 0.5rem;
+}
+.participants span {
+  color: var(--fg);
+}
+.participants a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 560px) {
+  .participants span {
+    display: block;
+    font-size: 0.75rem;
+  }
+  .participants svg {
+    display: none;
+  }
+}

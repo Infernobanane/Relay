@@ -4,6 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { LucideServer, LucideRefreshCw, LucideShieldCheck } from '@lucide/angular';
 import * as z from 'zod/v4';
 import {
+  chatGrantRequest,
+  chatName,
+  chatScopes,
   pendingLink,
   clientsStatus,
   grantRequest,
@@ -41,6 +44,17 @@ export class ClientSettings {
       (this.pending()?.scopes.includes('agents:invoke') &&
         this.pending()?.scopes.includes('results:read')),
   );
+  protected readonly chatMode = signal(false);
+  protected readonly supportsChat = computed(
+    () => !this.pending() || chatScopes.every((s) => this.pending()?.scopes.includes(s)),
+  );
+  protected displayName = '';
+  protected pickMode(chat: boolean) {
+    this.reset();
+    this.chatMode.set(chat);
+    this.dailyLimit = chat ? 20 : 5;
+    this.error.set('');
+  }
   protected clientId = '';
   protected subject = '';
   protected invoke = false;
@@ -75,6 +89,8 @@ export class ClientSettings {
           pendingLink,
         );
         this.pending.set(info);
+        this.pickMode(this.supportsChat());
+        this.displayName = chatName.safeParse(info.name).success ? info.name : '';
         this.clientId = info.clientId;
         this.subject = info.subject;
       }
@@ -103,7 +119,28 @@ export class ClientSettings {
   protected async save() {
     const agent = this.profile(),
       server = this.data()?.server;
-    if (!this.checked || !agent || !server) return;
+    if (!this.checked || !server) return;
+    if (this.chatMode()) {
+      const grant = chatGrantRequest.safeParse({
+        issuer: server.issuer,
+        resource: server.resource,
+        clientId: this.clientId.trim(),
+        subject: this.subject.trim(),
+        name: this.displayName,
+        dailyLimit: this.dailyLimit,
+        confirm: this.checked,
+      });
+      if (!grant.success) {
+        this.error.set(
+          'Prüfe Anzeigename, Client-ID, Subjekt und Tageslimit. Nutze maximal 32 Zeichen für den Namen.',
+        );
+        return;
+      }
+      if (server.builtin) await this.respond(grant.data, '/chat');
+      else await this.change('/chat', grant.data);
+      return;
+    }
+    if (!agent) return;
     const live = this.invoke && agent.connection.key !== 'simulation';
     const result = grantRequest.safeParse({
       issuer: server.issuer,
@@ -129,12 +166,12 @@ export class ClientSettings {
     if (server.builtin) await this.respond(result.data);
     else await this.change('', result.data);
   }
-  protected async respond(body?: object) {
+  protected async respond(body?: object, path = '') {
     if (!this.pending() || this.busy()) return;
     this.busy.set(true);
     try {
       const answer = await this.ws.api.request(
-        body ? this.url : this.url + '/connect/' + this.ticket + '/deny',
+        body ? this.url + path : this.url + '/connect/' + this.ticket + '/deny',
         z.object({ redirect: z.url() }),
         body ? { ...body, connect: this.ticket } : {},
       );
@@ -144,6 +181,9 @@ export class ClientSettings {
     } finally {
       this.busy.set(false);
     }
+  }
+  protected removeChat(id: string) {
+    return this.change('/chat/' + id, { revoke: true }, 'PATCH');
   }
   protected revoke(id: string) {
     return this.change('/' + id, { revoke: true }, 'PATCH');

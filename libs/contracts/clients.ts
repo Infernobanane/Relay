@@ -3,7 +3,9 @@ import { id, revision } from './relay.ts';
 import { amount, balance, limit } from './billing.ts';
 import { provider, liveProvider } from './providers.ts';
 
-export const scopes = ['agents:read', 'agents:invoke', 'results:read'] as const;
+export const agentScopes = ['agents:read', 'agents:invoke', 'results:read'] as const;
+export const chatScopes = ['chat:read', 'chat:write'] as const;
+export const scopes = [...agentScopes, ...chatScopes] as const;
 export const identity = z.string().regex(/^[A-Za-z0-9._:@|+~-]{1,160}$/);
 export const pendingLink = z.object({
   clientId: identity,
@@ -25,6 +27,15 @@ export const grantRequest = z.strictObject({
   perCall: limit,
   confirm: z.literal(true),
 });
+export const chatName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(32)
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._@+-]*$/u);
+export const chatGrantRequest = grantRequest
+  .pick({ issuer: true, resource: true, clientId: true, subject: true, dailyLimit: true, confirm: true })
+  .extend({ name: chatName });
 export const decision = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('deny') }),
   z.strictObject({
@@ -37,6 +48,17 @@ export const decision = z.discriminatedUnion('action', [
 ]);
 export const clientsStatus = z.object({
   server: z.object({ issuer: z.string(), resource: z.string(), builtin: z.boolean() }).nullable(),
+  chats: z.array(
+    z.object({
+      id,
+      name: chatName,
+      clientId: identity,
+      dailyLimit: z.number(),
+      used: z.number(),
+      active: z.boolean(),
+      expiresAt: z.iso.datetime(),
+    }),
+  ),
   grants: z.array(
     z.object({
       id,
@@ -83,5 +105,7 @@ export const askRequest = z.strictObject({
         v.trim().length > 0 && !/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(v.replace(/[\t\n\r]/g, '')),
     ),
 });
+export const readChat = z.strictObject({ chatId: id, after: z.int().min(0).max(2147483647).default(0) });
+export const postChat = askRequest.omit({ agentId: true }).extend({ chatId: id });
 export type AskRequest = z.infer<typeof askRequest>;
 export const resultRequest = z.strictObject({ requestId: id.toLowerCase() });

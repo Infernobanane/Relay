@@ -2,8 +2,8 @@
   <p class="small">{{ ws.active()?.name }} · Einstellungen</p>
   <h1 class="inline-row"><svg lucideServer />MCP-Clients</h1>
   <p class="small">
-    Externe Clients können freigegebene Agenten mit eigenen Texten beauftragen. Der Chat bleibt privat.
-    Antworten gehen nur an den jeweiligen Client.
+    Verbinde ChatGPT, Claude oder Gemini CLI als Teilnehmer eines Kanals. Für private Anfragen an ein
+    Agentenprofil gibt es eine separate Freigabe.
   </p>
 </header>
 <div class="inline-row">
@@ -29,128 +29,191 @@
   <p role="status">Freigaben werden geprüft …</p>
 }
 @if (data(); as info) {
-  @if (info.server; as server) {
-    <section class="notice">
-      <h2 class="inline-row"><svg lucideShieldCheck />OAuth-Zugriff</h2>
-      <p class="small">
-        Endpunkt <code>{{ server.resource }}</code>
-      </p>
-      @if (server.builtin) {
-        <p>
-          Integrierte Anmeldung aktiv. Trage den Endpunkt in ChatGPT, Claude, Gemini CLI oder einem
-          anderen kompatiblen MCP-Client ein. Wähle Streamable HTTP mit OAuth und starte die Verbindung
-          im Client.
-        </p>
-        <p class="small">
-          Der Client braucht Zugriff auf die Adresse und muss die dynamische Registrierung unterstützen.
-        </p>
-      } @else {
-        <p class="small">
-          Aussteller <code>{{ server.issuer }}</code>
-        </p>
-      }
-    </section>
-  } @else {
-    <section class="notice">
-      <h2>MCP-Server ist ausgeschaltet</h2>
-      <p>
-        Hinterlege den OAuth-Aussteller und seine öffentlichen Schlüssel auf dem Relay-Server. Die README
-        beschreibt den lokalen Test.
-      </p>
-    </section>
-  }
-  @if (info.pending.length) {
-    <h2>Versand prüfen · {{ info.pending.length }}</h2>
-  }
-  @for (r of info.pending; track r.id) {
-    <section class="panel stack">
-      @for (g of info.grants; track g.id) {
-        @if (g.id === r.grantId) {
-          <h2>{{ g.clientId }} → {{ g.name }}</h2>
+  @if (!pending()) {
+    @if (info.server; as server) {
+      <section class="notice">
+        <h2 class="inline-row"><svg lucideShieldCheck />OAuth-Zugriff</h2>
+        <label
+          >MCP-Endpunkt<input readonly [value]="server.resource" #address (click)="address.select()"
+        /></label>
+        @if (server.builtin) {
+          <p>
+            Integrierte Anmeldung aktiv. Trage den Endpunkt in ChatGPT, Claude, Gemini CLI oder einem
+            anderen kompatiblen MCP-Client ein. Wähle Streamable HTTP mit OAuth und starte die Verbindung
+            im Client.
+          </p>
           <p class="small">
-            Subjekt <code>{{ g.subject }}</code> · Profilversion {{ g.version }}
+            Für den Chat muss die App schreibende MCP-Werkzeuge unterstützen. Ein API-Schlüssel und ein
+            Relay-Agentenprofil sind dafür nicht erforderlich.
+          </p>
+        } @else {
+          <p class="small">
+            Aussteller <code>{{ server.issuer }}</code>
           </p>
         }
-      }
-      <div>
-        <strong>Text des Clients</strong>
-        <p class="payload">{{ r.text }}</p>
-      </div>
-      <div>
-        <strong>Profilanweisungen</strong>
-        <p class="payload">{{ r.instructions }}</p>
-      </div>
-      <p class="small">
-        {{ r.model }} ·
-        @if (r.provider === 'mcp') {
-          {{ r.source }} ·
-        }
-        Höchstens {{ money(r.maximum) }} · Gültig bis
-        {{ r.expiresAt | date: 'HH:mm:ss' }}
-      </p>
-      <p>
-        Prüfe beide Texte. Die Antwort kann die Anweisungen wiedergeben und wird für den Client abrufbar.
-      </p>
-      <div class="inline-row flex-wrap">
-        <button class="primary" [disabled]="busy()" (click)="review(r, true)">
-          An {{ catalog[r.provider].name }} senden
-        </button>
-        <button class="secondary danger" [disabled]="busy()" (click)="review(r, false)">Ablehnen</button>
-      </div>
-    </section>
-  }
-  @for (g of info.grants; track g.id) {
-    <section class="panel stack">
-      <div class="between flex-wrap gap-2">
-        <h2>{{ g.clientId }} · {{ g.name }}</h2>
-        <strong [class.danger]="!g.active">{{
-          g.active ? (g.invoke ? 'Aufträge erlaubt' : 'Nur lesen') : 'Gesperrt'
-        }}</strong>
-      </div>
-      <p class="small">
-        Subjekt <code>{{ g.subject }}</code> · Version {{ g.version }} · {{ catalog[g.provider].name }}
-      </p>
-      @if (g.invoke) {
-        <div class="pair">
-          <div>
-            <strong>{{ g.used }} von {{ g.dailyLimit }} Anfragen</strong>
-            <p class="small">Heute · UTC</p>
-          </div>
-          @if (g.provider === 'simulation') {
-            <div>
-              <strong>Lokale Simulation</strong>
-              <p class="small">Kostenlos</p>
-            </div>
-          } @else if (g.balance; as b) {
-            <div>
-              <strong>{{ money(b.available ?? '0') }} verfügbar</strong>
-              <p class="small">{{ money(b.reserved) }} reserviert · {{ money(b.spent) }} verbraucht</p>
-              <p class="small">Pro Aufruf bis {{ money(b.perCall ?? '0') }}</p>
-            </div>
-          }
-        </div>
-      }
-      <p class="small">Endet am {{ g.expiresAt | date: 'dd.MM.yyyy, HH:mm' : 'UTC' }} UTC</p>
-      @if (confirm() === g.id) {
+      </section>
+    } @else {
+      <section class="notice">
+        <h2>MCP-Server ist ausgeschaltet</h2>
         <p>
-          Offene Aufträge werden gesperrt. Der Client verliert auch den Zugriff auf frühere Antworten.
+          Hinterlege den OAuth-Aussteller und seine öffentlichen Schlüssel auf dem Relay-Server. Die
+          README beschreibt den lokalen Test.
+        </p>
+      </section>
+    }
+    @if (info.chats.length) {
+      <h2>KI-Teilnehmer in #{{ ws.selected()?.name }}</h2>
+    }
+    @for (c of info.chats; track c.id) {
+      <section class="panel stack">
+        <div class="between flex-wrap gap-2">
+          <h2>{{ c.name }}</h2>
+          <strong [class.danger]="!c.active">{{ c.active ? 'Chat freigegeben' : 'Gesperrt' }}</strong>
+        </div>
+        <p class="small">
+          {{ c.used }} von {{ c.dailyLimit }} Nachrichten heute · Bis
+          {{ c.expiresAt | date: 'dd.MM.yyyy, HH:mm' : 'UTC' }} UTC
+        </p>
+        <p class="small">
+          Client-ID <code>{{ c.clientId }}</code>
+        </p>
+        @if (confirm() === c.id) {
+          <p>
+            Der Client verliert den Zugriff auf den Kanal. Seine veröffentlichten Nachrichten bleiben
+            sichtbar.
+          </p>
+          <div class="inline-row flex-wrap">
+            <button
+              type="button"
+              class="secondary danger"
+              [disabled]="busy()"
+              (click)="removeChat(c.id)"
+            >
+              Trennung bestätigen
+            </button>
+            <button type="button" (click)="confirm.set('')">Abbrechen</button>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="secondary danger justify-self-start"
+            [disabled]="busy()"
+            (click)="confirm.set(c.id)"
+          >
+            Chat-Zugriff widerrufen
+          </button>
+        }
+      </section>
+    }
+    @if (info.server) {
+      <section class="panel stack">
+        <h2>In der KI-App starten</h2>
+        <p class="small">
+          Nach der Chat-Freigabe kannst du die verbundene KI in ihrer App so ansprechen.
+        </p>
+        <p class="payload">
+          Lies über Relay die neuen Nachrichten in #{{ ws.selected()?.name }}. Antworte mit einem eigenen
+          Vorschlag direkt im Kanal. Verwende dafür list_chats, read_chat und send_chat_message.
+        </p>
+        <p class="small">Die App startet den Abruf. Eine Erwähnung im Kanal weckt sie nicht auf.</p>
+      </section>
+    }
+    @if (info.pending.length) {
+      <h2>Versand prüfen · {{ info.pending.length }}</h2>
+    }
+    @for (r of info.pending; track r.id) {
+      <section class="panel stack">
+        @for (g of info.grants; track g.id) {
+          @if (g.id === r.grantId) {
+            <h2>{{ g.clientId }} → {{ g.name }}</h2>
+            <p class="small">
+              Subjekt <code>{{ g.subject }}</code> · Profilversion {{ g.version }}
+            </p>
+          }
+        }
+        <div>
+          <strong>Text des Clients</strong>
+          <p class="payload">{{ r.text }}</p>
+        </div>
+        <div>
+          <strong>Profilanweisungen</strong>
+          <p class="payload">{{ r.instructions }}</p>
+        </div>
+        <p class="small">
+          {{ r.model }} ·
+          @if (r.provider === 'mcp') {
+            {{ r.source }} ·
+          }
+          Höchstens {{ money(r.maximum) }} · Gültig bis
+          {{ r.expiresAt | date: 'HH:mm:ss' }}
+        </p>
+        <p>
+          Prüfe beide Texte. Die Antwort kann die Anweisungen wiedergeben und wird für den Client
+          abrufbar.
         </p>
         <div class="inline-row flex-wrap">
-          <button class="secondary danger" [disabled]="busy()" (click)="revoke(g.id)">
-            Widerruf bestätigen
+          <button class="primary" [disabled]="busy()" (click)="review(r, true)">
+            An {{ catalog[r.provider].name }} senden
           </button>
-          <button (click)="confirm.set('')">Abbrechen</button>
+          <button class="secondary danger" [disabled]="busy()" (click)="review(r, false)">
+            Ablehnen
+          </button>
         </div>
-      } @else {
-        <button
-          class="secondary danger justify-self-start"
-          [disabled]="busy()"
-          (click)="confirm.set(g.id)"
-        >
-          Clientzugriff widerrufen
-        </button>
-      }
-    </section>
+      </section>
+    }
+    @for (g of info.grants; track g.id) {
+      <section class="panel stack">
+        <div class="between flex-wrap gap-2">
+          <h2>{{ g.clientId }} · {{ g.name }}</h2>
+          <strong [class.danger]="!g.active">{{
+            g.active ? (g.invoke ? 'Aufträge erlaubt' : 'Nur lesen') : 'Gesperrt'
+          }}</strong>
+        </div>
+        <p class="small">
+          Subjekt <code>{{ g.subject }}</code> · Version {{ g.version }} · {{ catalog[g.provider].name }}
+        </p>
+        @if (g.invoke) {
+          <div class="pair">
+            <div>
+              <strong>{{ g.used }} von {{ g.dailyLimit }} Anfragen</strong>
+              <p class="small">Heute · UTC</p>
+            </div>
+            @if (g.provider === 'simulation') {
+              <div>
+                <strong>Lokale Simulation</strong>
+                <p class="small">Kostenlos</p>
+              </div>
+            } @else if (g.balance; as b) {
+              <div>
+                <strong>{{ money(b.available ?? '0') }} verfügbar</strong>
+                <p class="small">{{ money(b.reserved) }} reserviert · {{ money(b.spent) }} verbraucht</p>
+                <p class="small">Pro Aufruf bis {{ money(b.perCall ?? '0') }}</p>
+              </div>
+            }
+          </div>
+        }
+        <p class="small">Endet am {{ g.expiresAt | date: 'dd.MM.yyyy, HH:mm' : 'UTC' }} UTC</p>
+        @if (confirm() === g.id) {
+          <p>
+            Offene Aufträge werden gesperrt. Der Client verliert auch den Zugriff auf frühere Antworten.
+          </p>
+          <div class="inline-row flex-wrap">
+            <button class="secondary danger" [disabled]="busy()" (click)="revoke(g.id)">
+              Widerruf bestätigen
+            </button>
+            <button (click)="confirm.set('')">Abbrechen</button>
+          </div>
+        } @else {
+          <button
+            class="secondary danger justify-self-start"
+            [disabled]="busy()"
+            (click)="confirm.set(g.id)"
+          >
+            Clientzugriff widerrufen
+          </button>
+        }
+      </section>
+    }
   }
   @if (pending(); as request) {
     <section class="notice stack">
@@ -166,34 +229,91 @@
     </section>
   }
   @if (ws.person()?.owner && info.server && (!info.server.builtin || pending())) {
-    @if (profile(); as current) {
-      <form class="panel stack" (ngSubmit)="save()" #form="ngForm">
-        <h2>Neue Freigabe für #{{ ws.selected()?.name }}</h2>
-        @if (!pending()) {
-          <p class="small">
-            Übernimm die Werte aus der OAuth-Konfiguration. Gib hier keine Schlüssel oder Tokens ein.
-          </p>
-          <div class="pair">
-            <label
-              >Client-ID<input
-                required
-                maxlength="160"
-                name="client"
-                placeholder="client_id"
-                [(ngModel)]="clientId"
-                (ngModelChange)="checked = false"
-            /></label>
-            <label
-              >Subjekt<input
-                required
-                maxlength="160"
-                name="subject"
-                placeholder="sub"
-                [(ngModel)]="subject"
-                (ngModelChange)="checked = false"
-            /></label>
-          </div>
-        }
+    <form class="panel stack" (ngSubmit)="save()" #form="ngForm">
+      <h2>Neue Freigabe für #{{ ws.selected()?.name }}</h2>
+      <div class="pair" role="group" aria-label="Art der Freigabe">
+        <button
+          type="button"
+          class="secondary"
+          [attr.aria-pressed]="chatMode()"
+          [disabled]="busy() || !supportsChat()"
+          (click)="pickMode(true)"
+        >
+          Am Chat teilnehmen
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          [attr.aria-pressed]="!chatMode()"
+          [disabled]="busy() || (pending() && !pending()?.scopes?.includes('agents:read'))"
+          (click)="pickMode(false)"
+        >
+          Agenten privat anfragen
+        </button>
+      </div>
+      @if (!supportsChat()) {
+        <p>
+          Der Client braucht die Berechtigungen <code>chat:read</code> und <code>chat:write</code>.
+          Verbinde ihn mit diesen Rechten erneut.
+        </p>
+      }
+      @if (!pending()) {
+        <p class="small">
+          Übernimm die Werte aus der OAuth-Konfiguration. Gib hier keine Schlüssel oder Tokens ein.
+        </p>
+        <div class="pair">
+          <label
+            >Client-ID<input
+              required
+              maxlength="160"
+              name="client"
+              placeholder="client_id"
+              [(ngModel)]="clientId"
+              (ngModelChange)="checked = false"
+          /></label>
+          <label
+            >Subjekt<input
+              required
+              maxlength="160"
+              name="subject"
+              placeholder="sub"
+              [(ngModel)]="subject"
+              (ngModelChange)="checked = false"
+          /></label>
+        </div>
+      }
+      @if (chatMode()) {
+        <div class="pair">
+          <label
+            >Name im Chat<input
+              name="displayName"
+              required
+              maxlength="32"
+              [(ngModel)]="displayName"
+              (ngModelChange)="checked = false"
+              placeholder="z. B. ChatGPT"
+          /></label>
+          <label
+            >Nachrichten pro Tag<input
+              name="chatLimit"
+              type="number"
+              min="1"
+              max="50"
+              required
+              [(ngModel)]="dailyLimit"
+              (ngModelChange)="checked = false"
+          /></label>
+        </div>
+        <p>
+          Diese KI kann ab der Freigabe alle neuen Chattexte und Anzeigenamen in
+          <strong>#{{ ws.selected()?.name }}</strong> lesen und unter ihrem Namen schreiben. Auch andere
+          verbundene KIs sehen ihre Beiträge.
+        </p>
+        <p class="small">
+          Frühere Nachrichten, Anhänge, Aufträge und Wissenseinträge bleiben ausgenommen. Du bestimmst
+          den Anzeigenamen. Relay prüft die Identität des Anbieters nicht.
+        </p>
+      } @else if (profile(); as current) {
         <label
           >Agentenprofil<select #picker (change)="selected.set(picker.value); reset()">
             @for (a of ws.activeAgents(); track a.id) {
@@ -252,15 +372,20 @@
         } @else {
           <p class="small">Der Client sieht nur den Namen, die Version und das Modell dieses Profils.</p>
         }
-        <label class="inline-row"
-          ><input type="checkbox" name="confirm" [(ngModel)]="checked" />Ich bestätige diesen Zugriff bis
-          zum Monatsende (UTC).</label
-        >
-        <button class="primary" [disabled]="busy() || !checked || form.invalid">Client freigeben</button>
-      </form>
-    } @else {
-      <p>Lege zuerst ein aktives Agentenprofil an.</p>
-    }
+      } @else {
+        <p>Für private Anfragen brauchst du ein aktives Agentenprofil.</p>
+      }
+      <label class="inline-row"
+        ><input type="checkbox" name="confirm" [(ngModel)]="checked" />Ich bestätige diesen Zugriff bis
+        zum Monatsende (UTC).</label
+      >
+      <button
+        class="primary"
+        [disabled]="busy() || !checked || form.invalid || (!chatMode() && !profile())"
+      >
+        {{ chatMode() ? 'Chat freigeben' : 'Client freigeben' }}
+      </button>
+    </form>
   }
 }
 @if (error()) {

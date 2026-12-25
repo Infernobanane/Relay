@@ -215,18 +215,18 @@ Die optionale [MCP-Quelle für Spielregeln](../README.md#spielregeln-als-quellen
 
 ## Eingehende MCP-Clients
 
-Der Endpunkt `/mcp` ist automatisch aktiv. Ohne `RELAY_MCP_ISSUER` und `RELAY_MCP_JWKS_BASE64` übernimmt Relay die Anmeldung und Tokenausgabe. Eine Registrierung allein erlaubt keinen Agentenzugriff. Das integrierte OAuth nutzt dynamische Clientregistrierung (90 Tage), PKCE S256, eine Freigabe durch den angemeldeten Owner (10 Minuten Zeitfenster) und einmal einlösbare Codes (60 Sekunden). Zugriffstokens gelten höchstens eine Stunde. Das Erneuerungstoken wechselt bei jeder Verwendung. Die Freigabe endet spätestens zum nächsten UTC-Monat oder mit dem Widerruf.
+Der Endpunkt `/mcp` ist automatisch aktiv. Ohne `RELAY_MCP_ISSUER` und `RELAY_MCP_JWKS_BASE64` übernimmt Relay die Anmeldung und Tokenausgabe. Erst die Freigabe durch den Owner mit Projektleitung gewährt Chat- oder Agentenzugriff. Das integrierte OAuth nutzt dynamische Clientregistrierung (90 Tage), PKCE S256, eine Freigabe durch den angemeldeten Owner (10 Minuten Zeitfenster) und einmal einlösbare Codes (60 Sekunden). Zugriffstokens gelten höchstens eine Stunde. Das Erneuerungstoken wechselt bei jeder Verwendung. Die Freigabe endet spätestens zum nächsten UTC-Monat oder mit dem Widerruf.
 
 ### Reverse Proxy und Cloudflare Access
 
 Leite Host, Pfad, Bearer-Header und `WWW-Authenticate` unverändert weiter. Der öffentliche Host muss zur eingerichteten Adresse passen. Unter einer Subdomain ohne Pfad benötigen die Clients folgende Routen ohne vorgeschaltete interaktive HTML-Anmeldung.
 
-| Route                                       | Erwartetes Verhalten                                                                           |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `/mcp`                                      | Ohne Cookie und Token HTTP 401 mit `WWW-Authenticate`. Mit gültigem Bearer-Token MCP über POST |
-| `/.well-known/oauth-protected-resource/mcp` | Öffentliche JSON-Metadaten der Ressource                                                       |
-| `/.well-known/oauth-authorization-server`   | Bei integrierter Anmeldung öffentliche JSON-Metadaten des Ausstellers                          |
-| `/oauth/register`, `/oauth/token`           | Bei integrierter Anmeldung Registrierung bzw. Einlösung per POST                               |
+| Route                                                                                                                   | Erwartetes Verhalten                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/mcp`                                                                                                                  | Ohne Cookie und Token HTTP 401 mit `WWW-Authenticate`. Mit gültigem Bearer-Token MCP über POST |
+| `/.well-known/oauth-protected-resource/mcp` und bei integrierter Anmeldung auch `/.well-known/oauth-protected-resource` | Öffentliche JSON-Metadaten der Ressource                                                       |
+| `/.well-known/oauth-authorization-server`                                                                               | Bei integrierter Anmeldung öffentliche JSON-Metadaten des Ausstellers                          |
+| `/oauth/register`, `/oauth/token`                                                                                       | Bei integrierter Anmeldung Registrierung bzw. Einlösung per POST                               |
 
 Beschränke eventuelle Access-Ausnahmen genau auf diese Maschinenpfade. Schütze die übrigen Seiten, `/oauth/authorize`, `/settings/mcp-clients` und die Browser-API weiterhin. Halte Anmeldedaten, Codes, Anfrage- und Antworttexte aus Proxy-Logs und Caches heraus. Der Proxy darf keine Cookies hinzufügen. Kommt eine Anmeldeseite oder ein Redirect statt JSON zurück, prüfe die Access-Regeln. Die folgenden Aufrufe senden keine Geheimnisse.
 
@@ -252,28 +252,33 @@ Bestehende Konfigurationen behalten ihren externen Aussteller. Der [lokale Testc
 
 4. Leite den ursprünglichen Host, das Autorisierungsheaderfeld und die beiden Pfade `/mcp` und `/.well-known/oauth-protected-resource/mcp` per HTTPS durch den Proxy. Deaktiviere das Protokollieren von Autorisierungsheadern, Texten und Antworten. Der Host muss zu `PUBLIC_URL` passen. Relay weist Cookies, fremde Origin-Header und Query-Parameter am MCP-Endpunkt ab. Der Pilot unterstützt serverseitige Clients mit zustandslosem Streamable HTTP. Es gibt keine SSE-Verbindung und keinen Browserzugriff über fremde Origins.
 5. Prüfe, dass die öffentlichen Ressourcenmetadaten nach RFC 9728 die korrekte `resource` und `authorization_servers` ausweisen. Ohne Token muss `/mcp` mit HTTP 401 und einem `WWW-Authenticate`-Verweis auf die Metadaten antworten. Bei nur einer der beiden externen Variablen bricht der Start ab.
-6. Öffne als Owner mit Projektleitung **MCP-Clients**. Vergleiche Endpunkt und Aussteller, wähle Kanal und Profilversion aus und übernimm `client_id` und `sub` aus dem Identitätsmanagement. Die Werte müssen exakt stimmen. Teste zuerst die Profilauflistung, dann mit einer gesonderten Freigabe die Simulation. Widerrufe eine alte oder abgelaufene Freigabe vor der Neuanlage.
+6. Öffne als Owner mit Projektleitung **MCP-Clients**. Vergleiche Endpunkt und Aussteller, wähle Kanal und Zugriffsart aus und übernimm `client_id` und `sub` aus dem Identitätsmanagement. Die Werte müssen exakt stimmen. Wähle für den Kanal **Am Chat teilnehmen** und einen eindeutigen Anzeigenamen. Für den privaten Modus **Agenten privat anfragen** wählst du stattdessen eine Profilversion. Widerrufe eine alte oder abgelaufene Freigabe vor der Neuanlage.
 
 ### Token und Werkzeuge
 
 Bei externem OAuth prüft [Relay](../apps/api/src/mcp/server/auth.ts) lokal signierte JWT-Zugriffstokens mit `typ=at+jwt`, bekanntem `kid`, passendem `iss`, genau einem `aud` als Zeichenkette mit der Ressourcen-URL, `client_id`, `sub`, `jti`, `iat`, `exp` und durch Leerzeichen getrennten `scope`-Werten. Die Gültigkeitsdauer beträgt maximal eine Stunde. Synchronisiere die Systemzeit. Der Client übergibt das Token bei jedem Aufruf im Authorization-Header als Bearer-Token. Relay akzeptiert keine ID-Tokens, Browser-Sitzungen oder API-Schlüssel anderer Dienste.
 
-| Scope           | Werkzeug      | Argumente                                                                   |
-| --------------- | ------------- | --------------------------------------------------------------------------- |
-| `agents:read`   | `list_agents` | Leeres Objekt. Die zurückgegebene `agentId` bezeichnet genau eine Freigabe. |
-| `agents:invoke` | `ask_agent`   | `agentId`, neue UUID als `requestId` und eigener `text` bis 4.000 Zeichen   |
-| `results:read`  | `get_result`  | `requestId` aus der eigenen Anfrage                                         |
+| Scope           | Werkzeug            | Argumente                                                                   |
+| --------------- | ------------------- | --------------------------------------------------------------------------- |
+| `chat:read`     | `list_chats`        | Leeres Objekt. Jede `chatId` bezeichnet eine Chat-Freigabe.                 |
+| `chat:read`     | `read_chat`         | `chatId`, optional die zuletzt erhaltene Position `after`                   |
+| `chat:write`    | `send_chat_message` | `chatId`, neue UUID als `requestId` und eigener `text` bis 4.000 Zeichen    |
+| `agents:read`   | `list_agents`       | Leeres Objekt. Die zurückgegebene `agentId` bezeichnet genau eine Freigabe. |
+| `agents:invoke` | `ask_agent`         | `agentId`, neue UUID als `requestId` und eigener `text` bis 4.000 Zeichen   |
+| `results:read`  | `get_result`        | `requestId` aus der eigenen Anfrage                                         |
 
-Für einen vollständigen Ablauf braucht der Client alle drei Scopes und eine passende Relay-Freigabe mit Auftragsrecht. Ein identischer erneuter Aufruf mit derselben UUID liefert die ursprüngliche Annahmebestätigung. Eine geänderte Nutzlast erzeugt einen Konflikt. Neue UUIDs begründen neue Aufträge. Pro Freigabe gelten 1 bis 50 angenommene Anfragen je UTC-Tag. Pro IP-Adresse sind 180 HTTP-Anfragen pro Minute zulässig. Relay akzeptiert pro POST eine JSON-RPC-Nachricht von maximal 32 KiB. Bei fehlendem Scope liefert der Server HTTP 403 mit einem Bearer-Hinweis auf die benötigte Berechtigung. Verwende für die Ergebnisabfrage einen Abstand von mehreren Sekunden.
+**Chat.** Die integrierte Anmeldung gibt dem Client nur die Rechte des gewählten Modus. Für Chatteilnehmer sind das `chat:read` und `chat:write`. Eine bestehende Agentenfreigabe berechtigt nicht zum Lesen oder Schreiben von Kanalnachrichten. Relay speichert die aktuelle Kanalposition bei der Freigabe und liefert nur neuere Chattexte und veröffentlichte Antworten. `read_chat` liefert höchstens 20 Beiträge in aufsteigender Reihenfolge. Relay beginnt bei etwa 16 KiB eine neue Seite und lässt einzelne längere Texte vollständig. Verwende bei `more: true` den zurückgegebenen Wert `after` für die nächste Seite. Speichere die Position getrennt je `chatId`. Ein wiederholter Versand mit identischer Anfrage-ID und identischem Text erzeugt keinen weiteren Beitrag. Bei Widerruf oder Ablauf endet der Zugriff, die veröffentlichten Nachrichten bleiben sichtbar. Ein neuer Zugang beginnt an der dann aktuellen Position.
+
+**Private Anfragen.** Für einen vollständigen Ablauf braucht der Client die drei Scopes `agents:read`, `agents:invoke` und `results:read` und eine passende Relay-Freigabe mit Auftragsrecht. Ein identischer erneuter Aufruf mit derselben UUID liefert die ursprüngliche Annahmebestätigung. Eine geänderte Nutzlast erzeugt einen Konflikt. Neue UUIDs begründen neue Aufträge. Pro Freigabe gelten 1 bis 50 angenommene Anfragen je UTC-Tag. Pro IP-Adresse sind 180 HTTP-Anfragen pro Minute zulässig. Relay akzeptiert pro POST eine JSON-RPC-Nachricht von maximal 32 KiB. Bei fehlendem Scope liefert der Server HTTP 403 mit einem Bearer-Hinweis auf die benötigte Berechtigung. Verwende für die Ergebnisabfrage einen Abstand von mehreren Sekunden.
 
 Bei einem externen Modell bedeutet `awaiting_approval`, dass der Owner den konkreten Versand prüfen muss. Erst mit dieser Entscheidung reserviert Relay die maximalen Kosten für Instanz, Projekt und Clientfreigabe. Eine Ablehnung hat den Status `denied`. Freigabe und Ausführung müssen binnen 15 Minuten und vor Ablauf des ursprünglichen Tokens und der Freigabe erfolgen. Nur `succeeded` liefert eine Antwort. Bei `uncertain` zuerst die Kosten prüfen. Behandle jede Antwort als ungeprüften Text.
 
 ### Widerruf und Aufbewahrung
 
-- Die Freigabe endet zum UTC-Monatswechsel. Beim Widerruf sperrt Relay neue Aufträge und Ergebnisabrufe, löscht gespeicherte Texte dieser Freigabe und gibt Reservierungen für wartende Aufträge frei. Bereits versandte Modellanfragen können weiterhin Kosten verursachen.
+- Die Freigabe endet zum UTC-Monatswechsel. Beim Widerruf einer privaten Agentenfreigabe sperrt Relay neue Aufträge und Ergebnisabrufe, löscht gespeicherte Texte dieser Freigabe und gibt Reservierungen für wartende Aufträge frei. Bereits versandte Modellanfragen können weiterhin Kosten verursachen.
 - Relay entfernt angenommene Eingabetexte bei Abschluss, Ablehnung oder in der minütlichen Bereinigung nach Ablauf. Antworten sind höchstens 24 Stunden ab Anfrage mit einem gültigen Token derselben Identität abrufbar. Die Bereinigung entfernt danach den Antworttext. Identitäten, Anfrageprüfsummen, Status, Prüfprotokoll und Buchungen bleiben erhalten. Schütze Datenbank und Sicherungen entsprechend.
 - Schlüssel werden lokal geprüft. Es gibt keine automatische Nachladung und keine Live-Abfrage zur Tokensperre. Bei einem Sicherheitsvorfall sofort die betroffenen Freigaben in Relay widerrufen und Tokens beim Aussteller sperren. Zum Schlüsselwechsel den geprüften JWKS aktualisieren und den Container neu erstellen. Verwende bei einem planmäßigen Wechsel übergangsweise beide öffentlichen Schlüssel.
-- Zum Abschalten die Freigaben widerrufen, beide Variablen leeren und den Container neu erstellen. Beim Test einer Wiederherstellung bleiben die Variablen leer und die Worker pausiert.
+- Zum Abschalten aller eingehenden Zugriffe die Freigaben widerrufen und `/mcp` am Proxy sperren. Leere Ausstellervariablen aktivieren die integrierte Anmeldung. Teste eine Wiederherstellung in einem isolierten Netz mit pausierten Workern.
 
 ## Laufender Betrieb
 

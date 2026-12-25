@@ -5,6 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
   messages,
+  chatLinks,
   jobs,
   runs,
   runSteps,
@@ -18,6 +19,7 @@ import { draft } from '../../../../libs/contracts/relay.ts';
 import { db } from '../database.ts';
 import { channelAccess, ensureWriter, ensureLead, one, conflict } from '../access/permissions.ts';
 import { requireUser } from '../identity/auth.ts';
+import { activeChats } from '../mcp/server/chat.ts';
 import { notify } from './live.ts';
 import { blockWaiting, stepName } from '../orchestration/planning.ts';
 import { appendMessage, lockChannel } from './append-message.ts';
@@ -42,7 +44,7 @@ export class ChatController {
         createdAt: messages.createdAt,
         origin: messages.origin,
         authorId: messages.userId,
-        author: sql<string>`coalesce(${user.name}, ${agentVersions.name})`,
+        author: sql<string>`coalesce(${user.name}, ${agentVersions.name},${chatLinks.name})`,
         agent: {
           jobId: jobs.id,
           profileId: runSteps.profileId,
@@ -63,6 +65,7 @@ export class ChatController {
       })
       .from(messages)
       .leftJoin(user, eq(user.id, messages.userId))
+      .leftJoin(chatLinks, eq(chatLinks.id, messages.chatLinkId))
       .leftJoin(jobs, eq(jobs.id, messages.jobId))
       .leftJoin(runs, eq(runs.id, jobs.runId))
       .leftJoin(runSteps, eq(runSteps.id, jobs.stepId))
@@ -114,6 +117,7 @@ export class ChatController {
       .where(eq(entries.channelId, channelId))
       .orderBy(entries.createdAt);
     return {
+      chatPeers: (await activeChats(db, channelId)).map(({ name, expiresAt }) => ({ name, expiresAt })),
       messages: rows.map((row) => ({
         ...row,
         agent:

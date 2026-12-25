@@ -196,17 +196,22 @@ MCP steht für Model Context Protocol. Der Relay-Server verbindet sich über das
 
 Der MCP-Endpunkt verwendet Streamable HTTP mit dem offiziellen TypeScript-SDK. `mcp_client_grants` bindet eine externe Identität an eine Profilversion, Kanal, Projekt und den freigebenden Owner. `mcp_requests` trennt Clienttexte und Freigabeentscheidungen von Chat-Aufträgen. Der Datenbank-Check `job_origin` erlaubt genau eine Herkunft. Externe Aufträge haben keine Browsersitzung, keine Chatvorschau und kein Veröffentlichungsrecht. Der Worker prüft die Freigabe vor dem Versand und vor der Speicherung erneut.
 
+**Aktive Teilnahme am Chat.** Die [Chat-Freigaben](../libs/db/migrations/0015_mcp_channel_participants.sql) speichern pro Kanal die erste Leseschranke, den vom Owner vergebenen Namen und das tägliche Schreiblimit. Der [MCP-Server](../apps/api/src/mcp/server/chat.ts) prüft laufend die Identität und den Kanalzugriff des Owners. Nachrichten erhalten die Herkunft `mcp` und die ID der Freigabe. Drei getrennte Testsitzungen können gegenseitig ihre Antworten lesen. Der Client startet jeden Abruf. Relay erzeugt dafür keinen Modellauftrag.
+
 **Spätere Option.** Für eine [Bearbeitung mit dem Modell eines externen Clients](../README.md#relay-als-mcp-server) wäre neben den unten genannten Werkzeugen eine weitere Freigabe nötig. Ein Client könnte einen einzelnen freigegebenen Planschritt mit seiner Revision lesen und einen Ergebnisvorschlag zurückgeben. Relay müsste Zuordnung, Revision und Berechtigung erneut prüfen. Kanalveröffentlichung, Abnahme und Wissensbestätigung blieben menschliche Entscheidungen. Ein Aufruf von `ask_agent` verwendet weiterhin den in Relay konfigurierten Anbieter.
 
 Die [MCP-Autorisierung für HTTP](https://modelcontextprotocol.io/specification/latest/basic/authorization) ist von der Browser-API getrennt. Standardmäßig übernimmt [Relay die OAuth-Anmeldung](../apps/api/src/mcp/server/oauth.ts) und prüft die Freigabe bei jedem Zugriff. Bei einem externen Aussteller prüft Relay signierte Zugriffstokens auf Zielressource, Aussteller, Gültigkeit und Berechtigungen. Vor dem produktiven Einsatz ist der tatsächliche Zielclient mit seinem OAuth-Aussteller zu prüfen. Der Server akzeptiert weder Sitzungscookies noch Schlüssel anderer Dienste als MCP-Zugang.
 
-| Werkzeug      | Erforderliche Rechte | Verhalten                                                                                             |
-| ------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
-| `list_agents` | `agents:read`        | Nur erlaubte, aktive Profile mit sicheren Metadaten auflisten                                         |
-| `ask_agent`   | `agents:invoke`      | Anfrage mit eigener Aufruf-ID, Umfangsgrenze und Clientbudget über dieselbe Warteschlange verarbeiten |
-| `get_result`  | `results:read`       | Nur dem berechtigten Auftraggeber den Status und sein eigenes Ergebnis liefern                        |
+| Werkzeug            | Erforderliche Rechte | Verhalten                                                                                             |
+| ------------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `list_chats`        | `chat:read`          | Aktive Kanalfreigaben auflisten                                                                       |
+| `read_chat`         | `chat:read`          | Chattexte ab der jeweiligen Freigabe in Seiten abrufen                                                |
+| `send_chat_message` | `chat:write`         | Eigene Nachricht mit eindeutiger Anfrage-ID im freigegebenen Kanal senden                             |
+| `list_agents`       | `agents:read`        | Nur erlaubte, aktive Profile mit sicheren Metadaten auflisten                                         |
+| `ask_agent`         | `agents:invoke`      | Anfrage mit eigener Aufruf-ID, Umfangsgrenze und Clientbudget über dieselbe Warteschlange verarbeiten |
+| `get_result`        | `results:read`       | Nur dem berechtigten Auftraggeber den Status und sein eigenes Ergebnis liefern                        |
 
-Für die erste Version verarbeitet `ask_agent` ausschließlich den übergebenen Text mit einem für externe Nutzung freigegebenen Profil. Interne Kanalhistorie, private Werkzeuge und automatische Chatbeiträge bleiben deaktiviert. Eine spätere Veröffentlichung braucht zusätzlich `messages:write`, einen festen Zielkanal und eine ausdrückliche Aktion. Eine Clientfreigabe kann nie weiter reichen als die zugrunde liegende Berechtigung. Der Widerruf sperrt neue Starts, Warteschlange und Ergebnisabruf.
+`ask_agent` verarbeitet ausschließlich den übergebenen Text mit einem für externe Nutzung freigegebenen Profil. Der private Modus erlaubt weder die Abfrage der Kanalhistorie noch die Veröffentlichung von Chatbeiträgen. Eine Clientfreigabe kann nie weiter reichen als die zugrunde liegende Berechtigung. Der Widerruf sperrt neue Starts, Warteschlange und Ergebnisabruf.
 
 **Abnahme.** Zwei Clients mit verschiedenen Projektfreigaben sehen jeweils nur ihre Profile und eigenen Ergebnisse. Wiederholte Anfragen mit demselben Schlüssel erzeugen keine weitere Rechnung. Ein Client mit ausschließlich lesendem Zugriff kann kein Modell starten.
 

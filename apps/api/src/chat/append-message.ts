@@ -4,7 +4,9 @@ import { one } from '../access/permissions.ts';
 import type { Transaction } from '../database.ts';
 
 type Author =
-  { origin: 'human'; userId: string; clientMessageId: string } | { origin: 'agent'; jobId: string };
+  | { origin: 'human'; userId: string; clientMessageId: string }
+  | { origin: 'mcp'; chatLinkId: string; clientMessageId: string }
+  | { origin: 'agent'; jobId: string };
 
 // Hold this lock through authorization and commit. Feed cursors must follow
 // commit order even when a worker and a browser write at the same time.

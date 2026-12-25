@@ -14,6 +14,7 @@ import type { Request } from 'express';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  chatLinks,
   clientGrants as grants,
   clientRequests as requests,
   jobs,
@@ -21,6 +22,7 @@ import {
   agentVersions,
 } from '../../../../../libs/db/schema.ts';
 import {
+  chatGrantRequest,
   pendingLink,
   clientsStatus,
   grantRequest,
@@ -33,6 +35,9 @@ import { db, type Transaction } from '../../database.ts';
 import { profiles } from '../../orchestration/profiles.ts';
 import { finish } from '../../orchestration/job-state.ts';
 import { clientScope, utcMonth, balance } from '../../billing/ledger.ts';
+import { activeChats, chatUsage } from './chat.ts';
+import { notify } from '../../chat/live.ts';
+import { lockChannel } from '../../chat/append-message.ts';
 import { pendingOAuth, completeConsent } from './oauth.ts';
 import { builtin, serverInfo } from './config.ts';
 import { isCurrent } from './access.ts';
@@ -91,7 +96,20 @@ export class ClientController {
             .orderBy(requests.createdAt)
             .limit(50)
         : [];
+      const chats = await tx
+        .select()
+        .from(chatLinks)
+        .where(and(eq(chatLinks.channelId, channelId), isNull(chatLinks.revokedAt)))
+        .orderBy(chatLinks.createdAt);
+      const active = await activeChats(tx, channelId);
+      const sent = await chatUsage(tx, channelId);
       return clientsStatus.parse({
+        chats: chats.map((row) => ({
+          ...row,
+          active: active.some((a) => a.id === row.id),
+          used: sent.find((s) => s.id === row.id)?.used ?? 0,
+          expiresAt: row.expiresAt.toISOString(),
+        })),
         server: serverInfo,
         grants: list,
         pending: waiting.flatMap(({ request: r }) => {
@@ -125,6 +143,82 @@ export class ClientController {
   async deny(@Req() req: Request, @Param('ticket') ticket: string) {
     if (!builtin || !(await requireUser(req)).owner) throw new ForbiddenException();
     return db.transaction((tx) => completeConsent(tx, checkId(ticket)));
+  }
+  @Post('chat')
+  async admit(@Req() req: Request, @Param('channelId') channelId: string, @Body() body: unknown) {
+    const person = await requireUser(req);
+    if (!person.owner) throw new ForbiddenException();
+    const data = chatGrantRequest.extend({ connect: z.uuid().optional() }).parse(body);
+    if (builtin !== !!data.connect) throw new BadRequestException();
+    if (!serverInfo || data.issuer !== serverInfo.issuer || data.resource !== serverInfo.resource)
+      conflict();
+    const result = await db.transaction(async (tx) => {
+      const projectId = await lead(tx, person.id, channelId);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${projectId}))`);
+      const now = new Date();
+      await tx
+        .update(chatLinks)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(chatLinks.channelId, channelId),
+            isNull(chatLinks.revokedAt),
+            lt(chatLinks.expiresAt, now),
+          ),
+        );
+      const channel = await lockChannel(tx, channelId);
+      await lead(tx, person.id, channelId);
+      const expiresAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+      const link = one(
+        await tx
+          .insert(chatLinks)
+          .values({
+            projectId,
+            channelId,
+            userId: person.id,
+            issuer: data.issuer,
+            resource: data.resource,
+            clientId: data.clientId,
+            subject: data.subject,
+            name: data.name,
+            after: channel.position,
+            dailyLimit: data.dailyLimit,
+            expiresAt,
+          })
+          .returning(),
+      );
+      return data.connect ? completeConsent(tx, data.connect, link) : { ok: true };
+    });
+    notify(channelId);
+    return result;
+  }
+  @Patch('chat/:id')
+  async disconnectChat(
+    @Req() req: Request,
+    @Param('channelId') channelId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const person = await requireUser(req);
+    z.strictObject({ revoke: z.literal(true) }).parse(body);
+    await db.transaction(async (tx) => {
+      await lead(tx, person.id, channelId);
+      one(
+        await tx
+          .update(chatLinks)
+          .set({ revokedAt: new Date() })
+          .where(
+            and(
+              eq(chatLinks.channelId, channelId),
+              eq(chatLinks.id, checkId(id)),
+              isNull(chatLinks.revokedAt),
+            ),
+          )
+          .returning(),
+      );
+    });
+    notify(channelId);
+    return { ok: true };
   }
   @Post()
   async register(@Req() req: Request, @Param('channelId') channelId: string, @Body() body: unknown) {

@@ -11,6 +11,8 @@ export class ChannelFeed {
   private readonly life = inject(DestroyRef);
   readonly messages = signal<Message[]>([]);
   readonly byId = computed(() => new Map(this.messages().map((item) => [item.id, item])));
+  readonly chatPeers = signal<string[]>([]);
+  private peerExpiry?: number;
   readonly entries = signal<Entry[]>([]);
   readonly runs = signal<RunRecord[]>([]);
   private runRequest = 0;
@@ -37,6 +39,7 @@ export class ChannelFeed {
     }, 8000);
     this.life.onDestroy(() => {
       window.clearTimeout(this.reconnect);
+      window.clearTimeout(this.peerExpiry);
       window.clearInterval(fallback);
       this.socket?.close();
     });
@@ -63,6 +66,7 @@ export class ChannelFeed {
       if (event.code === 4003) {
         this.runRequest++;
         this.runs.set([]);
+        this.chatPeers.set([]);
         this.messages.set([]);
         this.entries.set([]);
         void this.ws.load();
@@ -103,11 +107,22 @@ export class ChannelFeed {
         if (this.life.destroyed) return;
         if (page.messages.length) this.messages.update((items) => [...items, ...page.messages]);
         this.entries.set(page.entries);
+        const peers = page.chatPeers.filter((c) => Date.parse(c.expiresAt) > Date.now());
+        this.chatPeers.set(peers.map((c) => c.name));
+        window.clearTimeout(this.peerExpiry);
+        if (peers.length) {
+          const end = Math.min(...peers.map((c) => Date.parse(c.expiresAt)));
+          this.peerExpiry = window.setTimeout(
+            () => void this.refresh(),
+            Math.min(2147483647, Math.max(1000, end - Date.now())),
+          );
+        }
         if (page.more) this.pending = true;
       } while (this.pending);
       this.loaded.set(true);
     } catch (error) {
       if (error instanceof HttpErrorResponse && [401, 403, 404].includes(error.status)) {
+        this.chatPeers.set([]);
         this.messages.set([]);
         this.entries.set([]);
         await this.ws.load();

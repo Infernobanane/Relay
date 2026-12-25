@@ -14,8 +14,8 @@ import {
   InvalidRequestError,
   InvalidScopeError,
 } from '@modelcontextprotocol/sdk/server/auth/errors.js';
-import { clientGrants } from '../../../../../libs/db/schema.ts';
-import { pendingLink, scopes } from '../../../../../libs/contracts/clients.ts';
+import { chatLinks, clientGrants } from '../../../../../libs/db/schema.ts';
+import { pendingLink, scopes, chatScopes, agentScopes } from '../../../../../libs/contracts/clients.ts';
 import { address } from '../../config.ts';
 import { db, type Transaction } from '../../database.ts';
 import { keep, readSecret } from '../../identity/secrets.ts';
@@ -26,7 +26,7 @@ const clientAuthMethods = ['none', 'client_secret_post', 'client_secret_basic'];
 const pending = pendingLink.extend({ challenge: z.string(), state: z.string().optional() });
 const issued = pending
   .pick({ clientId: true, subject: true, scopes: true })
-  .extend({ grantId: z.uuid() });
+  .extend({ grantId: z.uuid(), chat: z.boolean().optional() });
 const codeInfo = issued.extend({ redirectUri: z.string(), challenge: z.string() });
 const accessInfo = issued.extend({ expiresAt: z.number() });
 const secret = () => randomBytes(32).toString('base64url');
@@ -51,23 +51,29 @@ export async function pendingOAuth(tx: Transaction, ticket: string, consume = fa
   if (!item) throw new NotFoundException();
   return item;
 }
-export async function completeConsent(tx: Transaction, ticket: string, grant?: Grant) {
+export async function completeConsent(
+  tx: Transaction,
+  ticket: string,
+  grant?: Grant | typeof chatLinks.$inferSelect,
+) {
   const data = await pendingOAuth(tx, ticket, true);
   const target = new URL(data.redirectUri);
   if (data.state !== undefined) target.searchParams.set('state', data.state);
   if (grant) {
+    const chat = !('invoke' in grant);
+    const allowed = chat ? chatScopes : grant.invoke ? agentScopes : (['agents:read'] as const);
     if (
       grant.clientId !== data.clientId ||
       grant.subject !== data.subject ||
-      (grant.invoke && (!data.scopes.includes('agents:invoke') || !data.scopes.includes('results:read')))
+      allowed.some((s) => !data.scopes.includes(s))
     )
       throw new BadRequestException();
     const code = secret();
-    const requested = grant.invoke ? data.scopes : data.scopes.filter((s) => s === 'agents:read');
+    const requested = data.scopes.filter((s) => allowed.some((a) => a === s));
     await keep(
       tx,
       key('code', code),
-      { ...codeInfo.parse({ ...data, grantId: grant.id }), scopes: requested },
+      { ...codeInfo.parse({ ...data, grantId: grant.id, chat }), scopes: requested },
       after(60),
     );
     target.searchParams.set('code', code);
@@ -75,7 +81,8 @@ export async function completeConsent(tx: Transaction, ticket: string, grant?: G
   return { redirect: target.href };
 }
 async function current(tx: Transaction, data: z.infer<typeof issued>) {
-  const [grant] = await tx.select().from(clientGrants).where(eq(clientGrants.id, data.grantId));
+  const table = data.chat ? chatLinks : clientGrants;
+  const [grant] = await tx.select().from(table).where(eq(table.id, data.grantId));
   if (
     !grant ||
     grant.revokedAt ||
@@ -144,7 +151,10 @@ const provider: OAuthServerProvider = {
     )
       throw new InvalidRequestError('Invalid OAuth request');
     const requested = params.scopes?.length ? params.scopes : scopes;
-    if (!requested.includes('agents:read') || requested.some((s) => !scopes.some((v) => v === s)))
+    if (
+      (!requested.includes('agents:read') && !chatScopes.every((s) => requested.includes(s))) ||
+      requested.some((s) => !scopes.some((v) => v === s))
+    )
       throw new InvalidScopeError('Invalid OAuth request');
     const ticket = randomUUID();
     await keep(

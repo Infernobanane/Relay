@@ -117,6 +117,15 @@ export const message = z.discriminatedUnion('origin', [
     agent: z.null(),
   }),
   commonMessage.extend({
+    origin: z.literal('mcp'),
+    authorId: z.null(),
+    kind: z.null(),
+    entryId: z.null(),
+    revision: z.null(),
+    agent: z.null(),
+    files: z.array(attachment).max(0),
+  }),
+  commonMessage.extend({
     origin: z.literal('agent'),
     kind: z.null(),
     entryId: z.null(),
@@ -140,5 +149,11 @@ export const entry = z.object({
   approvedBy: z.string().nullable(),
 });
 export type Entry = z.infer<typeof entry>;
-export const feed = z.object({ messages: z.array(message), entries: z.array(entry), more: z.boolean() });
+export const chatPeer = z.object({ name: z.string(), expiresAt: z.iso.datetime() });
+export const feed = z.object({
+  chatPeers: chatPeer.array().default([]),
+  messages: z.array(message),
+  entries: z.array(entry),
+  more: z.boolean(),
+});
 export const ok = z.object({ ok: z.literal(true) });

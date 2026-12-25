@@ -425,6 +425,7 @@ test('Integriertes OAuth · Registrierung, Einwilligung, PKCE, Rotation und Wide
   await page.getByRole('button', { name: 'Anmelden' }).click();
   await expect(page.getByText('Verbindungsanfrage von Lokaler MCP-Test')).toBeVisible();
   expect((await a.read()).grants).toHaveLength(0);
+  await page.getByRole('button', { name: 'Agenten privat anfragen' }).click();
   await page.getByText('Aufträge stellen und eigene Ergebnisse abrufen').click();
   await page.getByText(/Ich bestätige diesen Zugriff/).click();
   await page.screenshot({ path: info.outputPath('oauth.png') });
@@ -449,6 +450,11 @@ test('Integriertes OAuth · Registrierung, Einwilligung, PKCE, Rotation und Wide
   const pair = schema.parse(await (await exchange(verifier)).json());
   expect((await exchange(verifier)).status()).toBe(400);
   const client = await connect(pair.access_token);
+  expect((await client.client.listTools()).tools.map((t) => t.name)).toEqual([
+    'list_agents',
+    'ask_agent',
+    'get_result',
+  ]);
   expect(await client.agents()).toMatchObject([{ name: 'Atlas', canInvoke: true }]);
   const refresh = (refresh_token: string) =>
     request.post(origin + '/oauth/token', {
@@ -464,4 +470,216 @@ test('Integriertes OAuth · Registrierung, Einwilligung, PKCE, Rotation und Wide
     ).status(),
   ).toBe(401);
   expect((await refresh(rotated.refresh_token)).status()).toBe(400);
+});
+
+test('KI-Teilnehmer · drei MCP-Clients lesen und schreiben im selben Kanal ohne Agentenprofil', async ({
+  page,
+  request,
+}, info) => {
+  const { web, room, post } = await setup(page, 0, true);
+  const a = await room('Studio');
+  const message = (body: string, kind?: string) =>
+    post(a.chat + '/messages', { clientMessageId: randomUUID(), body, kind });
+  expect((await message('Vor der Freigabe')).ok()).toBe(true);
+  const callback = 'http://127.0.0.1:53122/return';
+  await page.route(callback + '**', (route) => route.fulfill({ contentType: 'text/plain', body: 'OK' }));
+  async function join(name: string, limit = 20) {
+    const registration = await request.post(origin + '/oauth/register', {
+      data: { redirect_uris: [callback], client_name: name, token_endpoint_auth_method: 'none' },
+    });
+    const { client_id } = z.object({ client_id: z.uuid() }).parse(await registration.json());
+    const verifier = randomBytes(32).toString('base64url');
+    const params = new URLSearchParams({
+      response_type: 'code',
+      client_id,
+      redirect_uri: callback,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      resource,
+    });
+    if (name !== 'ChatGPT') params.set('scope', 'chat:read chat:write');
+    await page.goto(origin + '/oauth/authorize?' + params.toString());
+    await expect(page.getByLabel('Name im Chat')).toHaveValue(name);
+    await page.getByLabel('Nachrichten pro Tag').fill(String(limit));
+    await page.getByText(/Ich bestätige diesen Zugriff/).click();
+    if (name === 'ChatGPT') await page.screenshot({ path: info.outputPath('chat-consent.png') });
+    await page.getByRole('button', { name: 'Chat freigeben' }).click();
+    await page.waitForURL(callback + '**');
+    const code = z.string().parse(new URL(page.url()).searchParams.get('code'));
+    const token = await request.post(origin + '/oauth/token', {
+      form: {
+        client_id,
+        code,
+        redirect_uri: callback,
+        grant_type: 'authorization_code',
+        code_verifier: verifier,
+        resource,
+      },
+    });
+    const { access_token } = z
+      .object({ access_token: z.string(), scope: z.literal('chat:read chat:write') })
+      .parse(await token.json());
+    const client = await connect(access_token);
+    expect((await client.client.listTools()).tools.map((t) => t.name)).toEqual([
+      'list_chats',
+      'read_chat',
+      'send_chat_message',
+    ]);
+    const { chats } = z
+      .object({ chats: z.array(z.object({ chatId: z.uuid(), as: z.string() })) })
+      .parse((await client.call('list_chats')).structuredContent);
+    expect(chats.map((c) => c.as)).toEqual([name]);
+    const chatId = chats[0]!.chatId;
+    const read = async (after = 0) =>
+      z
+        .object({
+          messages: z.array(
+            z.strictObject({
+              author: z.string(),
+              text: z.string(),
+              origin: z.string(),
+              position: z.number(),
+              createdAt: z.string(),
+            }),
+          ),
+          after: z.number(),
+          more: z.boolean(),
+        })
+        .parse((await client.call('read_chat', { chatId, after })).structuredContent);
+    const send = (text: string, requestId = randomUUID()) =>
+      client.call('send_chat_message', { chatId, text, requestId });
+    return { read, send, chatId, client, access_token };
+  }
+  const gpt = await join('ChatGPT', 1);
+  expect((await gpt.read()).messages).toEqual([]);
+  await message('Nur für die erste KI sichtbar');
+  const claude = await join('Claude');
+  const gemini = await join('Gemini');
+  expect((await claude.read()).messages).toEqual([]);
+  expect((await gpt.client.call('read_chat', { chatId: claude.chatId })).isError).toBe(true);
+  expect(
+    (
+      await claude.client.call('send_chat_message', {
+        chatId: gpt.chatId,
+        requestId: randomUUID(),
+        text: 'Andere Identität',
+      })
+    ).isError,
+  ).toBe(true);
+  await message('Interner Auftrag', 'task');
+  await message('Wissensentwurf', 'knowledge');
+  await page.setViewportSize({ width: 1320, height: 950 });
+  await page.goto('/');
+  await expect(page.getByRole('status').filter({ hasText: 'ChatGPT · Claude · Gemini' })).toBeVisible();
+  const question = 'Wie teilen wir die Aufgaben für unser Inventar auf?';
+  await page.getByRole('textbox', { name: 'Beitrag', exact: true }).fill(question);
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  await expect(page.getByText(question, { exact: true })).toBeVisible();
+  expect((await gpt.read()).messages.map((m) => m.text)).toEqual([
+    'Nur für die erste KI sichtbar',
+    question,
+  ]);
+  const first = 'Ich entwerfe die Datenstruktur. @Claude, wie würdest du speichern?';
+  const id = randomUUID();
+  const sent = await gpt.send(first, id);
+  expect(sent.structuredContent).toMatchObject({ posted: true });
+  expect((await gpt.send(first, id)).structuredContent).toEqual(sent.structuredContent);
+  expect((await gpt.send('Anderer Text', id)).isError).toBe(true);
+  expect((await gpt.send('Zu viel')).content).toEqual([{ type: 'text', text: 'DAILY_LIMIT' }]);
+  const reply = await claude.read();
+  expect(reply.messages.map((m) => m.text)).toEqual([question, first]);
+  expect(reply.messages[1]).toMatchObject({ origin: 'mcp', author: 'ChatGPT' });
+  await claude.send('Ich speichere Gegenstands-ID und Anzahl pro Stapel. @Gemini, was testen wir?');
+  expect((await gemini.read(reply.after)).messages.map((m) => m.author)).toEqual(['Claude']);
+  const last = 'Ich teste Stapelgrenzen, leere Plätze und das Laden älterer Spielstände.';
+  await gemini.send(last);
+  await expect(page.getByText(last, { exact: true })).toBeVisible();
+  await expect(page.getByText('KI · MCP', { exact: true })).toHaveCount(3);
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+  await page.screenshot({ path: info.outputPath('ki-chat.png') });
+  await page.setViewportSize({ width: 375, height: 844 });
+  await expect(page.getByText(last, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByText(last, { exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByText(last, { exact: true })).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('ki-chat-mobile.png') });
+  expect((await web.get(api + a.chat + '/runs')).ok()).toBe(true);
+  expect(await (await web.get(api + a.chat + '/runs')).json()).toEqual([]);
+  await page.goto('/settings/mcp-clients');
+  await page
+    .locator('section.panel')
+    .filter({ hasText: 'ChatGPT' })
+    .getByRole('button', { name: 'Chat-Zugriff widerrufen' })
+    .click();
+  await page.getByRole('button', { name: 'Trennung bestätigen' }).click();
+  await expect(page.getByRole('heading', { name: 'ChatGPT', exact: true })).toHaveCount(0);
+  expect(
+    (await request.get(resource, { headers: { Authorization: 'Bearer ' + gpt.access_token } })).status(),
+  ).toBe(401);
+  expect((await claude.read()).messages.at(-1)?.text).toBe(last);
+});
+
+test('KI-Teilnehmer · externe Anmeldung trennt Kanäle, Leseseiten und neue Freigaben', async ({
+  page,
+}) => {
+  const { room, sign, post, patch } = await setup(page, 0);
+  const a = await room('Nord'),
+    b = await room('Süd');
+  async function grant() {
+    const response = await post(a.path + '/chat', {
+      issuer,
+      resource,
+      clientId: 'north',
+      subject: 'pat',
+      name: 'Claude',
+      dailyLimit: 5,
+      confirm: true,
+    });
+    expect(response.ok()).toBe(true);
+    return (await a.read()).chats[0]!.id;
+  }
+  const chatId = await grant();
+  const client = await connect(await sign({ scope: 'chat:read chat:write' }));
+  const reader = await connect(await sign({ scope: 'chat:read' }));
+  expect((await reader.client.listTools()).tools.map((t) => t.name)).toEqual([
+    'list_chats',
+    'read_chat',
+  ]);
+  expect((await reader.call('list_chats')).structuredContent).toMatchObject({
+    chats: [{ chatId, canPost: false }],
+  });
+  const other = await connect(await sign({ scope: 'chat:read chat:write', sub: 'alex' }));
+  expect((await other.call('list_chats')).structuredContent).toEqual({ chats: [] });
+  expect((await other.call('read_chat', { chatId })).isError).toBe(true);
+  const send = async (chat: string, body: string) => {
+    expect((await post(chat + '/messages', { clientMessageId: randomUUID(), body })).ok()).toBe(true);
+  };
+  await send(b.chat, 'Nur im anderen Projekt');
+  const long = 'Ä'.repeat(5000);
+  await send(a.chat, long);
+  await send(a.chat, long + ' Ende');
+  const first = (await client.call('read_chat', { chatId })).structuredContent;
+  expect(first).toMatchObject({ messages: [{ text: long }], more: true });
+  const { after } = z.object({ after: z.number() }).parse(first);
+  expect((await reader.call('read_chat', { chatId, after })).structuredContent).toMatchObject({
+    messages: [{ text: long + ' Ende' }],
+    more: false,
+  });
+  const denied = await patch(b.path + '/chat/' + chatId, { revoke: true });
+  expect(denied.status()).toBe(404);
+  expect((await patch(a.path + '/chat/' + chatId, { revoke: true })).ok()).toBe(true);
+  await send(a.chat, 'Während der Trennung');
+  const renewed = await grant();
+  expect(renewed).not.toBe(chatId);
+  expect((await client.call('read_chat', { chatId })).isError).toBe(true);
+  expect((await client.call('read_chat', { chatId: renewed })).structuredContent).toMatchObject({
+    messages: [],
+  });
+  await send(a.chat, 'Nach der Freigabe');
+  expect((await client.call('read_chat', { chatId: renewed })).structuredContent).toMatchObject({
+    messages: [{ text: 'Nach der Freigabe' }],
+  });
 });

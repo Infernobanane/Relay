@@ -10,6 +10,15 @@
         <span class="truncate">{{ channel().name }}</span>
       </h1>
       <div class="inline-row">
+        @if (ws.person()?.owner && ws.lead() && !feed.chatPeers().length) {
+          <a
+            class="icon"
+            routerLink="/settings/mcp-clients"
+            title="KI mit dem Chat verbinden"
+            aria-label="KI mit dem Chat verbinden"
+            ><svg lucideBot
+          /></a>
+        }
         <button
           class="icon"
           aria-label="Kanal durchsuchen"
@@ -42,6 +51,18 @@
         <svg lucideImages />Medien
       </button>
     </nav>
+    @if (feed.chatPeers().length) {
+      <div class="participants" role="status">
+        <svg lucideBot aria-hidden="true" />
+        <div>
+          <strong>{{ feed.chatPeers().join(' · ') }}</strong>
+          <span>Diese KI-Teilnehmer können neue Chattexte lesen und antworten.</span>
+        </div>
+        @if (ws.lead()) {
+          <a routerLink="/settings/mcp-clients">Verwalten</a>
+        }
+      </div>
+    }
     @if (searching()) {
       <div class="p-3">
         <input
@@ -68,7 +89,7 @@
             <relay-avatar [person]="item.person" />
           } @else {
             <div class="avatar" aria-hidden="true">
-              @if (item.agent) {
+              @if (item.agent || item.origin === 'mcp') {
                 <svg lucideBot />
               } @else {
                 {{ item.author.charAt(0).toUpperCase() }}
@@ -78,7 +99,11 @@
           <div class="min-w-0 flex-1">
             <div class="inline-row flex-wrap">
               <strong>{{ item.author }}</strong>
-              @if (item.agent) {
+              @if (item.origin === 'mcp') {
+                <span class="agent-badge" title="Externer Teilnehmer mit vom Owner vergebenem Namen"
+                  >KI · MCP</span
+                >
+              } @else if (item.agent) {
                 <span class="agent-badge">Agent · {{ modelName(item.agent.model) }}</span>
               }
               <time class="small">{{ item.createdAt | date: 'dd.MM.yyyy, HH:mm' }}</time>

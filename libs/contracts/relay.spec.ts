@@ -7,6 +7,8 @@ await test('Nur der Server kann Herkunft und Aufruf einer Nachricht setzen', () 
   for (const extra of [
     { origin: 'human' },
     { origin: 'agent' },
+    { origin: 'mcp' },
+    { chatLinkId: randomUUID() },
     { jobId: randomUUID() },
     { agent: {} },
     { author: 'Atlas' },
