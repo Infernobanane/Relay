@@ -101,7 +101,7 @@ export async function readMessages(actor: Principal, data: z.infer<typeof readCh
       .select({
         position: messages.position,
         origin: messages.origin,
-        author: sql<string>`coalesce(${links.name},${user.name},${agentVersions.name})`,
+        author: sql<string>`coalesce(${links.name},${user.name},${agentVersions.name},'ChatGPT')`,
         text: messages.body,
         createdAt: messages.createdAt,
       })

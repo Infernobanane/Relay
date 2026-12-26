@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import {
   Controller,
@@ -15,6 +16,8 @@ import type { Request } from 'express';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   apiProvider,
+  openAiModels,
+  openAiModel,
   catalog,
   liveProvider,
   type LiveProvider,
@@ -130,21 +133,55 @@ export class IntegrationsController {
   ) {
     return change((await owner(req)).id, project, liveProvider.parse(key));
   }
+  @Post('openai/models')
+  async models(@Req() req: Request) {
+    await owner(req);
+    const { value, version } = await db.transaction(async (tx) => {
+      await lockBook(tx, 'live');
+      return { value: await credential(tx, 'openai'), version: await keyVersion(tx, 'openai') };
+    });
+    if (!value || !version) throw new BadRequestException();
+    try {
+      const result = await fetch('https://api.openai.com/v1/models', {
+        headers: new Headers({ Authorization: 'Bearer ' + value }),
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error',
+      });
+      if (!result.ok) throw new Error();
+      const { data } = z
+        .object({ data: z.array(z.object({ id: z.string() })) })
+        .parse(await result.json());
+      const models = openAiModels
+        .min(1)
+        .parse(
+          [...new Set(data.map((m) => m.id).filter((id) => openAiModel.safeParse(id).success))]
+            .sort()
+            .slice(0, 500),
+        );
+      await keep(db, 'api:models:' + version, models, new Date(Date.now() + 3600000));
+      return models;
+    } catch {
+      throw new BadGatewayException();
+    }
+  }
+
   @Post('test/:provider')
   async test(@Req() req: Request, @Param('provider') key: string) {
-    await owner(req);
     const provider = apiProvider.parse(key);
+    if (provider === 'openai') {
+      await this.models(req);
+      return { ok: true };
+    }
+    await owner(req);
     const value = await db.transaction((tx) => credential(tx, provider));
     if (!value) throw new BadRequestException();
     const model = catalog[provider].model;
     const url = {
-      openai: 'https://api.openai.com/v1/models/',
       anthropic: 'https://api.anthropic.com/v1/models/',
       gemini: 'https://generativelanguage.googleapis.com/v1beta/models/',
     }[provider];
     const headers = new Headers();
-    if (provider === 'openai') headers.set('Authorization', 'Bearer ' + value);
-    else if (provider === 'gemini') headers.set('x-goog-api-key', value);
+    if (provider === 'gemini') headers.set('x-goog-api-key', value);
     else {
       headers.set('x-api-key', value);
       headers.set('anthropic-version', '2023-06-01');

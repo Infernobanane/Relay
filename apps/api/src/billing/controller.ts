@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { notifyAgents } from '../chat/live.ts';
+import { readSecret } from '../identity/secrets.ts';
 import { grant, keyVersion } from '../providers/connection.ts';
 import {
   catalog,
   liveProvider,
   providerStatus,
+  openAiModel,
+  openAiModels,
   type Provider,
 } from '../../../../libs/contracts/providers.ts';
 import {
@@ -74,6 +77,7 @@ import {
 
 const range = z.strictObject({
   provider: liveProvider.optional(),
+  openaiModel: openAiModel.optional(),
   book,
   month: month.optional(),
   channelId: id,
@@ -104,8 +108,28 @@ export class BillingController {
     const person = await requireUser(req);
     return db.transaction(async (tx) => {
       ensureLead(await projectRole(person.id, projectId, tx));
+      const version = await keyVersion(tx, provider);
+      const models =
+        provider === 'openai' && version
+          ? (
+              await tx
+                .select({ model: prices.model })
+                .from(prices)
+                .where(
+                  and(
+                    eq(prices.book, 'live'),
+                    eq(prices.provider, provider),
+                    eq(prices.keyVersion, version),
+                    isNull(prices.retiredAt),
+                    sql`${prices.validFrom} <= now() and ${prices.validUntil} > now()`,
+                  ),
+                )
+                .orderBy(prices.model)
+            ).map((p) => p.model)
+          : [];
       return providerStatus.parse({
-        configured: !!(await keyVersion(tx, provider)),
+        ...(models.some((m) => m !== catalog.openai.model) ? { models } : {}),
+        configured: !!version,
         priced: !!(await activePrice(tx, 'live', provider)),
         enabled: !!(await grant(tx, projectId, provider)),
       });
@@ -155,7 +179,16 @@ export class BillingController {
     const live = provider !== 'simulation';
     const ledger = live ? 'live' : 'simulation';
     if (provider === 'mcp') throw new BadRequestException();
-    const { projectId, ...rates } = z.object({ projectId: id.optional() }).passthrough().parse(body);
+    const {
+      projectId,
+      openaiModel: requested,
+      ...rates
+    } = z
+      .object({ projectId: id.optional(), openaiModel: openAiModel.optional() })
+      .passthrough()
+      .parse(body);
+    if (requested && provider !== 'openai') throw new BadRequestException();
+    const model = requested ?? catalog[provider].model;
     const data = live ? liveTariff.parse(rates) : tariff.parse(body);
     const validUntil = new Date(data.validUntil);
     if (validUntil <= new Date()) throw new BadRequestException();
@@ -167,15 +200,29 @@ export class BillingController {
       await lockBook(tx, ledger);
       const version = live ? await keyVersion(tx, provider) : 'local';
       if (!version) throw new BadRequestException();
+      if (
+        requested &&
+        requested !== catalog.openai.model &&
+        !(await activePrice(tx, 'live', 'openai', requested)) &&
+        !(await readSecret(tx, 'api:models:' + version, openAiModels))?.includes(requested)
+      )
+        throw new BadRequestException();
       await tx
         .update(prices)
         .set({ retiredAt: new Date() })
-        .where(and(eq(prices.book, ledger), eq(prices.provider, provider), isNull(prices.retiredAt)));
+        .where(
+          and(
+            eq(prices.book, ledger),
+            eq(prices.provider, provider),
+            eq(prices.model, model),
+            isNull(prices.retiredAt),
+          ),
+        );
       await tx.insert(prices).values({
         ...data,
         book: ledger,
         provider,
-        model: catalog[provider].model,
+        model,
         source: catalog[provider].pricing,
         validUntil,
         maxOutput: catalog[provider].maxOutput,
@@ -330,7 +377,14 @@ export class BillingController {
               .where(where)
               .orderBy(desc(holds.createdAt))
           : [];
-        const active = await activePrice(tx, ledger, data.provider);
+        const active = await activePrice(
+          tx,
+          ledger,
+          data.provider,
+          ledger === 'live' && (data.provider ?? 'openai') === 'openai'
+            ? (data.openaiModel ?? catalog.openai.model)
+            : undefined,
+        );
         const control = one(
           await tx.select().from(billingControls).where(eq(billingControls.book, ledger)),
         );

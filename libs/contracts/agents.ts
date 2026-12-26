@@ -5,7 +5,7 @@ import { toolSource } from './mcp.ts';
 import { stepKey } from './plans.ts';
 import { amount, quote } from './billing.ts';
 
-import { catalog, connection, provider, type Provider } from './providers.ts';
+import { catalog, connection, openAiModel, provider, type Provider } from './providers.ts';
 
 export const testConnection = connection('simulation');
 export const openAIConnection = connection('openai');
@@ -22,7 +22,7 @@ function info<K extends Provider>(key: K) {
 }
 export const connectionInfo = z.discriminatedUnion('key', [
   info('simulation'),
-  info('openai'),
+  info('openai').extend({ model: openAiModel }),
   info('anthropic'),
   info('gemini'),
   info('mcp'),
@@ -36,6 +36,7 @@ const text = (limit: number) =>
     .refine((value) => !value.includes('\0'));
 export const agentDraft = z.strictObject({
   provider: provider.optional(),
+  openaiModel: openAiModel.optional(),
   name: text(32),
   instructions: text(2000),
   lead: z.boolean(),
@@ -43,7 +44,7 @@ export const agentDraft = z.strictObject({
 export const agentChange = agentDraft
   .extend({ version: revision, active: z.boolean() })
   .refine((value) => value.active || !value.lead);
-export const agentProfile = agentDraft.omit({ provider: true }).extend({
+export const agentProfile = agentDraft.omit({ provider: true, openaiModel: true }).extend({
   id,
   version: revision,
   active: z.boolean(),

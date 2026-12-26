@@ -8,12 +8,13 @@ import {
   providerStatus,
   type Provider,
 } from '../../../../../libs/contracts/providers';
+import { Dropdown } from '../shared/dropdown';
 import { Workspace } from '../shared/workspace';
 import { failure } from '../shared/api';
 
 @Component({
   selector: 'relay-agent-editor',
-  imports: [FormsModule, LucideCrown, LucideX],
+  imports: [Dropdown, FormsModule, LucideCrown, LucideX],
   templateUrl: './agent-editor.html',
 })
 export class AgentEditor {
@@ -27,6 +28,8 @@ export class AgentEditor {
   protected readonly catalog = catalog;
   protected readonly provider = signal<AgentProfile['connection']['key']>('simulation');
   protected readonly ready = signal<Provider[]>([]);
+  protected readonly openaiModel = signal<string>(catalog.openai.model);
+  protected readonly models = signal<{ id: string; name: string }[]>([]);
   private ticket = 0;
   protected readonly name = signal('');
   protected readonly instructions = signal('');
@@ -38,6 +41,9 @@ export class AgentEditor {
     this.original.set(agent);
     this.provider.set(agent?.connection.key ?? 'simulation');
     this.ready.set([]);
+    const current = agent?.connection.key === 'openai' ? agent.connection.model : undefined;
+    this.models.set([]);
+    this.openaiModel.set(current ?? catalog.openai.model);
     const ticket = ++this.ticket;
     const project = this.ws.active();
     if (project)
@@ -45,8 +51,18 @@ export class AgentEditor {
         void this.ws.api
           .request('projects/' + project.id + '/providers/' + key, providerStatus)
           .then((s) => {
-            if (ticket === this.ticket && s.enabled && s.priced && s.configured)
-              this.ready.update((keys) => [...keys, key]);
+            if (ticket !== this.ticket || !s.enabled || !s.priced || !s.configured) return;
+            if (key === 'openai') {
+              const ids = s.models ?? [catalog.openai.model];
+              this.openaiModel.set(current ?? ids[0] ?? catalog.openai.model);
+              this.models.set(
+                [...new Set([...ids, ...(current ? [current] : [])])].map((id) => ({
+                  id,
+                  name: ids.includes(id) ? id : id + ' · Tarif fehlt',
+                })),
+              );
+            }
+            this.ready.update((keys) => [...keys, key]);
           })
           .catch(() => undefined);
       }
@@ -72,6 +88,7 @@ export class AgentEditor {
       const draft = {
         name: this.name(),
         provider: this.provider(),
+        ...(this.provider() === 'openai' ? { openaiModel: this.openaiModel() } : {}),
         instructions: this.instructions(),
         lead: this.active() && this.lead(),
       };

@@ -1,3 +1,4 @@
+import { desktopFeed, modelId } from './desktop.ts';
 import * as z from 'zod/v4';
 export const id = z.uuid();
 export const role = z.enum(['lead', 'developer', 'guest']);
@@ -72,6 +73,7 @@ export const draft = z
   .strictObject({
     clientMessageId: id,
     body: z.string().trim().max(10000),
+    desktopId: id.optional(),
     files: z.array(id).max(6).default([]),
     kind: kind.optional(),
     entryId: id.optional(),
@@ -79,6 +81,7 @@ export const draft = z
   })
   .refine(
     (value) =>
+      (!value.desktopId || (!value.kind && !value.files.length)) &&
       (!!value.body || value.files.length > 0) &&
       (!value.kind || !!value.body) &&
       !!value.entryId === !!value.revision &&
@@ -117,6 +120,16 @@ export const message = z.discriminatedUnion('origin', [
     agent: z.null(),
   }),
   commonMessage.extend({
+    origin: z.literal('desktop'),
+    desktopModel: modelId,
+    authorId: z.null(),
+    kind: z.null(),
+    entryId: z.null(),
+    revision: z.null(),
+    agent: z.null(),
+    files: z.array(attachment).max(0),
+  }),
+  commonMessage.extend({
     origin: z.literal('mcp'),
     authorId: z.null(),
     kind: z.null(),
@@ -151,6 +164,7 @@ export const entry = z.object({
 export type Entry = z.infer<typeof entry>;
 export const chatPeer = z.object({ name: z.string(), expiresAt: z.iso.datetime() });
 export const feed = z.object({
+  desktop: desktopFeed.nullable().default(null),
   chatPeers: chatPeer.array().default([]),
   messages: z.array(message),
   entries: z.array(entry),

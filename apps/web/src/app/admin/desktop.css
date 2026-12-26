@@ -1,0 +1,54 @@
+.panel {
+  border-top: 3px solid var(--accent);
+}
+.status,
+a,
+summary {
+  color: var(--accent);
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+ol {
+  list-style: decimal;
+  padding-left: 1.2rem;
+}
+li {
+  margin-block: 0.8rem;
+  line-height: 1.5;
+}
+.command,
+.tools {
+  background: var(--bg);
+  padding: 0.8rem;
+  margin-block: 0.6rem;
+  border-radius: 0.65rem;
+  display: block;
+}
+label,
+input:not([type='checkbox']),
+textarea {
+  width: 100%;
+}
+label.inline-row {
+  align-items: flex-start;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+fieldset {
+  min-width: 0;
+}
+legend {
+  font-weight: 600;
+}
+.tools {
+  max-height: 14rem;
+  overflow: auto;
+}
+.tools label {
+  padding: 0.35rem 0;
+}
+a {
+  text-decoration: underline;
+}

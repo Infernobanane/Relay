@@ -765,6 +765,60 @@ test('Budgets · Stopp, Tarifablauf, ungeklärte Kosten und Monatswechsel', asyn
   expect(units((await report()).project!.spent)).toBe(0n);
 });
 
+test('OpenAI · Schlüsselbezogene Modellwahl, eigene Tarife und Profilversionen', async ({ page }) => {
+  const { lead, base, chat, task, agent } = await setup(page, 0, 'Atlas', 'only-an-e2e-fixture');
+  const edit = (path: string, data: unknown) => lead.patch(api + path, { data, headers });
+  const price = {
+    validUntil: new Date(Date.now() + 86400000).toISOString(),
+    inputRate: '2',
+    cachedRate: '1',
+    outputRate: '8',
+  };
+  const path = 'billing/providers/openai';
+  const openaiModel = 'gpt-fixture';
+  expect((await edit(path, { ...price, openaiModel })).status()).toBe(400);
+  expect((await edit(path, price)).ok()).toBe(true);
+  expect((await edit(base + '/openai', { enabled: true })).ok()).toBe(true);
+  await page.goto('/settings/billing?provider=openai');
+  await page.getByRole('button', { name: 'Modelle abrufen' }).click();
+  await page.getByRole('combobox', { name: 'Modell für den Tarif' }).click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(2);
+  await page.getByRole('option', { name: openaiModel }).click();
+  await expect(page.getByText(/Kein aktiver Modelltarif/).first()).toBeVisible();
+  expect((await edit(path, { ...price, openaiModel: 'gpt-unknown' })).status()).toBe(400);
+  expect((await edit('billing/providers/gemini', { ...price, openaiModel })).status()).toBe(400);
+  expect((await edit(path, { ...price, openaiModel, outputRate: '12' })).ok()).toBe(true);
+  await page.getByRole('button', { name: /Atlas Simulation .*bearbeiten/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('option[value="openai"]')).toBeEnabled();
+  await dialog.getByRole('combobox', { name: 'Modell', exact: true }).selectOption('openai');
+  await dialog.getByRole('combobox', { name: 'OpenAI-Modell' }).click();
+  await dialog.getByRole('option', { name: openaiModel }).click();
+  await dialog.getByRole('button', { name: 'Änderungen speichern' }).click();
+  await expect(dialog).toHaveCount(0);
+  const draft = agentPreview.parse(
+    await (
+      await post(lead, chat + '/entries/' + task.id + '/preview', {
+        profileId: agent.id,
+        version: 2,
+        sourceIds: [],
+        revision: 1,
+      })
+    ).json(),
+  );
+  expect(draft.profile.connection.model).toBe(openaiModel);
+  expect(draft.quote.model).toBe(openaiModel);
+  expect(units(draft.quote.outputRate)).toBe(units('12'));
+  const original = usage.parse(
+    await (await lead.get(api + base + '/usage?book=live&channelId=' + chat.split('/')[1])).json(),
+  );
+  expect(original.price?.model).toBe('gpt-4.1-mini-2025-04-14');
+  expect(units(original.price!.outputRate)).toBe(units('8'));
+  instance.mockOpenAI = 'new-e2e-fixture';
+  await instance.restart(0);
+  expect((await edit(path, { ...price, openaiModel })).status()).toBe(400);
+});
+
 test('OpenAI · Freigabe, 0 USD, bewusster Versand, Abrechnung und Schlüsselwechsel', async ({
   page,
 }, info) => {

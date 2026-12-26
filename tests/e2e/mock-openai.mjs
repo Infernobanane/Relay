@@ -3,9 +3,22 @@ globalThis.fetch = async (target, init) => {
   const url = String(target);
   if (!init.body && init.headers instanceof Headers && init.redirect === 'error') {
     const h = init.headers;
+    if (
+      url === 'https://api.openai.com/v1/models' &&
+      h.get('authorization') === 'Bearer ' + process.env.RELAY_OPENAI_API_KEY
+    )
+      return Response.json({
+        data: [
+          'gpt-4.1-mini-2025-04-14',
+          'gpt-fixture',
+          'gpt-fixture',
+          'gpt-image-1',
+          'gpt-realtime',
+          'tts-1',
+          'bad/value',
+        ].map((id) => ({ id })),
+      });
     const valid =
-      (url === 'https://api.openai.com/v1/models/gpt-4.1-mini-2025-04-14' &&
-        h.get('authorization') === 'Bearer ' + process.env.RELAY_OPENAI_API_KEY) ||
       (url === 'https://api.anthropic.com/v1/models/claude-haiku-4-5-20251001' &&
         h.get('x-api-key') === process.env.RELAY_ANTHROPIC_API_KEY &&
         h.get('anthropic-version') === '2023-06-01') ||

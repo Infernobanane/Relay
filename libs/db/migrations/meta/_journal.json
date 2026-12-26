@@ -113,6 +113,13 @@
       "when": 1798240286256,
       "tag": "0015_mcp_channel_participants",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798243912823,
+      "tag": "0016_desktop_chat",
+      "breakpoints": true
     }
   ]
 }

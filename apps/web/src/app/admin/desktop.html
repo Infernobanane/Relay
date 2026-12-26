@@ -1,0 +1,165 @@
+<section class="panel stack">
+  <div class="between flex-wrap gap-2">
+    <h2 class="inline-row"><svg lucideMonitor />ChatGPT im Kanal</h2>
+    <strong class="status">#{{ ws.selected()?.name }}</strong>
+  </div>
+  @if (data(); as info) {
+    @if (info.device; as device) {
+      <div class="between flex-wrap">
+        <span>{{ device.online ? 'Relay Desktop verbunden' : 'Relay Desktop offline' }}</span>
+        <button class="secondary" [disabled]="busy()" (click)="load()">Gerät aktualisieren</button>
+      </div>
+      <div>
+        <p class="small">Modell deines ChatGPT-Kontos</p>
+        <relay-dropdown
+          label="ChatGPT-Modell"
+          [items]="device.models"
+          [value]="model"
+          [disabled]="busy() || device.busy"
+          (changed)="model = $event; confirmed = false"
+        />
+      </div>
+      <label
+        >Anweisungen für ChatGPT
+        <textarea
+          [(ngModel)]="instructions"
+          (ngModelChange)="confirmed = false"
+          maxlength="2000"
+          rows="2"
+          placeholder="Optional, z. B. antworte kurz und auf Deutsch."
+        ></textarea>
+      </label>
+      @if (device.tools.length) {
+        <fieldset>
+          <legend>MCP-Werkzeuge</legend>
+          <p class="small">
+            Wähle bis zu 24 Werkzeuge aus. Vor jedem Aufruf prüfst du die Argumente im Chat. Das Ergebnis
+            wird an OpenAI gesendet.
+          </p>
+          <div class="tools">
+            @for (tool of device.tools; track tool.id) {
+              <label class="inline-row">
+                <input
+                  type="checkbox"
+                  [checked]="enabled().includes(tool.id)"
+                  [disabled]="(!enabled().includes(tool.id) && enabled().length >= 24) || device.busy"
+                  (change)="toggle(tool.id)"
+                />
+                <span>{{ tool.server }} · {{ tool.name }}</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+      } @else {
+        <p class="small">
+          Keine MCP-Werkzeuge verbunden. Du kannst direkt mit ChatGPT schreiben oder auf dem Rechner
+          MCP-Server in der Datei mcp.json ergänzen.
+          <a
+            href="https://github.com/Infernobanane/Relay/blob/main/docs/RELAY-DESKTOP.md#mcp-werkzeuge-einrichten"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Anleitung mit Beispiel</a
+          >
+        </p>
+      }
+      @if (device.busy) {
+        <p role="status">Beende zuerst die laufende Anfrage im Kanal.</p>
+      } @else {
+        <label class="inline-row">
+          <input type="checkbox" [(ngModel)]="confirmed" />
+          <span
+            >Ich erlaube die Übermittlung neuer Chattexte und Anzeigenamen ab Freigabe, der Anweisungen
+            und ausgewählter Werkzeugbeschreibungen an OpenAI. Meine Chatnachrichten starten
+            standardmäßig eine Antwort. Alle im Kanal sehen die Antwort.</span
+          >
+        </label>
+        <p class="small">
+          Dein ChatGPT-Kontingent und ggf. dort erlaubte Credits gelten.
+          <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer"
+            >Nutzung bei ChatGPT prüfen ↗</a
+          >
+        </p>
+      }
+      <div class="inline-row flex-wrap">
+        @if (!device.busy) {
+          <button
+            class="primary"
+            [disabled]="!confirmed || busy() || !model"
+            (click)="load('configure')"
+          >
+            {{ device.model ? 'Auswahl speichern' : 'ChatGPT aktivieren' }}
+          </button>
+        }
+        @if (device.model) {
+          <a routerLink="/">Zum Chat</a>
+          <button class="secondary" [disabled]="busy() || device.busy" (click)="confirm = 'reset'">
+            Kontext zurücksetzen
+          </button>
+        }
+        <button class="secondary danger" [disabled]="busy()" (click)="confirm = 'revoke'">
+          Gerät trennen
+        </button>
+      </div>
+      @if (confirm) {
+        <p>
+          {{
+            confirm === 'reset'
+              ? 'ChatGPT berücksichtigt nur noch künftige Nachrichten.'
+              : 'Der Rechner verliert den Kanalzugriff. Laufende Anfragen werden gestoppt.'
+          }}
+          Der Chatverlauf bleibt erhalten.
+        </p>
+        <div class="inline-row">
+          <button class="secondary danger" (click)="load(confirm)" [disabled]="busy()">
+            Bestätigen
+          </button>
+          <button (click)="confirm = ''">Abbrechen</button>
+        </div>
+      }
+    } @else {
+      <p>
+        Schreibe direkt mit ChatGPT und nutze Programme auf deinem Rechner über MCP. Dafür brauchst du
+        einen unterstützten ChatGPT-Plan und Relay Desktop.
+        <a
+          href="https://github.com/Infernobanane/Relay/blob/main/docs/RELAY-DESKTOP.md"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Anleitung für MCP und Cloudflare</a
+        >
+      </p>
+      <details [open]="!!code()">
+        <summary>Rechner verbinden</summary>
+        <ol>
+          <li>
+            Öffne das Relay-Repository auf deinem Rechner. Installiere mit Node.js 24 einmalig die
+            Abhängigkeiten über <code>npm ci</code>.
+          </li>
+          <li>
+            Starte Relay Desktop und melde dich im lokalen Browser bei ChatGPT an.
+            <code class="command">npm run desktop -- "{{ info.endpoint }}"</code>
+          </li>
+          <li>
+            Erzeuge den Code und gib ihn in Relay Desktop ein. Gib ihn nur auf deinem eigenen Rechner
+            ein.
+          </li>
+        </ol>
+        @if (code()) {
+          <label
+            >Einmalcode · 10 Minuten gültig<input readonly [value]="code()" #key (click)="key.select()"
+          /></label>
+          <p class="small" role="status">Warte auf die Kopplung …</p>
+        } @else {
+          <button class="primary" [disabled]="busy()" (click)="load('pair')">
+            Einmalcode erstellen
+          </button>
+        }
+      </details>
+    }
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (error()) {
+    <p role="alert" class="danger">{{ error() }}</p>
+  }
+</section>

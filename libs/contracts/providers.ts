@@ -6,13 +6,27 @@ export const liveProvider = z.enum([...apiProvider.options, 'mcp']);
 export type LiveProvider = z.infer<typeof liveProvider>;
 export const provider = z.enum(['simulation', ...liveProvider.options]);
 export type Provider = z.infer<typeof provider>;
+// Candidate text models only. The key-specific catalog and an active tariff
+// are checked server-side before a new model can be assigned.
+export const openAiModel = z
+  .string()
+  .max(128)
+  .regex(/^(?:(?:chat)?gpt-[a-zA-Z0-9._-]+|o[1-9][a-zA-Z0-9._-]*)$/)
+  .refine(
+    (id) =>
+      !/(audio|image|video|transcribe|realtime|embedding|moderation|search|tts|diarize|deep-research)/i.test(
+        id,
+      ),
+  );
+export const openAiModels = z.array(openAiModel).max(500);
 export const providerStatus = z.strictObject({
   configured: z.boolean(),
   priced: z.boolean(),
+  models: openAiModels.optional(),
   enabled: z.boolean(),
 });
 
-// Only these fixed text models can be selected. Credentials never enter the catalog.
+// Defaults for existing profiles. Credentials never enter the catalog.
 export const catalog = {
   mcp: {
     name: 'MCP-Modell',

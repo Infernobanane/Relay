@@ -19,6 +19,7 @@ import { draft } from '../../../../libs/contracts/relay.ts';
 import { db } from '../database.ts';
 import { channelAccess, ensureWriter, ensureLead, one, conflict } from '../access/permissions.ts';
 import { requireUser } from '../identity/auth.ts';
+import { publicState, queue } from '../desktop/channel.ts';
 import { activeChats } from '../mcp/server/chat.ts';
 import { notify } from './live.ts';
 import { blockWaiting, stepName } from '../orchestration/planning.ts';
@@ -35,7 +36,8 @@ export class ChatController {
     @Query('after') cursor: unknown,
   ) {
     const after = z.coerce.number().int().min(0).max(2147483647).default(0).parse(cursor);
-    await channelAccess((await requireUser(req)).id, channelId);
+    const viewer = await requireUser(req);
+    await channelAccess(viewer.id, channelId);
     const page = await db
       .select({
         id: messages.id,
@@ -44,7 +46,8 @@ export class ChatController {
         createdAt: messages.createdAt,
         origin: messages.origin,
         authorId: messages.userId,
-        author: sql<string>`coalesce(${user.name}, ${agentVersions.name},${chatLinks.name})`,
+        desktopModel: messages.desktopModel,
+        author: sql<string>`coalesce(${user.name}, ${agentVersions.name},${chatLinks.name},'ChatGPT')`,
         agent: {
           jobId: jobs.id,
           profileId: runSteps.profileId,
@@ -117,6 +120,7 @@ export class ChatController {
       .where(eq(entries.channelId, channelId))
       .orderBy(entries.createdAt);
     return {
+      desktop: await publicState(channelId, viewer.id),
       chatPeers: (await activeChats(db, channelId)).map(({ name, expiresAt }) => ({ name, expiresAt })),
       messages: rows.map((row) => ({
         ...row,
@@ -141,7 +145,8 @@ export class ChatController {
   @Post()
   async post(@Req() req: Request, @Param('channelId') channelId: string, @Body() body: unknown) {
     const data = draft.parse(body);
-    const { id: userId } = await requireUser(req);
+    const person = await requireUser(req);
+    const userId = person.id;
     ensureWriter((await channelAccess(userId, channelId)).role);
     const result = await db.transaction(async (tx) => {
       const channel = await lockChannel(tx, channelId);
@@ -164,6 +169,7 @@ export class ChatController {
         { origin: 'human', userId, clientMessageId: data.clientMessageId },
         data.body,
       );
+      if (data.desktopId) await queue(tx, person, channel.id, data.desktopId, message.position);
       if (data.files.length) {
         const files = await tx
           .update(attachments)

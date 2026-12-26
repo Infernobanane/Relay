@@ -1,3 +1,5 @@
+import type * as z from 'zod/v4';
+import type { desktopFeed } from '../../../../../libs/contracts/desktop';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { type Entry, type Message, feed } from '../../../../../libs/contracts/relay';
@@ -13,6 +15,9 @@ export class ChannelFeed {
   readonly byId = computed(() => new Map(this.messages().map((item) => [item.id, item])));
   readonly chatPeers = signal<string[]>([]);
   private peerExpiry?: number;
+  readonly desktop = signal<z.infer<typeof desktopFeed> | null>(null);
+  readonly respond = signal(true);
+  private checked = 0;
   readonly entries = signal<Entry[]>([]);
   readonly runs = signal<RunRecord[]>([]);
   private runRequest = 0;
@@ -31,6 +36,7 @@ export class ChannelFeed {
     this.connect();
     void this.refresh();
     const fallback = window.setInterval(() => {
+      if (this.online() && this.desktop() && Date.now() - this.checked > 12000) void this.refresh();
       if (!this.online()) {
         void this.refresh();
         void this.refreshRuns();
@@ -66,6 +72,7 @@ export class ChannelFeed {
       if (event.code === 4003) {
         this.runRequest++;
         this.runs.set([]);
+        this.desktop.set(null);
         this.chatPeers.set([]);
         this.messages.set([]);
         this.entries.set([]);
@@ -107,6 +114,8 @@ export class ChannelFeed {
         if (this.life.destroyed) return;
         if (page.messages.length) this.messages.update((items) => [...items, ...page.messages]);
         this.entries.set(page.entries);
+        this.checked = Date.now();
+        this.desktop.set(page.desktop);
         const peers = page.chatPeers.filter((c) => Date.parse(c.expiresAt) > Date.now());
         this.chatPeers.set(peers.map((c) => c.name));
         window.clearTimeout(this.peerExpiry);
@@ -122,6 +131,7 @@ export class ChannelFeed {
       this.loaded.set(true);
     } catch (error) {
       if (error instanceof HttpErrorResponse && [401, 403, 404].includes(error.status)) {
+        this.desktop.set(null);
         this.chatPeers.set([]);
         this.messages.set([]);
         this.entries.set([]);

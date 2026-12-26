@@ -3,6 +3,7 @@ import { Component, inject, signal, viewChild, type ElementRef, type OnInit } fr
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LucideRefreshCw, LucideX, LucidePencil } from '@lucide/angular';
+import { Dropdown } from '../shared/dropdown';
 import { Workspace } from '../shared/workspace';
 import { failure } from '../shared/api';
 import {
@@ -19,6 +20,7 @@ import {
   catalog,
   liveProvider,
   providerStatus,
+  openAiModels,
   type LiveProvider,
 } from '../../../../../libs/contracts/providers';
 import type { z } from 'zod/v4';
@@ -26,7 +28,16 @@ type Call = Usage['calls'][number];
 type Scope = BudgetEdit['scope'];
 @Component({
   selector: 'relay-billing',
-  imports: [RouterLink, DatePipe, NgTemplateOutlet, FormsModule, LucideRefreshCw, LucideX, LucidePencil],
+  imports: [
+    Dropdown,
+    RouterLink,
+    DatePipe,
+    NgTemplateOutlet,
+    FormsModule,
+    LucideRefreshCw,
+    LucideX,
+    LucidePencil,
+  ],
   templateUrl: './billing.html',
   styleUrl: './billing.css',
 })
@@ -40,8 +51,31 @@ export class Billing implements OnInit {
   protected readonly catalog = catalog;
   protected readonly providers = liveProvider.options;
   protected provider: LiveProvider = 'openai';
+  protected openaiModel: string = catalog.openai.model;
+  private readonly discovered = signal<string[]>([]);
+  protected get modelChoices() {
+    const models = this.connection()?.models ?? [];
+    return [...new Set([catalog.openai.model, ...models, ...this.discovered()])].map((id) => ({
+      id,
+      name: id,
+    }));
+  }
+  protected async discoverModels() {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      this.discovered.set(await this.ws.api.request('integrations/openai/models', openAiModels, {}));
+    } catch (error) {
+      this.error.set(failure(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   protected get current() {
-    return catalog[this.provider];
+    return this.provider === 'openai'
+      ? { ...catalog.openai, model: this.openaiModel }
+      : catalog[this.provider];
   }
   protected readonly connection = signal<z.infer<typeof providerStatus> | null>(null);
   protected cached = '';
@@ -83,6 +117,7 @@ export class Billing implements OnInit {
     try {
       if (this.book === 'live') {
         query.set('provider', this.provider);
+        if (this.provider === 'openai') query.set('openaiModel', this.openaiModel);
         if (this.ws.lead())
           this.connection.set(
             await this.ws.api.request(this.base + '/providers/' + this.provider, providerStatus),
@@ -156,7 +191,11 @@ export class Billing implements OnInit {
             this.book === 'live' ? 'billing/providers/' + this.provider : 'billing/simulation',
             {
               ...(this.book === 'live'
-                ? { cachedRate: number(this.cached), projectId: this.ws.active()?.id }
+                ? {
+                    cachedRate: number(this.cached),
+                    projectId: this.ws.active()?.id,
+                    ...(this.provider === 'openai' ? { openaiModel: this.openaiModel } : {}),
+                  }
                 : {}),
               inputRate: first,
               outputRate: second,

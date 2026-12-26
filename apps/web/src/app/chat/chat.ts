@@ -32,6 +32,7 @@ import type { Channel, Entry } from '../../../../../libs/contracts/relay';
 import { modelName } from '../../../../../libs/contracts/providers';
 import { Workspace, roles } from '../shared/workspace';
 import { Avatar } from '../shared/avatar';
+import { notices } from '../../../../../libs/contracts/desktop';
 import { Composer } from './composer';
 import { ChannelFeed } from './channel-feed';
 import { TaskPlanDialog } from '../agents/plan';
@@ -71,6 +72,25 @@ import type { RunRecord } from '../../../../../libs/contracts/runs';
   ],
 })
 export class Chat implements OnInit {
+  protected readonly notices = notices;
+  protected readonly deciding = signal(false);
+  protected async desktopAction(action: 'accept' | 'deny' | 'stop') {
+    const device = this.feed.desktop();
+    const turn = device?.turn;
+    if (!device?.control || !turn || this.deciding()) return;
+    this.deciding.set(true);
+    await this.ws.attempt(async () => {
+      const ref = { id: device.id, turn: turn.id };
+      await this.ws.api.action(
+        'channels/' + this.channel().id + '/desktop',
+        action === 'stop'
+          ? { ...ref, type: 'stop' }
+          : { ...ref, type: 'decide', request: turn.pending?.id, decision: action },
+      );
+      await this.feed.refresh();
+    });
+    this.deciding.set(false);
+  }
   protected readonly modelName = modelName;
   readonly channel = input.required<Channel>();
   protected readonly ws = inject(Workspace);
@@ -134,6 +154,7 @@ export class Chat implements OnInit {
     inject(DestroyRef).onDestroy(() => this.wide.removeEventListener('change', resize));
     afterRenderEffect(() => {
       this.items();
+      this.feed.desktop();
       this.feed.runs();
       const list = this.timeline().nativeElement;
       const id = this.destination();

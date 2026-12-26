@@ -52,6 +52,8 @@ function invoke(
   allow = true,
   count = 100,
   signal = new AbortController().signal,
+  selected: AgentContext = context,
+  tariff: Quote = quote,
 ) {
   const calls: { url: string; body: unknown; redirect: unknown }[] = [];
   const transport: typeof fetch = (url, init) => {
@@ -71,8 +73,8 @@ function invoke(
     calls,
     result: generateOpenAI(
       'test-fixture',
-      context,
-      quote,
+      selected,
+      tariff,
       signal,
       () => Promise.resolve(allow),
       transport,
@@ -107,6 +109,24 @@ await test('OpenAI · Nur ausgewählte Texte, ein begrenzter Aufruf und Cache-An
     },
   ]);
 });
+await test('OpenAI · Tokenzählung und Generierung verwenden exakt das bestätigte Profilmodell', async () => {
+  const model = 'gpt-fixture';
+  const selected: AgentContext = {
+    ...context,
+    profile: { ...context.profile, connection: { ...openAIConnection, model } },
+  };
+  const mismatch = invoke(() => response('Fertig', meter), true, 100, undefined, selected);
+  assert.equal((await mismatch.result).outcome, 'release');
+  assert.equal(mismatch.calls.length, 0);
+  const match = invoke(() => response('Fertig', meter), true, 100, undefined, selected, {
+    ...quote,
+    model,
+  });
+  assert.equal((await match.result).output?.text, 'Fertig');
+  assert.equal(match.calls.length, 2);
+  for (const call of match.calls) assert.partialDeepStrictEqual(call.body, { model });
+});
+
 await test('OpenAI · Abbruch und zu hohe Tokenzahl verhindern die Generierung', async () => {
   for (const [allow, count] of [
     [false, 100],

@@ -10,10 +10,10 @@
         <span class="truncate">{{ channel().name }}</span>
       </h1>
       <div class="inline-row">
-        @if (ws.person()?.owner && ws.lead() && !feed.chatPeers().length) {
+        @if (ws.person()?.owner && ws.lead() && !feed.chatPeers().length && !feed.desktop()) {
           <a
             class="icon"
-            routerLink="/settings/mcp-clients"
+            routerLink="/settings/ai"
             title="KI mit dem Chat verbinden"
             aria-label="KI mit dem Chat verbinden"
             ><svg lucideBot
@@ -63,6 +63,21 @@
         }
       </div>
     }
+    @if (feed.desktop(); as desktop) {
+      <div class="participants desktop">
+        <svg lucideBot aria-hidden="true" />
+        <div>
+          <strong>ChatGPT · {{ desktop.model }}</strong>
+          <span
+            >{{ desktop.online ? 'Verbunden' : 'Wartet auf Relay Desktop' }} · Neue Chattexte als
+            Kontext</span
+          >
+        </div>
+        @if (desktop.control) {
+          <a routerLink="/settings/ai">Verwalten</a>
+        }
+      </div>
+    }
     @if (searching()) {
       <div class="p-3">
         <input
@@ -89,7 +104,7 @@
             <relay-avatar [person]="item.person" />
           } @else {
             <div class="avatar" aria-hidden="true">
-              @if (item.agent || item.origin === 'mcp') {
+              @if (item.agent || item.origin === 'mcp' || item.origin === 'desktop') {
                 <svg lucideBot />
               } @else {
                 {{ item.author.charAt(0).toUpperCase() }}
@@ -99,7 +114,9 @@
           <div class="min-w-0 flex-1">
             <div class="inline-row flex-wrap">
               <strong>{{ item.author }}</strong>
-              @if (item.origin === 'mcp') {
+              @if (item.origin === 'desktop') {
+                <span class="agent-badge">{{ item.desktopModel }}</span>
+              } @else if (item.origin === 'mcp') {
                 <span class="agent-badge" title="Externer Teilnehmer mit vom Owner vergebenem Namen"
                   >KI · MCP</span
                 >
@@ -264,7 +281,76 @@
           }
         </div>
       }
+      @if (tab() === 'chat' && !query()) {
+        @if (feed.desktop(); as desktop) {
+          @if (desktop.turn; as turn) {
+            <article class="stream">
+              <div class="avatar" aria-hidden="true"><svg lucideBot /></div>
+              <div class="min-w-0 flex-1">
+                <div class="between flex-wrap gap-2">
+                  <strong>ChatGPT</strong>
+                  @if (desktop.control) {
+                    <button
+                      class="secondary danger"
+                      [disabled]="deciding()"
+                      (click)="desktopAction('stop')"
+                    >
+                      Stoppen
+                    </button>
+                  }
+                </div>
+                @if (turn.text) {
+                  <p>{{ turn.text }}</p>
+                }
+                @for (call of turn.calls; track $index) {
+                  <p class="small">{{ call }}</p>
+                }
+                @if (turn.pending; as tool) {
+                  <section class="review">
+                    <h2>{{ tool.name }}</h2>
+                    <p class="small">
+                      Prüfe die Argumente. Der Aufruf kann Daten ändern. Das Werkzeugergebnis geht an
+                      OpenAI.
+                    </p>
+                    <pre>{{ tool.args }}</pre>
+                    <div class="inline-row flex-wrap">
+                      <button class="primary" [disabled]="deciding()" (click)="desktopAction('accept')">
+                        Einmal ausführen
+                      </button>
+                      <button class="secondary" [disabled]="deciding()" (click)="desktopAction('deny')">
+                        Ablehnen
+                      </button>
+                    </div>
+                  </section>
+                } @else {
+                  <p class="small" role="status">
+                    {{
+                      turn.phase === 'waiting'
+                        ? 'Wartet auf Relay Desktop …'
+                        : turn.phase === 'approval'
+                          ? 'Wartet auf Freigabe …'
+                          : 'ChatGPT arbeitet …'
+                    }}
+                  </p>
+                }
+              </div>
+            </article>
+          } @else if (desktop.error; as issue) {
+            <p class="small" role="status">ChatGPT · {{ notices[issue] }}</p>
+          }
+        }
+      }
     </section>
+    @if (ws.writable() && feed.desktop()?.control && tab() === 'chat' && !editing()) {
+      <label class="inline-row auto-reply">
+        <input
+          type="checkbox"
+          [ngModel]="feed.respond()"
+          (ngModelChange)="feed.respond.set(!feed.respond())"
+        />
+        ChatGPT antwortet auf meine Textnachrichten
+      </label>
+    }
     @if (ws.writable()) {
       <relay-composer [channel]="channel()" [edit]="editing()" (finish)="sent()" />
     } @else {

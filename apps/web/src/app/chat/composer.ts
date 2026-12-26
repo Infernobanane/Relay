@@ -85,7 +85,9 @@ import * as z from 'zod/v4';
         <button
           class="primary icon"
           aria-label="Senden"
-          [disabled]="busy() || (!body.trim() && !files().length)"
+          [disabled]="
+            busy() || (!body.trim() && !files().length) || (!!direct() && !!feed.desktop()?.turn)
+          "
         >
           <svg lucideArrowUp />
         </button>
@@ -157,7 +159,19 @@ export class Composer {
         ? 'Auftrag beschreiben …'
         : this.mode === 'knowledge'
           ? 'Entscheidung vorschlagen …'
-          : 'Nachricht an #' + this.channel().name + ' …';
+          : this.direct()
+            ? 'ChatGPT in #' + this.channel().name + ' fragen …'
+            : 'Nachricht an #' + this.channel().name + ' …';
+  }
+  protected direct() {
+    const device = this.feed.desktop();
+    return device?.control &&
+      this.feed.respond() &&
+      !this.edit() &&
+      !this.files().length &&
+      this.mode === 'chat'
+      ? device.id
+      : undefined;
   }
   protected drop(event: DragEvent) {
     event.preventDefault();
@@ -195,10 +209,16 @@ export class Composer {
       this.ws.error.set('Bitte gib einen Text ein.');
       return;
     }
+    const desktopId = kind ? undefined : this.direct();
+    if (desktopId && this.feed.desktop()?.turn) {
+      this.ws.error.set('ChatGPT arbeitet noch. Warte auf die Antwort oder stoppe die Anfrage.');
+      return;
+    }
     this.busy.set(true);
     const path = 'channels/' + this.channel().id;
     const fingerprint = JSON.stringify([
       body,
+      desktopId,
       kind,
       edit?.id,
       edit?.revision,
@@ -220,6 +240,7 @@ export class Composer {
       await this.ws.api.request(path + '/messages', z.object({ id }), {
         body,
         files,
+        desktopId,
         clientMessageId,
         kind,
         entryId: edit?.id,

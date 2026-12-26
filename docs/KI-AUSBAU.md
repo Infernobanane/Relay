@@ -56,7 +56,7 @@ Für die erste nutzbare Stufe mit echtem Modell ergibt das **13–22 Personentag
 | Nova           | Speicherung und Code-Review                | Anthropic           | Freigegebene Codeausschnitte lesen und Änderungen vorschlagen |
 | Iris           | Grenzfälle, Tests und UI-Prüfung           | Google Gemini       | Tests entwerfen und belegte Ergebnisse auswerten              |
 
-Diese Zuordnung ist austauschbar. Der [Modellkatalog](../libs/contracts/providers.ts) legt für jeden Anbieter ein konkretes Textmodell fest. Es gibt keinen stillen Wechsel auf ein teureres Modell oder zu einem anderen Anbieter. Ein ChatGPT-Abonnement ersetzt keinen API-Zugang.
+Diese Zuordnung ist austauschbar. Bei [OpenAI](../README.md#openai-freigeben) kann die Projektleitung je Profil ein Modell mit aktivem Tarif wählen. Für die anderen Anbieter gelten die Vorgaben im [Modellkatalog](../libs/contracts/providers.ts). Für persönliche ChatGPT-Gespräche im Kanal gibt es [Relay Desktop](RELAY-DESKTOP.md) mit eigener Modellwahl und einzeln bestätigten MCP-Aufrufen. Ein automatischer Wechsel vom ChatGPT-Plan zu einem API-Schlüssel ist ausgeschlossen.
 
 Jedes Profil hat Name, Avatar, versionierte Anweisungen, Verbindung, Modell, Fähigkeiten, erlaubte Werkzeuge und Ausgabegrenze. Ein aktiviertes Projekt wählt genau ein Leitungsprofil. Die Koordination ist eine zusätzliche Aufgabe. Ein Agent erhält dadurch keine Benutzerrolle und kann sich selbst keine Rechte geben.
 

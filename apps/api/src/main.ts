@@ -20,6 +20,7 @@ import { AccountController } from './identity/account-controller.ts';
 import { IdentityController } from './identity/identity-controller.ts';
 import { ProjectsController } from './projects/projects-controller.ts';
 import { InvitationsController } from './projects/invitations-controller.ts';
+import { DesktopController, DeviceController } from './desktop/controller.ts';
 import { ChatController } from './chat/chat-controller.ts';
 import { EntriesController } from './tasks/entries-controller.ts';
 import { MediaController } from './storage/media-controller.ts';
@@ -91,6 +92,8 @@ class ApiErrors implements ExceptionFilter {
     ProjectsController,
     InvitationsController,
     ChatController,
+    DesktopController,
+    DeviceController,
     MediaController,
     EntriesController,
     AgentsController,
@@ -201,6 +204,7 @@ server.use(
     message: { message: 'Zu viele Versuche. Bitte warte eine Minute.' },
   }),
 );
+server.use('/api/v1/desktop/pair', rateLimit({ windowMs: 60000, limit: 30 }));
 server.use('/api/v1/integrations', rateLimit({ windowMs: 60000, limit: 40 }));
 server.use('/api/v1/identity/challenge', rateLimit({ windowMs: 60000, limit: 100 }));
 server.use('/api', express.json({ limit: '80kb' }));

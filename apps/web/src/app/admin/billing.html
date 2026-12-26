@@ -20,7 +20,9 @@
     >Anbieter für Tarif und Freigabe
     <select [(ngModel)]="provider" (change)="load()" [disabled]="busy()">
       @for (key of providers; track key) {
-        <option [value]="key">{{ catalog[key].name }} · {{ catalog[key].model }}</option>
+        <option [value]="key">
+          {{ catalog[key].name }}{{ key === 'openai' ? '' : ' · ' + catalog[key].model }}
+        </option>
       }
     </select>
     <small>Alle Anbieter teilen sich die Budgets. Summen und Buchungen umfassen alle Modelle.</small>
@@ -55,8 +57,31 @@
       </div>
       <p>
         {{ current.model }} · {{ status.configured ? 'Verbindung eingerichtet' : 'Verbindung fehlt' }} ·
-        {{ status.priced ? 'Tarif aktiv' : 'Kein aktiver Modelltarif' }}
+        {{ data.price ? 'Tarif aktiv' : 'Kein aktiver Modelltarif' }}
       </p>
+      @if (provider === 'openai' && status.configured) {
+        <div class="stack">
+          <div class="between flex-wrap gap-2">
+            <strong>Modell für den Tarif</strong>
+            @if (ws.person()?.owner) {
+              <button class="secondary" [disabled]="busy()" (click)="discoverModels()">
+                Modelle abrufen
+              </button>
+            }
+          </div>
+          <relay-dropdown
+            label="Modell für den Tarif"
+            [items]="modelChoices"
+            [value]="openaiModel"
+            [disabled]="busy()"
+            (changed)="openaiModel = $event; load()"
+          />
+          <small
+            >Jedes Modell braucht einen eigenen Tarif. Die Projektfreigabe gilt für alle tarifierten
+            OpenAI-Modelle. Gelistete Modelle können unterschiedliche Funktionen unterstützen.</small
+          >
+        </div>
+      }
       <p>Jeder Start braucht eine Bestätigung und freie Mittel in Projekt und Instanz.</p>
       @if (ws.person()?.owner) {
         @if (!status.configured || provider === 'mcp') {

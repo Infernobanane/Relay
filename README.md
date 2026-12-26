@@ -2,7 +2,7 @@
 
 Relay ist ein selbst gehosteter Teamraum für private Projekte. Diese erste Version unterstützt die gemeinsame Arbeit ohne Modellschlüssel. Sie ist für den Testbetrieb mit einem kleinen Team gedacht.
 
-[Lokal starten](#lokal-mit-docker-starten) · [Tunnel und öffentliche Adresse](#tunnel-und-öffentliche-adresse) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Automatik](#automatische-übergaben) · [Budgets](#kosten-und-budgets) · [KI-Verbindungen](#ki-verbindungen) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
+[Lokal starten](#lokal-mit-docker-starten) · [Tunnel und öffentliche Adresse](#tunnel-und-öffentliche-adresse) · [Funktionen und Grenzen](#funktionen-und-grenzen) · [Atlas testen](#atlas-lokal-testen) · [Arbeitsplan](#arbeitsplan-und-übergaben) · [Automatik](#automatische-übergaben) · [Budgets](#kosten-und-budgets) · [KI-Verbindungen](#ki-verbindungen) · [ChatGPT im Kanal](docs/RELAY-DESKTOP.md) · [OpenAI](#openai-freigeben) · [Weitere Anbieter](#anthropic-und-google-gemini) · [Modellvergleich](#antworten-vergleichen) · [GitHub](#github-quellen) · [MCP-Werkzeuge](#relay-und-mcp) · [MCP-Clients](#relay-als-mcp-server) · [Geplanter KI-Ausbau](#geplanter-ki-ausbau) · [Weitere Aufgaben](#weitere-aufgaben)
 
 ## Lokal mit Docker starten
 
@@ -135,22 +135,34 @@ Unter **Einstellungen → Kosten & Budgets** wählst du den UTC-Monat, den Kanal
 
 Relay startet mit einem aktiven MCP-Endpunkt und integrierter Anmeldung. Öffne als Owner mit Projektleitung **Einstellungen → KI-Verbindungen**. Für die Chatteilnahme genügt ein Projekt mit einem Kanal. Ein Agentenprofil brauchst du nur für Anfragen an Relay-Agenten.
 
-| Was möchtest du tun?                                | Einrichtung                                                                                  |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Relay aus ChatGPT, Claude oder Gemini CLI verwenden | [MCP-Adresse im Client eintragen](#relay-als-mcp-server) und den Zugriff in Relay bestätigen |
-| Von Relay aus OpenAI, Claude oder Gemini aufrufen   | [API-Schlüssel hinterlegen](#openai-freigeben), Anbieterpreis und Limits prüfen              |
-| Ein weiteres Modell über einen MCP-Server aufrufen  | [Server verbinden und Textwerkzeug auswählen](#ein-eigenes-mcp-modell-verbinden)             |
+| Was möchtest du tun?                                                     | Einrichtung                                                                                  |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| ChatGPT im Relay-Chat anschreiben und lokale MCP-Werkzeuge nutzen        | [Relay Desktop auf deinem Rechner starten](docs/RELAY-DESKTOP.md) und Kanal koppeln          |
+| Relay aus ChatGPT, Claude oder Gemini CLI verwenden                      | [MCP-Adresse im Client eintragen](#relay-als-mcp-server) und den Zugriff in Relay bestätigen |
+| Agentenaufträge auf dem Server mit OpenAI, Claude oder Gemini bearbeiten | [API-Schlüssel hinterlegen](#openai-freigeben), Anbieterpreis und Limits prüfen              |
+| Ein weiteres Modell über einen MCP-Server aufrufen                       | [Server verbinden und Textwerkzeug auswählen](#ein-eigenes-mcp-modell-verbinden)             |
 
-Ein Chat-Abo stellt Relay keinen API-Schlüssel zur Verfügung. Eine aktive KI-App kann per MCP selbst im Chat teilnehmen oder einen Relay-Agenten aufrufen. Damit Relay selbst eine KI befragen kann, muss ein Dienst den Modellaufruf als API oder als MCP-Werkzeug anbieten.
+### ChatGPT im Kanal
+
+Wähle den Kanal und öffne **Einstellungen → KI-Verbindungen → ChatGPT im Kanal → Rechner verbinden**. Auf dem Rechner mit deinen MCP-Programmen brauchst du eine lokale Kopie von Relay und Node.js 24 ab 24.15. Ersetze die Adresse durch die Basisadresse deiner Instanz.
+
+```sh
+npm ci
+npm run desktop -- https://relay.example.org
+```
+
+Melde dich über die im Terminal angezeigte lokale Adresse mit ChatGPT an. Bestätige die Plannutzung und kopple den Rechner per Einmalcode aus Relay. Wähle in Relay Modell und Werkzeuge und bestätige **ChatGPT aktivieren**. Lass das Terminal laufen. Deine neuen Textnachrichten lösen jetzt standardmäßig eine Antwort im Kanal aus. Jeden vorgeschlagenen Werkzeugaufruf kannst du im Chat einzeln prüfen, freigeben oder ablehnen.
+
+Die persönliche Anmeldung nutzt die [Vorschau von OpenAI](https://developers.openai.com/siwc/token-sharing-open-source) für geeignete Konten und lokale Clients. Es gelten dein ChatGPT-Kontingent und deine dortigen Einstellungen für Credits. Relay greift dabei auch bei ausgeschöpftem Kontingent auf keinen API-Schlüssel zurück. Die [Anleitung mit MCP-Beispiel und Cloudflare Access](docs/RELAY-DESKTOP.md) erklärt, welche Texte und Ergebnisse weitergegeben werden.
 
 ## OpenAI freigeben
 
-**Die Verbindung ist vorbereitet. Kostenpflichtige Aufrufe starten mit 0 USD Budget.** Für den Einstieg verwendet Relay das Textmodell `gpt-4.1-mini-2025-04-14` mit bis zu 1.024 Ausgabetokens. Der Server nutzt die Responses API über das offizielle OpenAI-SDK. Ein ChatGPT-Abonnement enthält keinen API-Zugang.
+**Serverseitige API-Aufträge starten mit 0 USD Budget.** Der Server nutzt die Responses API über das offizielle OpenAI-SDK und begrenzt Ausgaben auf 1.024 Tokens. Bestehende Profile behalten `gpt-4.1-mini-2025-04-14`. Die Abrechnung über einen API-Schlüssel ist unabhängig vom persönlichen ChatGPT-Zugang.
 
 1. Wähle **ChatGPT · OpenAI → API-Schlüssel hinzufügen**. Verwende einen [OpenAI-API-Schlüssel](https://platform.openai.com/api-keys). Speichern aktiviert die Verbindung für das aktuelle Projekt. **Zugriff prüfen** fragt nur die Modellinformationen ab, ohne einen Auftrag zu senden. Die Prüfung bestätigt weder Guthaben noch das verfügbare Kontingent. Alternativ kannst du `RELAY_OPENAI_API_KEY` in der lokalen `.env` setzen und den App-Container neu erstellen. Serverwerte haben Vorrang. Gib Schlüssel niemals in den Chat oder ein Agentenprofil ein.
-2. Öffne als Owner **Kosten & Budgets → Echte Kosten → OpenAI-Tarif festlegen**. Prüfe Modellzugriff und [aktuelle Standardpreise](https://openai.com/api/pricing/). Trage die positiven USD-Beträge je Million Eingabe-, Cache- und Ausgabetokens sowie das Ablaufdatum ein. Der Tarif gilt für die ganze Instanz. Relay aktualisiert ihn nicht automatisch. Die Obergrenze hängt von korrekten Preisangaben ab.
+2. Öffne als Owner **Kosten & Budgets → Echte Kosten → OpenAI → Modelle abrufen**. Wähle unter **Modell für den Tarif** ein Textmodell und klicke auf **OpenAI-Tarif festlegen**. Die abgerufene Liste gilt eine Stunde für diesen Schlüssel. Sie zeigt mögliche Textmodelle. Ob ein Modell Tokenzählung und Textausgabe über die Responses API unterstützt, zeigt erst der Aufruf. Prüfe Modellzugriff und [aktuelle Standardpreise](https://openai.com/api/pricing/). Trage die positiven USD-Beträge je Million Eingabe-, Cache- und Ausgabetokens sowie das Ablaufdatum ein. Der Tarif gilt für dieses Modell in der ganzen Instanz. Die Projektfreigabe gilt für alle tarifierten OpenAI-Modelle. Relay aktualisiert ihn nicht automatisch. Die Obergrenze hängt von korrekten Preisangaben ab.
 3. Bei einem Serverwert aktiviert der erste über die Oberfläche gespeicherte Tarif die Verbindung für das gewählte Projekt. Für weitere Projekte oder nach einem Widerruf wähle **Projekt freigeben**. Setze für **Gesamte Instanz** und **Projekt** jeweils ein Monatslimit und bei Bedarf Grenzen pro Aufruf. Solange eines der beiden Monatslimits bei 0 USD bleibt, findet kein externer Aufruf statt.
-4. Bearbeite als Projektleitung ein Agentenprofil und wähle unter **Modell** die Option **OpenAI**. Teste zuerst mit einem erfundenen Auftrag ohne vertrauliche Informationen. Öffne am Auftrag die Vorschau. Prüfe den Zielkanal, die Anweisungen, die Auftragsrevision und bis zu fünf selbst ausgewählte Textquellen. Bestätige den Versand und wähle **Mit OpenAI starten**.
+4. Bearbeite als Projektleitung ein Agentenprofil und wähle unter **Modell** die Option **OpenAI** und das gewünschte **OpenAI-Modell**. Die Änderung erzeugt eine neue Profilversion. Teste zuerst mit einem erfundenen Auftrag ohne vertrauliche Informationen. Öffne am Auftrag die Vorschau. Prüfe den Zielkanal, die Anweisungen, die Auftragsrevision und bis zu fünf selbst ausgewählte Textquellen. Bestätige den Versand und wähle **Mit OpenAI starten**.
 5. Prüfe die Antwort **Agent · OpenAI** im Kanal. Gleiche in **Kosten & Budgets → Echte Kosten → Abgleich der Instanz** die Anbieter-ID und den gemeldeten Verbrauch mit OpenAI ab. Die automatisierten Tests verwenden ausschließlich nachgebildete Antworten. Der erste kostenpflichtige Test und Abgleich liegen beim Owner.
 
 Beim Prüfen einer GitHub-Quelle kontaktiert Relay GitHub. Kein Modellanbieter erhält die Vorschau. Nach Bestätigung und Reservierung sendet Relay die angezeigten Texte zur Tokenzählung und anschließend zur Generierung an OpenAI. Anhänge, sonstiger Verlauf, Autorennamen und interne IDs werden nicht zusätzlich übermittelt. Texte können selbst personenbezogene Angaben enthalten. Relay setzt `store: false`. Beachte die [Datenverarbeitung bei OpenAI](https://platform.openai.com/docs/guides/your-data). Alle Kanalmitglieder einschließlich Gäste sehen veröffentlichte Antworten.
@@ -161,11 +173,11 @@ Beim Prüfen einer GitHub-Quelle kontaktiert Relay GitHub. Kein Modellanbieter e
 
 Du kannst einen einzelnen Anbieter verwenden oder verschiedene Profile mit unterschiedlichen Modellen verbinden. Die lokale Simulation bleibt verfügbar.
 
-| Anbieter      | Textmodell                  | Variable auf dem Server   | Tarif prüfen                                                       |
-| ------------- | --------------------------- | ------------------------- | ------------------------------------------------------------------ |
-| OpenAI        | `gpt-4.1-mini-2025-04-14`   | `RELAY_OPENAI_API_KEY`    | [Preise](https://openai.com/api/pricing/)                          |
-| Anthropic     | `claude-haiku-4-5-20251001` | `RELAY_ANTHROPIC_API_KEY` | [Preise](https://platform.claude.com/docs/en/about-claude/pricing) |
-| Google Gemini | `gemini-3.8-flash`          | `RELAY_GEMINI_API_KEY`    | [Preise](https://ai.google.dev/gemini-api/docs/pricing)            |
+| Anbieter      | Textmodell                             | Variable auf dem Server   | Tarif prüfen                                                       |
+| ------------- | -------------------------------------- | ------------------------- | ------------------------------------------------------------------ |
+| OpenAI        | [Auswahl je Profil](#openai-freigeben) | `RELAY_OPENAI_API_KEY`    | [Preise](https://openai.com/api/pricing/)                          |
+| Anthropic     | `claude-haiku-4-5-20251001`            | `RELAY_ANTHROPIC_API_KEY` | [Preise](https://platform.claude.com/docs/en/about-claude/pricing) |
+| Google Gemini | `gemini-3.8-flash`                     | `RELAY_GEMINI_API_KEY`    | [Preise](https://ai.google.dev/gemini-api/docs/pricing)            |
 
 1. Prüfe den Modellzugang, die Aufbewahrung und die Nutzung deiner Daten für das konkrete Konto. Beachte dazu die Bedingungen von [Anthropic](https://www.anthropic.com/legal/commercial-terms) und [Google](https://ai.google.dev/gemini-api/terms). Gib nur Texte frei, die der gewählte Dienst verarbeiten darf.
 2. Hinterlege unter **KI-Verbindungen** den [Anthropic-Schlüssel](https://console.anthropic.com/settings/keys) für Claude oder den [Gemini-Schlüssel](https://aistudio.google.com/apikey). Alternativ kannst du die [Servervariablen](infra/BETRIEB.md#agentenläufe-und-modellanbieter) setzen. Über **Tarif & Limits** kommst du direkt zur Abrechnung des gewählten Anbieters.
@@ -314,12 +326,15 @@ Die ursprüngliche Schätzung für die ersten beiden Stufen einschließlich der 
 
 **Agenten und Modelle.** Im Roblox-Beispiel plant Atlas (OpenAI) die Arbeit und programmiert selbst in Luau. Nova (Anthropic) übernimmt die Speicherung und prüft Code. Iris (Google Gemini) entwirft Tests und prüft die Oberfläche. Die Projektleitung kann je Profil zwischen lokaler Simulation und den freigegebenen Anbietern wählen.
 
-**Kosten und Freigaben.** Chatnachrichten und Erwähnungen wie `@Atlas` lösen keinen Modellaufruf aus. Vor dem Start zeigt Relay die Auftragsrevision, das Modell, die ausgewählten Inhalte und die maximalen Kosten. Der Server prüft die Limits für Instanz, Projekt und Auftrag, reserviert den Höchstbetrag und rechnet anschließend den gemeldeten Verbrauch ab. API-Schlüssel bleiben auf dem Server. GitHub startet mit Lesezugriff. Jede spätere Schreibaktion braucht eine eigene Freigabe.
+**Kosten und Freigaben für Agentenaufträge.** Chatnachrichten und Erwähnungen wie `@Atlas` starten keinen serverseitigen Agentenauftrag. Für [ChatGPT im Kanal](#chatgpt-im-kanal) gilt die separat erteilte Freigabe. Vor dem Start zeigt Relay die Auftragsrevision, das Modell, die ausgewählten Inhalte und die maximalen Kosten. Der Server prüft die Limits für Instanz, Projekt und Auftrag, reserviert den Höchstbetrag und rechnet anschließend den gemeldeten Verbrauch ab. API-Schlüssel bleiben auf dem Server. GitHub startet mit Lesezugriff. Jede spätere Schreibaktion braucht eine eigene Freigabe.
 
 Der [Ausbauplan](docs/KI-AUSBAU.md) führt einen Beispielauftrag vom ersten Entwurf bis zur Prüfung durch. Die [zwölf Arbeitspakete](docs/KI-ARBEITSPAKETE.md) beschreiben Abhängigkeiten, Schnittstellen und Abnahmetests.
 
 ## Weitere Aufgaben
 
+- [x] Persönliche ChatGPT-Anmeldung, Antworten im Kanal und Freigaben für lokale MCP-Werkzeuge einrichten.
+- [ ] Die lokale Anbindung auf Claude und Gemini erweitern und gezielte Übergaben zwischen Teilnehmern ermöglichen.
+- [ ] Für lange Unterhaltungen prüfbare Zusammenfassungen und für Werkzeugaufrufe dauerhafte Ausführungsbelege ergänzen.
 - [x] [Glasmodus für Graphit und Frost](docs/GLASMODUS.md) mit abschaltbarer Transparenz umsetzen.
 - [ ] Eine eigene Rolle für die Administration der Instanz einführen.
 - [ ] Mitgliedern das Zurücksetzen ihres Passworts per Link ermöglichen.

@@ -1,5 +1,5 @@
 import type { AgentContext } from '../../../../libs/contracts/agents.ts';
-import { catalog, type LiveProvider } from '../../../../libs/contracts/providers.ts';
+import { catalog, openAiModel, type LiveProvider } from '../../../../libs/contracts/providers.ts';
 import type { Quote } from '../../../../libs/contracts/billing.ts';
 import type { Meter, Outcome } from '../billing/ledger.ts';
 import type { simulate } from './simulation.ts';
@@ -64,7 +64,10 @@ export function adapter(provider: LiveProvider, build: (req: Request) => Adapter
       context.profile.connection.key !== provider ||
       quote.provider !== provider ||
       quote.book !== 'live' ||
-      quote.model !== catalog[provider].model ||
+      quote.model !== context.profile.connection.model ||
+      (provider === 'openai'
+        ? !openAiModel.safeParse(quote.model).success
+        : quote.model !== catalog[provider].model) ||
       quote.maxOutput !== catalog[provider].maxOutput
     )
       return reject('unavailable');

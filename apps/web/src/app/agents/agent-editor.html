@@ -10,11 +10,22 @@
         <option value="simulation">Lokale Simulation · {{ model }}</option>
         @for (key of providers; track key) {
           <option [value]="key" [disabled]="!ready().includes(key)">
-            {{ catalog[key].name }} · {{ catalog[key].model }}
+            {{ catalog[key].name }}{{ key === 'openai' ? '' : ' · ' + catalog[key].model }}
           </option>
         }
       </select>
     </label>
+    @if (provider() === 'openai' && models().length) {
+      <div>
+        <p class="small">OpenAI-Modell</p>
+        <relay-dropdown
+          label="OpenAI-Modell"
+          [items]="models()"
+          [value]="openaiModel()"
+          (changed)="openaiModel.set($event)"
+        />
+      </div>
+    }
     @if (provider() !== 'simulation') {
       <p class="small">
         {{

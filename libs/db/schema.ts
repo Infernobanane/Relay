@@ -1,3 +1,4 @@
+import type { DesktopTurn, Inventory, StopReason } from '../contracts/desktop.ts';
 import type { CallState, Topic } from '../contracts/mcp.ts';
 import { sql } from 'drizzle-orm';
 import { numeric, jsonb } from 'drizzle-orm/pg-core';
@@ -169,13 +170,44 @@ export const chatLinks = pgTable(
   ],
 );
 
+export const desktops = pgTable(
+  'desktop_links',
+  {
+    id: id(),
+    ...location(),
+    userId: userRef(),
+    tokenHash: text().notNull().unique(),
+    model: text(),
+    inventory: jsonb().$type<Inventory>().notNull(),
+    enabled: jsonb().$type<string[]>().notNull().default([]),
+    instructions: text().notNull().default(''),
+    after: integer().notNull(),
+    turn: jsonb().$type<DesktopTurn>(),
+    error: text().$type<StopReason>(),
+    seenAt: created(),
+    revokedAt: instant(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.projectId, t.channelId],
+      foreignColumns: [channels.projectId, channels.id],
+    }),
+    unique().on(t.channelId, t.id),
+    uniqueIndex('active_desktop')
+      .on(t.channelId)
+      .where(sql`${t.revokedAt} is null`),
+  ],
+);
+
 export const messages = pgTable(
   'messages',
   {
     id: id(),
     ...location(),
     chatLinkId: uuid(),
-    origin: text({ enum: ['human', 'agent', 'mcp'] })
+    desktopId: uuid(),
+    desktopModel: text(),
+    origin: text({ enum: ['human', 'agent', 'mcp', 'desktop'] })
       .notNull()
       .default('human'),
     userId: text().references(() => user.id, { onDelete: 'cascade' }),
@@ -189,9 +221,11 @@ export const messages = pgTable(
     check(
       'message_author_check',
       sql`
+      (${t.origin}='desktop' and ${t.desktopId} is not null and ${t.desktopModel} is not null and ${t.chatLinkId} is null and ${t.userId} is null and ${t.clientMessageId} is not null and ${t.jobId} is null)
+      or (${t.desktopId} is null and ${t.desktopModel} is null and (
       (${t.origin} = 'human' and ${t.chatLinkId} is null and ${t.userId} is not null and ${t.clientMessageId} is not null and ${t.jobId} is null)
       or (${t.origin} = 'mcp' and ${t.chatLinkId} is not null and ${t.userId} is null and ${t.clientMessageId} is not null and ${t.jobId} is null)
-      or (${t.origin} = 'agent' and ${t.chatLinkId} is null and ${t.userId} is null and ${t.clientMessageId} is null and ${t.jobId} is not null)
+      or (${t.origin} = 'agent' and ${t.chatLinkId} is null and ${t.userId} is null and ${t.clientMessageId} is null and ${t.jobId} is not null)))
     `,
     ),
     foreignKey({
@@ -205,6 +239,11 @@ export const messages = pgTable(
       foreignColumns: [chatLinks.channelId, chatLinks.id],
     }),
     unique().on(t.chatLinkId, t.clientMessageId),
+    foreignKey({
+      columns: [t.channelId, t.desktopId],
+      foreignColumns: [desktops.channelId, desktops.id],
+    }),
+    unique().on(t.desktopId, t.clientMessageId),
     index('channel_text_search').using('gin', sql`to_tsvector('german', ${t.body})`),
     unique().on(t.channelId, t.position),
     unique().on(t.channelId, t.userId, t.clientMessageId),

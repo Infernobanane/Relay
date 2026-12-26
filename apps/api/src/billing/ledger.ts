@@ -63,13 +63,22 @@ export class BillingError extends HttpException {
 export function asPrice(row: typeof prices.$inferSelect) {
   return priceInfo.parse({ ...row, priceId: row.id, validUntil: row.validUntil?.toISOString() ?? null });
 }
-export async function activePrice(tx: Transaction, book: Book, provider: LiveProvider = 'openai') {
+export async function activePrice(
+  tx: Transaction,
+  book: Book,
+  provider: LiveProvider = 'openai',
+  model?: string,
+) {
+  const version = book === 'live' ? await keyVersion(tx, provider) : null;
+  if (book === 'live' && !version) return undefined;
   const [row] = await tx
     .select()
     .from(prices)
     .where(
       and(
         eq(prices.book, book),
+        model ? eq(prices.model, model) : undefined,
+        version ? eq(prices.keyVersion, version) : undefined,
         eq(prices.provider, book === 'live' ? provider : 'simulation'),
         isNull(prices.retiredAt),
         lte(prices.validFrom, sql`clock_timestamp()`),
@@ -78,7 +87,6 @@ export async function activePrice(tx: Transaction, book: Book, provider: LivePro
     )
     .orderBy(desc(prices.validFrom))
     .limit(1);
-  if (book === 'live' && row?.keyVersion !== (await keyVersion(tx, provider))) return undefined;
   return row;
 }
 export function inputBytes(input: AgentContext) {
@@ -95,7 +103,7 @@ export async function calculate(
   const { key, model } = input.profile.connection;
   const live = key !== 'simulation';
   const grantId = live ? await grant(tx, projectId, key) : undefined;
-  const price = await activePrice(tx, live ? 'live' : 'simulation', live ? key : undefined);
+  const price = await activePrice(tx, live ? 'live' : 'simulation', live ? key : undefined, model);
   if (
     !price ||
     price.provider !== key ||

@@ -5,6 +5,7 @@ import type { Transaction } from '../database.ts';
 
 type Author =
   | { origin: 'human'; userId: string; clientMessageId: string }
+  | { origin: 'desktop'; desktopId: string; desktopModel: string; clientMessageId: string }
   | { origin: 'mcp'; chatLinkId: string; clientMessageId: string }
   | { origin: 'agent'; jobId: string };
 

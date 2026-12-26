@@ -2,10 +2,11 @@
   <p class="small">{{ ws.active()?.name }} · Einstellungen</p>
   <h1 class="inline-row"><svg lucideSparkles />KI-Verbindungen</h1>
   <p>
-    Wähle eine API oder verbinde ein Textwerkzeug über MCP. Danach kannst du die Verbindung im
-    Agentenprofil auswählen.
+    Verbinde dein persönliches ChatGPT-Konto für den Kanal oder verwalte die Modellzugänge deiner
+    Agenten.
   </p>
 </header>
+<relay-desktop />
 @if (info(); as data) {
   @if (data.server; as server) {
     <section class="notice stack">
@@ -29,10 +30,10 @@
     </section>
   }
   <header>
-    <h2>Modelle in Relay nutzen</h2>
+    <h2>Serverzugänge für Agenten</h2>
     <p class="small">
-      Für den direkten Zugriff brauchst du einen API-Schlüssel des Anbieters. Ein Chat-Abo reicht dafür
-      nicht aus. Relay speichert Schlüssel verschlüsselt. Werte aus der .env haben Vorrang.
+      Für Agentenaufträge auf dem Server kannst du API-Schlüssel oder ein MCP-Textmodell einrichten.
+      Relay speichert Schlüssel verschlüsselt. Werte aus der .env haben Vorrang.
     </p>
   </header>
   @for (c of data.connections; track c.key) {
@@ -64,7 +65,9 @@
           </p>
         }
       } @else {
-        <p class="small">{{ catalog[c.key].model }}</p>
+        <p class="small">
+          {{ c.key === 'openai' ? 'Modellwahl unter Kosten & Budgets' : catalog[c.key].model }}
+        </p>
       }
       @if (c.configured) {
         <div class="between flex-wrap gap-2">

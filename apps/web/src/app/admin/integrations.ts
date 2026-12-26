@@ -1,3 +1,4 @@
+import { DesktopSettings } from './desktop';
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +16,7 @@ import { failure } from '../shared/api';
 
 @Component({
   selector: 'relay-integrations',
-  imports: [RouterLink, FormsModule, LucideSparkles, LucidePlug, LucideServer],
+  imports: [DesktopSettings, RouterLink, FormsModule, LucideSparkles, LucidePlug, LucideServer],
   templateUrl: './integrations.html',
   styleUrls: ['./source-settings.css', './integrations.css'],
 })

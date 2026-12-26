@@ -1,4 +1,5 @@
 import { catalog } from '../../../../libs/contracts/providers.ts';
+import { activePrice } from '../billing/ledger.ts';
 import { grant } from '../providers/connection.ts';
 import { Body, ForbiddenException, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
@@ -59,6 +60,17 @@ export class AgentsController {
       const current = id ? one(list.filter((p) => p.id === id)) : undefined;
       if (current && data.version !== current.version) conflict();
       const connection = data.provider ?? current?.connection.key ?? testConnection.key;
+      if (data.openaiModel && connection !== 'openai') throw new ForbiddenException();
+      const model =
+        data.openaiModel ??
+        (current?.connection.key === connection ? current.connection.model : catalog[connection].model);
+      if (
+        connection === 'openai' &&
+        model !== catalog.openai.model &&
+        model !== current?.connection.model &&
+        !(await activePrice(tx, 'live', connection, model))
+      )
+        conflict();
       if (connection !== 'simulation') {
         if (active && !(await grant(tx, projectId, connection))) throw new ForbiddenException();
         if (!active && current?.connection.key !== connection) throw new ForbiddenException();
@@ -85,7 +97,7 @@ export class AgentsController {
         profileId,
         version,
         connection,
-        model: catalog[connection].model,
+        model,
         name,
         instructions,
         active,
